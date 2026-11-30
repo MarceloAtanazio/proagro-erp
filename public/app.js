@@ -7448,7 +7448,7 @@ async function viewSolicitacao(id) {
   const taxaKm = km.taxa_vigente || 0.70;
   const acharKm = i => (km.registros || []).find(x => x.id === Number(i));
   document.querySelectorAll('[data-trocarprop]').forEach(b => b.onclick = () => viaTrocarCarroProprioModal(s, voltar, (km.registros || []).filter(k => k.modelo === 'alugado'), taxaKm));
-  document.querySelectorAll('[data-kmnovo]').forEach(b => b.onclick = () => viaKmForm(s, b.dataset.kmnovo, null, taxaKm, voltar));
+  document.querySelectorAll('[data-kmnovo]').forEach(b => b.onclick = () => viaKmForm(s, b.dataset.kmnovo, null, taxaKm, voltar, km.registros || []));
   document.querySelectorAll('[data-kmedit]').forEach(b => b.onclick = () => {
     const k = acharKm(b.dataset.kmedit); if (k) viaKmForm(s, k.modelo, k, taxaKm, voltar);
   });
@@ -16468,12 +16468,14 @@ function viaKmSecao(s, dados) {
   const hoje = todayISO();
   const terminou = hoje >= String(s.data_fim).slice(0, 10);
 
-  const linhas = regs.map(k => {
+  const linhas = [...regs].sort((a, b) => String(a.data_trajeto || '9999').localeCompare(String(b.data_trajeto || '9999')) || a.id - b.id).map(k => {
     const excedeu = k.km_previsto && k.km_rodado > k.km_previsto * (1 + (dados.tolerancia_pct || 20) / 100);
     const podeMexer = podeEditar && ['rascunho', 'rejeitado'].includes(k.status);
     return `<div class="via-km-card ${k.status}">
       <div class="via-km-topo">
         <strong>${KM_MODELO_LABEL[k.modelo]}</strong>
+        ${k.data_trajeto ? `<span class="via-km-placa">📅 ${brDate(k.data_trajeto)}</span>` : ''}
+        ${k.trajeto ? `<span style="color:var(--ink-2);font-size:13px">${esc(k.trajeto)}</span>` : ''}
         ${k.veiculo_placa ? `<span class="via-km-placa">${esc(k.veiculo_placa)}</span>` : ''}
         <span class="badge ${KM_STATUS_BADGE[k.status]}">${KM_STATUS_LABEL[k.status]}</span>
         <div class="spacer"></div>
@@ -16528,10 +16530,10 @@ function viaKmSecao(s, dados) {
     </div>`;
   }).join('');
 
-  const jaTem = m => regs.some(k => k.modelo === m && k.status !== 'rejeitado');
+  // Uma viagem pode ter vários trajetos (ex.: ida num dia, volta em outro): o botão fica sempre disponível.
   const novos = [];
-  if (t.carro_proprio && !jaTem('proprio')) novos.push('proprio');
-  if (t.aluguel_carro && !t.troca_veiculo && !jaTem('alugado')) novos.push('alugado');
+  if (t.carro_proprio) novos.push('proprio');
+  if (t.aluguel_carro && !t.troca_veiculo) novos.push('alugado');
   const finalizadaKm = ['comprovado', 'devolvido', 'divergente', 'arquivado'].includes(s.status);
   const podeTrocar = !READONLY && t.aluguel_carro && !t.carro_proprio && !t.troca_veiculo && !finalizadaKm;
   const tv = t.troca_veiculo;
@@ -16546,15 +16548,19 @@ function viaKmSecao(s, dados) {
     ${podeTrocar ? `<div class="via-km-acoes"><button class="btn sm" data-trocarprop="${s.id}" title="Para quando o colaborador pediu aluguel, não havia carro disponível e ele rodou com o próprio">🚙 Trocar para carro próprio</button></div>` : ''}
     ${!terminou ? `<div class="via-km-vazio">A viagem termina em ${brDate(s.data_fim)}. A quilometragem se comprova depois do retorno.</div>`
       : podeEditar && novos.length ? `<div class="via-km-acoes">${novos.map(m =>
-        `<button class="btn sm primary" data-kmnovo="${m}">+ Informar km do ${KM_MODELO_LABEL[m].toLowerCase()}</button>`).join('')}</div>` : ''}
+        `<button class="btn sm primary" data-kmnovo="${m}">${regs.some(k => k.modelo === m && k.status !== 'rejeitado') ? '+ Adicionar outro trajeto' : '+ Informar km do ' + KM_MODELO_LABEL[m].toLowerCase()}</button>`).join('')}</div>` : ''}
   </div>`;
 }
 
 // Formulário do registro. Os campos são poucos de propósito: odômetro inicial,
 // final e placa. O km rodado e o valor são CALCULADOS — digitar o total abriria
 // espaço para o número não bater com as fotos.
-function viaKmForm(s, modelo, existente, taxa, voltar) {
+function viaKmForm(s, modelo, existente, taxa, voltar, registros = []) {
   const k = existente || {};
+  // Novo trajeto: sugere o odômetro final do último trajeto do mesmo tipo (o carro continua de onde parou).
+  const anteriores = registros.filter(x => x.modelo === modelo && x.status !== 'rejeitado');
+  const ultimo = !existente && anteriores.length ? anteriores.reduce((a, b) => (Number(b.km_final) > Number(a.km_final) ? b : a)) : null;
+  const dIni = String(s.data_inicio).slice(0, 10), dFim = String(s.data_fim).slice(0, 10);
   const t = (s.transporte_detalhes && typeof s.transporte_detalhes === 'object') ? s.transporte_detalhes : {};
   const prevista = modelo === 'proprio'
     ? Number((t.carro_proprio_rota || {}).distancia_km) || null
@@ -16570,7 +16576,11 @@ function viaKmForm(s, modelo, existente, taxa, voltar) {
       ${fld('km-modelo', 'Modelo do veículo', 'text', k.veiculo_modelo || (modelo === 'proprio' ? (s.colaborador_veiculo_modelo || '') : ''))}
     </div>
     <div class="form-row">
-      ${fld('km-ini', 'Odômetro na saída (km)', 'number', k.km_inicial == null ? '' : k.km_inicial, 'step="0.1" min="0"')}
+      ${fld('km-data', 'Data do trajeto *', 'date', k.data_trajeto || '', `min="${dIni}" max="${dFim}"`)}
+      ${fld('km-trajeto', 'Trajeto (opcional)', 'text', k.trajeto || '', 'maxlength="120" placeholder="Ex.: casa → cliente (ida)"')}
+    </div>
+    <div class="form-row">
+      ${fld('km-ini', 'Odômetro na saída (km)', 'number', k.km_inicial == null ? (ultimo ? ultimo.km_final : '') : k.km_inicial, 'step="0.1" min="0"')}
       ${fld('km-fim', 'Odômetro na chegada (km)', 'number', k.km_final == null ? '' : k.km_final, 'step="0.1" min="0"')}
     </div>
     <div class="via-km-previa" id="km-previa"></div>
@@ -16579,7 +16589,8 @@ function viaKmForm(s, modelo, existente, taxa, voltar) {
     [{ label: 'Cancelar', onClick: voltar },
      { label: 'Salvar', cls: 'primary', onClick: async () => {
         const body = { modelo, id: k.id, veiculo_placa: $('#km-placa').value, veiculo_modelo: $('#km-modelo').value,
-          km_inicial: $('#km-ini').value, km_final: $('#km-fim').value, justificativa: $('#km-just').value };
+          km_inicial: $('#km-ini').value, km_final: $('#km-fim').value, justificativa: $('#km-just').value,
+          data_trajeto: $('#km-data').value, trajeto: $('#km-trajeto').value };
         try {
           await api(`/api/viaticos/solicitacoes/${s.id}/km`, { method: 'POST', body, autosservico: true });
           toast('Quilometragem salva. Agora anexe as fotos do odômetro.');

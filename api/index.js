@@ -7867,7 +7867,7 @@ app.get('/api/viaticos/km', requireAuth, requireViewAny(['viaticos']), h(async (
     params.push(req.query.status); cond.push(`k.status = $${params.length}`);
   }
   const rows = await query(`
-    SELECT k.*, s.ordem_trabalho, s.destino, s.data_inicio, s.data_fim, c.name AS colaborador_nome,
+    SELECT k.*, TO_CHAR(k.data_trajeto, 'YYYY-MM-DD') AS data_trajeto, s.ordem_trabalho, s.destino, s.data_inicio, s.data_fim, c.name AS colaborador_nome,
            (SELECT COALESCE(json_agg(json_build_object('id', a.id, 'doc_tipo', a.doc_tipo,
                      'file_name', a.file_name, 'mime_type', a.mime_type, 'byte_size', a.byte_size)
                      ORDER BY a.id), '[]'::json)
@@ -7876,7 +7876,7 @@ app.get('/api/viaticos/km', requireAuth, requireViewAny(['viaticos']), h(async (
       JOIN erp_viaticos_solicitacoes s ON s.id = k.solicitacao_id
       JOIN erp_colaboradores c ON c.id = s.colaborador_id
      ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''}
-     ORDER BY (k.status = 'enviado') DESC, k.enviado_em DESC NULLS LAST, k.id DESC`, params);
+     ORDER BY (k.status = 'enviado') DESC, k.enviado_em DESC NULLS LAST, k.data_trajeto NULLS LAST, k.id DESC`, params);
   // Quem pode o quê vem do SERVIDOR, não da permissão da página. Comprovar a
   // própria quilometragem é do colaborador de campo, que tem só LEITURA em
   // Viáticos — a tela não tem como deduzir isso de `READONLY` sem repetir aqui
@@ -7936,6 +7936,15 @@ app.post('/api/viaticos/solicitacoes/:id/km', requireAuth, h(async (req, res) =>
     });
   }
 
+  // Data do trajeto: obrigatória em registro novo e dentro do período da OT (uma viagem pode ter vários trajetos, cada um no seu dia).
+  const dataTraj = String(req.body.data_trajeto || '').slice(0, 10);
+  if (dataTraj && !/^\d{4}-\d{2}-\d{2}$/.test(dataTraj)) return res.status(400).json({ error: 'Data do trajeto inválida.' });
+  if (!dataTraj && !req.body.id) return res.status(400).json({ error: 'Informe a data do trajeto.' });
+  if (dataTraj && (dataTraj < String(sol.data_inicio).slice(0, 10) || dataTraj > String(sol.data_fim).slice(0, 10))) {
+    return res.status(400).json({ error: `A data do trajeto deve estar dentro do período da viagem (${brDateBR(sol.data_inicio)} a ${brDateBR(sol.data_fim)}).` });
+  }
+  const trajetoTxt = (sanitize(req.body.trajeto) || '').slice(0, 120) || null;
+
   const placa = sanitize(req.body.veiculo_placa) || null;
   const ultima = await kmUltimaLeitura(placa, req.body.id ? Number(req.body.id) : null);
   if (ultima && ini < n(ultima.km_final)) {
@@ -7959,16 +7968,17 @@ app.post('/api/viaticos/solicitacoes/:id/km', requireAuth, h(async (req, res) =>
     await query(
       `UPDATE erp_viaticos_km SET modelo=$1, veiculo_placa=$2, veiculo_modelo=$3, km_inicial=$4, km_final=$5,
           km_rodado=$6, km_previsto=$7, taxa_km=$8, valor_reembolso=$9, justificativa=$10,
+          data_trajeto=COALESCE($12::date, data_trajeto), trajeto=$13,
           status='rascunho', decisao_motivo=NULL, updated_at=now() WHERE id=$11`,
-      [modelo, placa, sanitize(req.body.veiculo_modelo) || null, ini, fim, rodado, previsto, taxa, valor, just, atual.id]);
+      [modelo, placa, sanitize(req.body.veiculo_modelo) || null, ini, fim, rodado, previsto, taxa, valor, just, atual.id, dataTraj || null, trajetoTxt]);
     return res.json({ ok: true, id: atual.id, km_rodado: rodado, valor_reembolso: valor });
   }
 
   const ins = await query(
     `INSERT INTO erp_viaticos_km (solicitacao_id, modelo, veiculo_placa, veiculo_modelo, km_inicial, km_final,
-        km_rodado, km_previsto, taxa_km, valor_reembolso, justificativa, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-    [solId, modelo, placa, sanitize(req.body.veiculo_modelo) || null, ini, fim, rodado, previsto, taxa, valor, just, req.user.id]);
+        km_rodado, km_previsto, taxa_km, valor_reembolso, justificativa, created_by, data_trajeto, trajeto)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+    [solId, modelo, placa, sanitize(req.body.veiculo_modelo) || null, ini, fim, rodado, previsto, taxa, valor, just, req.user.id, dataTraj, trajetoTxt]);
   res.json({ ok: true, id: ins[0].id, km_rodado: rodado, valor_reembolso: valor });
 }));
 
