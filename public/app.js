@@ -7514,7 +7514,7 @@ async function viewSolicitacao(id) {
           try {
             const r = await api(`/api/viaticos/km/${k.id}/decidir`, { method: 'POST', body: { aprovar: true, motivo: $('#km-obs').value } });
             closeModal();
-            toast(r.payable_id ? `Aprovado — conta a pagar #${r.payable_id} de ${brl(r.valor)}, vencendo em ${brDate(r.vencimento)}.` : 'Registro aprovado.');
+            toast(r.somado_em ? `Aprovado — somado à conta a pagar #${r.somado_em} da mesma viagem (total ${brl(r.total_titulo)}).` : r.payable_id ? `Aprovado — conta a pagar #${r.payable_id} de ${brl(r.valor)}, vencendo em ${brDate(r.vencimento)}.` : 'Registro aprovado.');
             renderViaticos();
           } catch (e) { modalError(e.message); }
        }}]);

@@ -8042,6 +8042,22 @@ app.post('/api/viaticos/km/:id/decidir', requireAuth, requireEdit('viaticos'), h
       forn = (await query(
         `INSERT INTO erp_suppliers (name, category, status) VALUES ($1,'Viáticos','ativo') RETURNING id, cnpj, pix_key`, [nome]))[0];
     }
+    // Viagem com vários trajetos: o reembolso é um pagamento só. Se outro trajeto da mesma viagem já gerou título que
+    // ainda está pendente e não foi para a tesouraria, soma nele; senão (já pago/enviado) cria um título novo.
+    const irmao = (await query(
+      `SELECT p.id, p.amount, p.notes FROM erp_viaticos_km k JOIN erp_payables p ON p.id = k.payable_id
+        WHERE k.solicitacao_id=$1 AND k.id<>$2 AND k.status='aprovado' AND p.status='pendente' AND p.enviado_tesouraria_em IS NULL
+        ORDER BY p.id LIMIT 1`, [dados.km.solicitacao_id, dados.km.id]))[0];
+    const dt = dados.km.data_trajeto ? new Date(dados.km.data_trajeto).toISOString().slice(0, 10).split('-').reverse().join('/') : null;
+    const linhaNota = `${n(dados.km.km_rodado)} km x R$ ${n(dados.km.taxa_km).toFixed(2)}/km${dt ? ` (trajeto de ${dt})` : ''}`;
+    if (irmao) {
+      const novoTotal = Number((n(irmao.amount) + valor).toFixed(2));
+      await query('UPDATE erp_payables SET amount=$1, notes=$2 WHERE id=$3',
+        [novoTotal, `${irmao.notes || ''} + ${linhaNota} — viagem ${dados.km.solicitacao_id}`, irmao.id]);
+      await query(`UPDATE erp_viaticos_km SET status='aprovado', decisao_motivo=$1, decidido_por=$2, decidido_em=now(), payable_id=$3, updated_at=now() WHERE id=$4`,
+        [motivo, req.user.id, irmao.id, dados.km.id]);
+      return res.json({ ok: true, status: 'aprovado', payable_id: irmao.id, valor, vencimento: null, somado_em: irmao.id, total_titulo: novoTotal });
+    }
     const ot = dados.sol.ordem_trabalho ? ` - OT ${dados.sol.ordem_trabalho}` : '';
     // A chave PIX é a do cadastro do colaborador; na falta dela, a do fornecedor. Sem nenhuma, o título nasce sem forma e a revisão completa.
     const chavePix = (colab && String(colab.pix_chave || '').trim()) || String(forn.pix_key || '').trim();
@@ -8050,7 +8066,7 @@ app.post('/api/viaticos/km/:id/decidir', requireAuth, requireEdit('viaticos'), h
       `INSERT INTO erp_payables (supplier_id, description, category, amount, due_date, status, notes, created_by, payment_method, pix_key, pix_key_tipo)
        VALUES ($1,$2,'Viáticos',$3,$4,'pendente',$5,$6,$7,$8,$9) RETURNING id`,
       [forn.id, `Reembolso km - ${nome}${ot}`, valor, vencimento,
-       `${n(dados.km.km_rodado)} km x R$ ${n(dados.km.taxa_km).toFixed(2)}/km — viagem ${dados.km.solicitacao_id}`,
+       `${linhaNota} — viagem ${dados.km.solicitacao_id}`,
        req.user.id, chavePix ? 'pix' : null, chavePix || null, chavePix ? lote.pixTipoDeduzir(chavePix, String(forn.cnpj || '').replace(/\D/g, '')) : null]);
     payableId = p[0].id;
     vencimentoPag = vencimento;
