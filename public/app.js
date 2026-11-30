@@ -810,6 +810,7 @@ async function renderPagar() {
           <td class="num">${brl(r.amount)}</td>
           <td>${r.status === 'pago'
             ? `<span class="badge ok">Pago ${brDate(r.payment_date)}</span>`
+            : r.enviado_tesouraria_em && late ? `<span class="badge late" title="Vencido e já enviado à tesouraria em ${brDate(String(r.enviado_tesouraria_em).slice(0, 10))}">Vencido · na tesouraria</span>`
             : r.enviado_tesouraria_em ? `<span class="badge env" title="Enviado à tesouraria em ${brDate(String(r.enviado_tesouraria_em).slice(0, 10))}${late ? ' (vencido)' : ''}">Enviado à tesouraria</span>`
             : late ? '<span class="badge late">Vencido</span>' : '<span class="badge pend">Pendente</span>'}</td>
           <td class="c-aprov-cell">${(() => { const i = pagarAprovInfo(r.aprovacao_count > 0, r.due_date);
