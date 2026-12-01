@@ -1,0 +1,107 @@
+/* ============================================================
+   ORÇAMENTO ANUAL — tela de planejamento (abas Despesas / Receitas / Resultado,
+   cartões de resumo, leitura rápida e grade editável). Usa só as variáveis do
+   tema, então acompanha o claro, o escuro e o clássico.
+   ============================================================ */
+.orc-bar-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
+.orc-bar-top .spacer { flex: 1 1 20px; }
+.orc-ano { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--card); }
+.orc-ano button { border: 0; background: transparent; color: var(--ink-2); font: 700 17px var(--font); padding: 4px 13px; cursor: pointer; line-height: 1.1; }
+.orc-ano button:hover { background: var(--verde-050); color: var(--verde-700); }
+.orc-ano input { width: 70px; text-align: center; border: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); border-radius: 0; background: transparent; font-weight: 700; padding: 6px 4px; -moz-appearance: textfield; }
+.orc-ano input::-webkit-outer-spin-button, .orc-ano input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.orc-busca { width: 260px; max-width: 100%; }
+#btn-save.orc-pend { box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 35%, transparent); }
+
+/* cartões de resumo */
+.orc-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.orc-kpi { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); padding: 16px 18px 14px; --ac: var(--verde-500); }
+.orc-kpi::before { content: ''; position: absolute; left: 18px; top: 0; width: 38px; height: 3px; border-radius: 0 0 4px 4px; background: var(--ac); }
+.orc-kpi.desp { --ac: var(--danger); } .orc-kpi.neg { --ac: var(--danger); } .orc-kpi.pico { --ac: var(--warn); } .orc-kpi.cob { --ac: var(--azul-700); }
+.orc-kpi-rot { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.orc-kpi-val { font-size: clamp(17px, 1.35vw, 23px); font-weight: 700; letter-spacing: -.03em; margin-top: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.orc-kpi.neg .orc-kpi-val { color: var(--danger); }
+.orc-kpi-det { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+.orc-bom { color: var(--verde-700); font-weight: 600; } .orc-ruim { color: var(--danger); font-weight: 600; }
+
+/* leitura rápida */
+.orc-leitura { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.orc-leitura:empty { display: none; }
+.orc-chip { font-size: 12.5px; padding: 6px 12px; border-radius: 999px; background: var(--azul-050); color: var(--ink-2); border: 1px solid color-mix(in srgb, var(--azul-700) 14%, transparent); }
+.orc-chip b { color: var(--ink); font-weight: 650; }
+.orc-chip.warn { background: var(--warn-050); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
+
+/* abas */
+.orc-abas { display: inline-flex; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); margin-bottom: 14px; box-shadow: var(--shadow); }
+.orc-abas button { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font); padding: 8px 18px; border-radius: 999px; cursor: pointer; }
+.orc-abas button:hover { color: var(--ink); }
+.orc-abas button[aria-pressed="true"] { background: var(--verde-700); color: #fff; }
+.orc-n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; line-height: 18px; text-align: center; }
+
+/* painel + grade */
+.orc-painel { background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 16px 18px 6px; margin-bottom: 16px; }
+.orc-painel[hidden] { display: none; }
+.orc-painel-cab { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.orc-painel-cab h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.orc-sub { font-size: 12px; color: var(--muted); }
+.orc-painel-cab .spacer { flex: 1; }
+.orc-scroll { overflow-x: auto; margin: 0 -6px; padding: 0 6px 12px; }
+.orc-grid { width: 100%; min-width: 1500px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.content table.orc-grid th, .content table.orc-grid td { padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; background: transparent; }
+.orc-grid thead th { position: sticky; top: 0; z-index: 3; font-size: 10.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); background: var(--card); text-align: left; }
+.orc-grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+.orc-grid .orc-c1 { position: sticky; left: 0; z-index: 2; background: var(--card); min-width: 235px; max-width: 235px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--line); }
+.orc-grid thead .orc-c1 { z-index: 4; }
+.orc-grid .orc-tot { font-weight: 700; min-width: 112px; }
+.orc-grid .orc-prev { color: var(--ink-2); }
+.orc-share { min-width: 120px; color: var(--ink-2); }
+.orc-share .orc-bar { display: inline-block; vertical-align: middle; width: 56px; height: 6px; margin-right: 8px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; }
+.orc-share .orc-bar i { display: block; height: 100%; background: var(--verde-500); border-radius: 999px; }
+.orc-grid tr.orc-cat td { background: color-mix(in srgb, var(--verde-500) 6%, var(--card)); border-top: 1px solid var(--line); font-weight: 600; }
+.orc-grid tr.orc-cat .orc-c1 { background: color-mix(in srgb, var(--verde-500) 6%, var(--card)); }
+.orc-grid tr.orc-cat small { margin-left: 8px; color: var(--muted); font-weight: 500; font-size: 11px; }
+.orc-grid .orc-cm { color: var(--ink-2); font-weight: 500; }
+.orc-tg { border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 22px; font-size: 13px; padding: 0; margin-right: 4px; }
+.orc-tg:hover { color: var(--verde-700); }
+.orc-grid tr.orc-cc:hover td, .orc-grid tr.orc-cc:hover .orc-c1 { background: color-mix(in srgb, var(--verde-500) 4%, var(--card)); }
+.orc-cclabel { padding-left: 38px !important; color: var(--ink-2); }
+.orc-oculta, .orc-filtrada { display: none; }
+.orc-cel { padding: 4px 3px !important; }
+.orc-cel input { width: 100%; min-width: 74px; border: 1px solid transparent; background: transparent; text-align: right; padding: 6px 7px; border-radius: 8px; font: inherit; font-variant-numeric: tabular-nums; color: var(--ink); }
+.orc-cel input:hover { border-color: var(--line); background: var(--card); }
+.orc-cel input:focus { outline: none; border-color: var(--verde-500); background: var(--card); box-shadow: var(--anel, 0 0 0 3px rgba(45,138,89,.2)); }
+.orc-cel.orc-alt input { background: var(--warn-050); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.orc-grid td.actions { text-align: right; white-space: nowrap; min-width: 128px; }
+.orc-grid td.actions .btn { margin-left: 3px; }
+.orc-grid tfoot td { position: sticky; bottom: 0; z-index: 2; font-weight: 700; background: color-mix(in srgb, var(--verde-500) 10%, var(--card)); border-top: 2px solid var(--line); border-bottom: 0; }
+.orc-grid tfoot .orc-c1 { z-index: 3; background: color-mix(in srgb, var(--verde-500) 10%, var(--card)); }
+.orc-ac-h { min-width: 128px; }
+
+/* aba Resultado */
+.orc-rgraf { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; align-items: end; padding: 6px 4px 18px; position: relative; }
+.orc-rcol { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.orc-rbars { display: flex; align-items: flex-end; gap: 4px; height: 150px; width: 100%; justify-content: center; border-bottom: 1px solid var(--line); }
+.orc-rbars i { display: block; width: 36%; max-width: 22px; border-radius: 5px 5px 0 0; min-height: 1px; }
+.orc-rbars i.r, .orc-rleg i.r { background: var(--verde-500); } .orc-rbars i.d, .orc-rleg i.d { background: var(--danger); opacity: .8; }
+.orc-rcol b { font-size: 12px; font-variant-numeric: tabular-nums; }
+.orc-rleg { grid-column: 1 / -1; display: flex; gap: 16px; justify-content: flex-end; font-size: 12px; color: var(--muted); }
+.orc-rleg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.orc-res { min-width: 1250px; }
+
+/* barra de alterações não salvas */
+.orc-dirty { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 18px; border-radius: 999px; background: #14231b; color: #fff; box-shadow: 0 18px 40px -12px rgba(7,24,16,.55); font-size: 13px; }
+.orc-dirty[hidden] { display: none; }
+.orc-dirty .btn { border-radius: 999px; }
+.orc-dirty b { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1280px) { .orc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .orc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .orc-busca { width: 100%; } }
+
+/* coluna de ações sempre visível (fixa à direita) */
+.orc-grid td.actions, .orc-grid th.orc-ac-h { position: sticky; right: 0; z-index: 2; background: var(--card); box-shadow: -1px 0 0 var(--line); }
+.orc-grid thead th.orc-ac-h { z-index: 4; }
+.orc-grid tr.orc-cat td.actions { background: color-mix(in srgb, var(--verde-500) 6%, var(--card)); }
+.orc-grid tr.orc-cc:hover td.actions { background: color-mix(in srgb, var(--verde-500) 4%, var(--card)); }
+.orc-grid tfoot td:last-child { background: color-mix(in srgb, var(--verde-500) 10%, var(--card)); }
+.orc-cel input { min-width: 66px; }
+.orc-grid .orc-c1 { min-width: 220px; max-width: 220px; }

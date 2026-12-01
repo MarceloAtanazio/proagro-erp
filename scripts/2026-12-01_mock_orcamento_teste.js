@@ -1,0 +1,40 @@
+// Proposito: servidor de teste local do Orcamento Anual: serve public/ e simula a API (/api/auth/me, /api/settings, /api/budgets, /api/reports/actuals). Nao toca em producao.
+// Entradas: caminho da pasta public/ como argumento. Saidas: porta 8766 (log no console dos POST/DELETE de orcamento).
+// Como executar: node scripts/2026-12-01_mock_orcamento_teste.js <caminho>/public  e abrir http://localhost:8766/#orcamento
+// servidor de teste local: serve public/ e simula a API do orcamento (nao toca em nada de producao)
+const http=require('http'),fs=require('fs'),path=require('path');
+const root=process.argv[2];
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.ico':'image/x-icon'};
+const cats={despesa:['Aluguel','Condomínio','Folha de Pagamento','Viáticos','Tecnologia','Água','Marketing'],receita:['Receitas Financeiras','Serviços'],fornecedor:['Geral']};
+const budgets=[];
+const add=(year,type,category,cc,vals)=>vals.forEach((v,i)=>budgets.push({year,month:i+1,type,category,cost_center:cc,amount:v}));
+for (const y of [2026,2027]) {
+  add(y,'receita','Receitas Financeiras','',Array(12).fill(210000));
+  add(y,'receita','Serviços','Comercial',[80000,82000,85000,90000,90000,95000,95000,98000,100000,100000,105000,120000]);
+  add(y,'despesa','Aluguel','Infraestrutura/Facilities',Array(12).fill(9075));
+  add(y,'despesa','Condomínio','Infraestrutura/Facilities',Array(12).fill(4800));
+  add(y,'despesa','Folha de Pagamento','Comercial',Array(12).fill(120000));
+  add(y,'despesa','Folha de Pagamento','Administrativo',Array(12).fill(60000));
+  add(y,'despesa','Viáticos','Comercial',[20000,25000,30000,22000,18000,25000,30000,28000,26000,24000,22000,35000]);
+  add(y,'despesa','Tecnologia','',[0,0,5000,0,0,5000,0,0,5000,0,0,5000]);
+}
+const actuals={receitas:[],despesas:[]};
+for(let m=1;m<=12;m++){actuals.receitas.push({month:m,category:'Receitas Financeiras',total:200000+m*500});actuals.despesas.push({month:m,category:'Aluguel',total:9075},{month:m,category:'Folha de Pagamento',total:170000+m*1000},{month:m,category:'Marketing',total:3000});}
+const json=(r,o,c=200)=>{r.statusCode=c;r.setHeader('Content-Type','application/json');r.end(JSON.stringify(o));};
+http.createServer((q,r)=>{
+  const u=decodeURIComponent(q.url.split('?')[0]);
+  if(u.startsWith('/api/')){
+    let body='';q.on('data',d=>body+=d);q.on('end',()=>{
+      if(u==='/api/auth/me') return json(r,{user:{id:1,name:'Teste',email:'t@t',role:'admin',permissions:{}}});
+      if(u==='/api/settings') return json(r,{categories:cats,costCenters:['Comercial','Administrativo','Infraestrutura/Facilities','RH']});
+      let m;
+      if((m=u.match(/^\/api\/budgets\/(\d+)$/))){ if(q.method==='GET') return json(r,budgets.filter(b=>b.year==m[1]));
+        const items=JSON.parse(body||'{}').items||[]; console.log('POST budgets',m[1],items.length); items.forEach(it=>{const b=budgets.find(x=>x.year==m[1]&&x.month==it.month&&x.type==it.type&&x.category==it.category&&x.cost_center==it.cost_center); if(b)b.amount=it.amount; else budgets.push({year:+m[1],...it});}); return json(r,{ok:true}); }
+      if(u.match(/^\/api\/budgets\/\d+\/(line|category)$/)){const b=JSON.parse(body||'{}');console.log('DELETE',u,JSON.stringify(b));for(let i=budgets.length-1;i>=0;i--){const x=budgets[i];if(x.type==b.type&&x.category==b.category&&(u.endsWith('category')||x.cost_center==(b.cost_center||'')))budgets.splice(i,1);}return json(r,{ok:true});}
+      if(u.startsWith('/api/reports/actuals/')) return json(r,actuals);
+      return json(r,u.includes('company')?{}:[]);
+    }); return;
+  }
+  const f=path.join(root,u==='/'?'index.html':u);
+  fs.readFile(f,(e,d)=>{ if(e){r.statusCode=404;return r.end('x');} r.setHeader('Content-Type',mime[path.extname(f)]||'application/octet-stream'); r.end(d); });
+}).listen(8766,()=>console.log('mock em 8766'));

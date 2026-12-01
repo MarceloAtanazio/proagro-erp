@@ -434,7 +434,7 @@ const ESCRITA_SOMENTE_LEITURA = {
   fornecedores: ['#btn-new', '[data-edit]', '[data-del]'],
   contratos: ['#ct-new', '[data-gerar]', '[data-edit]', '[data-status]', '[data-del]'],
   conciliacao: ['#btn-manual', '#btn-import', '[data-rec]', '[data-unrec]', '[data-confirm]', '[data-del]'],
-  orcamento: ['[data-addcat]', '[data-addcc]', '[data-delcat]', '[data-fill]', '[data-delline]', '#btn-save', 'input[data-month]']
+  orcamento: ['[data-addcat]', '[data-addcc]', '[data-delcat]', '[data-fill]', '[data-orc-reaj]', '[data-delline]', '#btn-save', '#orc-dirty-save', '#orc-copiar', 'input[data-month]']
 };
 let roObservador = null;
 function bloquearEscritaSomenteLeitura(hash) {
@@ -5471,70 +5471,472 @@ async function renderOrcamento() {
   const rows = await api('/api/budgets/' + year);
   const c = $('#content');
 
-  // organiza {type: {category: {cost_center: [12]}}} — cost_center='' é
-  // "Geral / não departamental". Uma categoria como "Folha de Pagamento" no
-  // Contas a Pagar já cai em vários centros de custo diferentes; sem essa
-  // camada a mesma categoria aqui misturava o gasto de todo mundo numa
-  // linha só.
-  const grid = { despesa: {}, receita: {} };
+  // Contexto opcional: o REALIZADO do ano anterior (para comparar o que está sendo orçado). Quem só tem a permissão de
+  // Orçamento não lê o realizado; nesse caso a tela funciona igual, só sem as colunas de comparação.
+  const prev = { receita: {}, despesa: {}, ok: false };
+  try {
+    const ac = await api('/api/reports/actuals/' + (year - 1));
+    (ac.receitas || []).forEach(a => { prev.receita[a.category] = (prev.receita[a.category] || 0) + (Number(a.total) || 0); });
+    (ac.despesas || []).forEach(a => { prev.despesa[a.category] = (prev.despesa[a.category] || 0) + (Number(a.total) || 0); });
+    prev.ok = true;
+  } catch (e) { /* sem permissão para o realizado */ }
+
+  // Fonte da verdade da tela: st[tipo][categoria][centro de custo] = [12 meses]. cost_center '' = "Geral / não departamental".
+  const st = { despesa: {}, receita: {} };
   rows.forEach(r => {
     const cc = r.cost_center || '';
-    grid[r.type][r.category] = grid[r.type][r.category] || {};
-    grid[r.type][r.category][cc] = grid[r.type][r.category][cc] || Array(12).fill(0);
-    grid[r.type][r.category][cc][r.month - 1] = r.amount;
+    st[r.type][r.category] = st[r.type][r.category] || {};
+    st[r.type][r.category][cc] = st[r.type][r.category][cc] || Array(12).fill(0);
+    st[r.type][r.category][cc][r.month - 1] = Number(r.amount) || 0;
   });
+  const clone = o => JSON.parse(JSON.stringify(o));
+  let base = clone(st);
   const ccLabel = cc => cc || 'Geral';
+  const soma = a => a.reduce((x, y) => x + y, 0);
+  const catMeses = (t, cat) => { const m = Array(12).fill(0); Object.values(st[t][cat]).forEach(v => v.forEach((x, i) => { m[i] += x; })); return m; };
+  const tipoMeses = t => { const m = Array(12).fill(0); Object.keys(st[t]).forEach(cat => catMeses(t, cat).forEach((x, i) => { m[i] += x; })); return m; };
+  const fmtIn = v => (v ? v.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '');
+  const fmtN = v => (v ? Math.round(v).toLocaleString('pt-BR') : '—');
+  const pct1 = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+  const sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '');
+  const catsOrd = t => Object.keys(st[t]).sort((a, b) => soma(catMeses(t, b)) - soma(catMeses(t, a)) || a.localeCompare(b));
+  const aba = ['despesa', 'receita', 'resultado'].includes(sessionStorage.getItem('orc-aba')) ? sessionStorage.getItem('orc-aba') : 'despesa';
+  const NOME = { despesa: 'Despesas', receita: 'Receitas' };
+  const titulosPrev = `Realizado ${year - 1}`;
 
-  const tableFor = type => {
-    const cats = Object.keys(grid[type]);
+  const painel = t => {
+    const cats = catsOrd(t);
+    const nLinhas = cats.reduce((s, k) => s + Object.keys(st[t][k]).length, 0);
     return `
-      <div class="card" style="margin-bottom:16px">
-        <h3>${type === 'receita' ? 'Receitas orçadas' : 'Despesas orçadas'}
-          <button class="btn sm" data-addcat="${type}">+ Adicionar categoria</button></h3>
-        <div style="overflow-x:auto"><table class="budget-grid" data-type="${type}">
-          <thead><tr><th>Categoria / Centro de custo</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}<th class="num">Total</th><th></th></tr></thead>
-          <tbody>${cats.length ? cats.map(cat => {
-            const porCC = grid[type][cat];
-            const ccs = Object.keys(porCC).sort((a, b) => ccLabel(a).localeCompare(ccLabel(b)));
-            const totalCat = ccs.reduce((s, cc) => s + porCC[cc].reduce((a, b) => a + b, 0), 0);
-            return `
-              <tr class="budget-cat-row" data-cat="${esc(cat)}">
-                <td colspan="${MESES.length + 1}"><strong>${esc(cat)}</strong></td>
-                <td class="num row-total">${brl(totalCat)}</td>
-                <td class="actions">
-                  <button class="btn sm" data-addcc title="Adicionar centro de custo a esta categoria">+ CC</button>
-                  <button class="btn sm danger-ghost" data-delcat title="Remover a categoria inteira">×</button>
-                </td>
-              </tr>
-              ${ccs.map(cc => {
-                const vals = porCC[cc];
-                return `<tr class="budget-cc-row" data-cat="${esc(cat)}" data-cc="${esc(cc)}">
-                  <td class="cc-label">— ${esc(ccLabel(cc))}</td>
-                  ${vals.map((v, i) => `<td class="num"><input data-month="${i + 1}" value="${v ? v.toLocaleString('pt-BR', { minimumFractionDigits: 0 }) : ''}" placeholder="0"></td>`).join('')}
-                  <td class="num row-total">${brl(vals.reduce((a, b) => a + b, 0))}</td>
-                  <td class="actions"><button class="btn sm" data-fill title="Replicar valor de Jan para todos os meses">→12</button>
-                    <button class="btn sm danger-ghost" data-delline title="Remover esta linha">×</button></td>
-                </tr>`;
-              }).join('')}`;
-          }).join('') : `<tr><td colspan="15"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria".</div></td></tr>`}</tbody>
-        </table></div>
-      </div>`;
+    <section class="orc-painel" data-painel="${t}" ${aba === t ? '' : 'hidden'}>
+      <div class="orc-painel-cab">
+        <h3>${NOME[t]} orçadas</h3>
+        <span class="orc-sub">${cats.length} categoria(s) · ${nLinhas} linha(s) · digite direto nas células; Enter/↓ desce, Tab avança, e dá para colar do Excel</span>
+        <div class="spacer"></div>
+        <button class="btn sm primary" data-addcat="${t}">+ Adicionar categoria</button>
+      </div>
+      <div class="orc-scroll"><table class="orc-grid" data-type="${t}">
+        <thead><tr><th class="orc-c1">Categoria / Centro de custo</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}
+          <th class="num orc-tot">Total ${year}</th><th class="orc-share-h">% do total</th>${prev.ok ? `<th class="num">${titulosPrev}</th><th class="num">Orçado vs ${year - 1}</th>` : ''}<th class="orc-ac-h"></th></tr></thead>
+        <tbody>${cats.length ? cats.map(cat => {
+          const ccs = Object.keys(st[t][cat]).sort((a, b) => ccLabel(a).localeCompare(ccLabel(b)));
+          return `
+          <tr class="orc-cat" data-cat="${esc(cat)}">
+            <td class="orc-c1"><button type="button" class="orc-tg" data-tg aria-expanded="true" title="Recolher / expandir">▾</button><strong>${esc(cat)}</strong><small>${ccs.length} linha(s)</small></td>
+            ${MESES.map((m, i) => `<td class="num orc-cm" data-cm="${i}"></td>`).join('')}
+            <td class="num orc-tot" data-ct></td>
+            <td class="orc-share"><div class="orc-bar"><i data-cbar></i></div><span data-cshare></span></td>
+            ${prev.ok ? `<td class="num orc-prev" data-cprev></td><td class="num" data-cdelta></td>` : ''}
+            <td class="actions">
+              <button class="btn sm" data-addcc title="Adicionar centro de custo a esta categoria">+ CC</button>
+              <button class="btn sm danger-ghost" data-delcat title="Remover a categoria inteira">×</button>
+            </td>
+          </tr>
+          ${ccs.map(cc => `
+          <tr class="orc-cc" data-cat="${esc(cat)}" data-cc="${esc(cc)}">
+            <td class="orc-c1 orc-cclabel">${esc(ccLabel(cc))}</td>
+            ${st[t][cat][cc].map((v, i) => `<td class="num orc-cel"><input data-month="${i + 1}" inputmode="decimal" autocomplete="off" value="${fmtIn(v)}" placeholder="0" aria-label="${esc(cat)} ${esc(ccLabel(cc))} ${MESES[i]}"></td>`).join('')}
+            <td class="num orc-tot" data-rt></td>
+            <td class="orc-share"><span data-rshare></span></td>
+            ${prev.ok ? '<td></td><td></td>' : ''}
+            <td class="actions">
+              <button class="btn sm" data-fill title="Replicar o valor de Jan para todos os meses">→12</button>
+              <button class="btn sm" data-orc-reaj title="Aplicar um reajuste percentual nesta linha">%</button>
+              <button class="btn sm danger-ghost" data-delline title="Remover esta linha">×</button>
+            </td>
+          </tr>`).join('')}`;
+        }).join('') : `<tr><td colspan="${prev.ok ? 18 : 16}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
+        <tfoot><tr class="orc-foot"><td class="orc-c1">Total de ${NOME[t].toLowerCase()}</td>${MESES.map((m, i) => `<td class="num" data-fm="${i}"></td>`).join('')}
+          <td class="num orc-tot" data-ft></td><td class="orc-share">100%</td>${prev.ok ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
+      </table></div>
+    </section>`;
   };
 
   c.innerHTML = `
-    <div class="toolbar">
-      <label style="font-weight:600; font-size:13px">Ano do orçamento:</label>
-      <input type="number" id="o-year" value="${year}" min="2020" max="2100" style="width:100px">
+    <div class="orc-bar-top">
+      <div class="orc-ano"><button type="button" data-ano="-1" aria-label="Ano anterior" title="Ano anterior">‹</button>
+        <input type="number" id="o-year" value="${year}" min="2020" max="2100" aria-label="Ano do orçamento">
+        <button type="button" data-ano="1" aria-label="Próximo ano" title="Próximo ano">›</button></div>
+      <input type="search" id="orc-q" class="orc-busca" placeholder="Filtrar categoria ou centro de custo…" autocomplete="off">
+      <button class="btn sm" id="orc-expandir" type="button">Expandir tudo</button>
+      <button class="btn sm" id="orc-recolher" type="button">Recolher tudo</button>
       <div class="spacer"></div>
+      <button class="btn" id="orc-copiar" type="button" title="Preencher este ano a partir do orçado ou do realizado de ${year - 1}">Copiar de ${year - 1}…</button>
       <button class="btn" id="btn-orc-export">Exportar</button>
       <button class="btn primary" id="btn-save">Salvar orçamento</button>
     </div>
-    ${tableFor('receita')}
-    ${tableFor('despesa')}
-    <p class="hint">Digite os valores mensais orçados, por centro de custo dentro de cada categoria. O botão <strong>→12</strong> replica o valor de janeiro para os 12 meses daquela linha. Clique em <strong>Salvar orçamento</strong> para gravar.</p>`;
 
+    <div class="orc-kpis" id="orc-kpis"></div>
+    <div class="orc-leitura" id="orc-leitura"></div>
+
+    <div class="orc-abas" role="group" aria-label="Seção do orçamento">
+      <button type="button" data-aba="despesa" aria-pressed="${aba === 'despesa'}">Despesas <span class="orc-n" data-n="despesa"></span></button>
+      <button type="button" data-aba="receita" aria-pressed="${aba === 'receita'}">Receitas <span class="orc-n" data-n="receita"></span></button>
+      <button type="button" data-aba="resultado" aria-pressed="${aba === 'resultado'}">Resultado mês a mês</button>
+    </div>
+
+    ${painel('despesa')}
+    ${painel('receita')}
+    <section class="orc-painel" data-painel="resultado" ${aba === 'resultado' ? '' : 'hidden'}><div id="orc-resultado"></div></section>
+
+    <p class="hint">Valores em R$ por mês, por centro de custo dentro de cada categoria. <strong>→12</strong> replica janeiro nos 12 meses da linha; <strong>%</strong> aplica um reajuste na linha. As alterações só valem depois de <strong>Salvar orçamento</strong>.</p>
+
+    <div class="orc-dirty" id="orc-dirty" hidden>
+      <span><b id="orc-dirty-n">0</b> alteração(ões) não salva(s)</span>
+      <button class="btn sm" id="orc-descartar" type="button">Descartar</button>
+      <button class="btn sm primary" id="orc-dirty-save" type="button">Salvar orçamento</button>
+    </div>`;
+
+  // ---------- cálculo e atualização dos números (a cada digitação) ----------
+  const txt = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  const deltaHtml = (el, valor, ref, invertido) => {
+    if (!el) return;
+    if (!ref) { el.className = 'num'; el.textContent = '—'; return; }
+    const d = (valor / ref - 1) * 100;
+    // despesa acima do ano anterior é "pior" (vermelho); receita acima é "melhor" (verde)
+    const bom = invertido ? d <= 0 : d >= 0;
+    el.className = 'num ' + (Math.abs(d) < 0.05 ? '' : bom ? 'orc-bom' : 'orc-ruim');
+    el.textContent = sinal(d) + pct1(Math.abs(d));
+  };
+  const sujos = () => {
+    let n = 0;
+    ['despesa', 'receita'].forEach(t => Object.keys(st[t]).forEach(cat => Object.keys(st[t][cat]).forEach(cc => st[t][cat][cc].forEach((v, i) => {
+      const b = base[t] && base[t][cat] && base[t][cat][cc] ? base[t][cat][cc][i] : 0;
+      if (Math.abs(v - b) > 0.004) n++;
+    }))));
+    return n;
+  };
+
+  function recalc() {
+    const tot = {};
+    ['despesa', 'receita'].forEach(t => {
+      const mT = tipoMeses(t), totalT = soma(mT);
+      tot[t] = { meses: mT, total: totalT };
+      const tabela = c.querySelector(`.orc-grid[data-type="${t}"]`);
+      Object.keys(st[t]).forEach(cat => {
+        const sel = CSS.escape(cat);
+        const cr = tabela.querySelector(`tr.orc-cat[data-cat="${sel}"]`); if (!cr) return;
+        const cm = catMeses(t, cat), ct = soma(cm);
+        cr.querySelectorAll('[data-cm]').forEach(td => txt(td, fmtN(cm[Number(td.dataset.cm)])));
+        txt(cr.querySelector('[data-ct]'), brl(ct));
+        const sh = totalT ? ct / totalT * 100 : 0;
+        txt(cr.querySelector('[data-cshare]'), totalT ? pct1(sh) : '—');
+        const barra = cr.querySelector('[data-cbar]'); if (barra) barra.style.width = Math.min(100, sh).toFixed(1) + '%';
+        if (prev.ok) {
+          const pv = prev[t][cat] || 0;
+          txt(cr.querySelector('[data-cprev]'), pv ? brl(pv) : '—');
+          deltaHtml(cr.querySelector('[data-cdelta]'), ct, pv, t === 'despesa');
+        }
+        tabela.querySelectorAll(`tr.orc-cc[data-cat="${sel}"]`).forEach(tr => {
+          const v = st[t][cat][tr.dataset.cc], s = soma(v);
+          txt(tr.querySelector('[data-rt]'), brl(s));
+          txt(tr.querySelector('[data-rshare]'), ct ? pct1(s / ct * 100) : '—');
+          tr.querySelectorAll('td.orc-cel').forEach((td, i) => {
+            const b = base[t] && base[t][cat] && base[t][cat][tr.dataset.cc] ? base[t][cat][tr.dataset.cc][i] : 0;
+            td.classList.toggle('orc-alt', Math.abs(v[i] - b) > 0.004);
+          });
+        });
+      });
+      tabela.querySelectorAll('[data-fm]').forEach(td => txt(td, fmtN(mT[Number(td.dataset.fm)])));
+      txt(tabela.querySelector('[data-ft]'), brl(totalT));
+      if (prev.ok) {
+        const pvT = soma(Object.values(prev[t]));
+        txt(tabela.querySelector('[data-fprev]'), pvT ? brl(pvT) : '—');
+        deltaHtml(tabela.querySelector('[data-fdelta]'), totalT, pvT, t === 'despesa');
+      }
+      const nl = Object.keys(st[t]).length;
+      txt(c.querySelector(`[data-n="${t}"]`), String(nl));
+    });
+
+    // ---- resultado ----
+    const R = tot.receita.meses, D = tot.despesa.meses, res = R.map((r, i) => r - D[i]);
+    let acum = 0; const ac = res.map(v => (acum += v));
+    const tR = tot.receita.total, tD = tot.despesa.total, tRes = tR - tD;
+    const negativos = res.filter(v => v < -0.004).length;
+    const iMaxD = D.indexOf(Math.max(...D)), iMinD = D.indexOf(Math.min(...D));
+    const pvR = soma(Object.values(prev.receita)), pvD = soma(Object.values(prev.despesa));
+    const delta = (v, ref, inv) => { if (!prev.ok || !ref) return ''; const d = (v / ref - 1) * 100; const bom = inv ? d <= 0 : d >= 0; return `<span class="${Math.abs(d) < 0.05 ? '' : bom ? 'orc-bom' : 'orc-ruim'}">${sinal(d)}${pct1(Math.abs(d))} vs real. ${year - 1}</span>`; };
+    const nLin = ['despesa', 'receita'].reduce((s, t) => s + Object.keys(st[t]).reduce((q, k) => q + Object.keys(st[t][k]).length, 0), 0);
+    const vazias = ['despesa', 'receita'].reduce((s, t) => s + Object.keys(st[t]).reduce((q, k) => q + Object.values(st[t][k]).filter(v => !soma(v)).length, 0), 0);
+    const kpi = (cls, rot, valor, det) => `<article class="orc-kpi ${cls}"><span class="orc-kpi-rot">${rot}</span><div class="orc-kpi-val">${valor}</div><div class="orc-kpi-det">${det}</div></article>`;
+    c.querySelector('#orc-kpis').innerHTML =
+      kpi('rec', 'Receitas orçadas', brl(tR), `média ${brl(tR / 12)}/mês${delta(tR, pvR, false) ? ' · ' + delta(tR, pvR, false) : ''}`) +
+      kpi('desp', 'Despesas orçadas', brl(tD), `média ${brl(tD / 12)}/mês${delta(tD, pvD, true) ? ' · ' + delta(tD, pvD, true) : ''}`) +
+      kpi(tRes >= 0 ? 'ok' : 'neg', 'Resultado previsto', (tRes < 0 ? '−' : '') + brl(Math.abs(tRes)), tR ? `margem ${pct1(tRes / tR * 100)} · ${negativos} mês(es) no negativo` : `${negativos} mês(es) no negativo`) +
+      kpi('pico', 'Mês de maior despesa', tD ? MESES[iMaxD] + ' · ' + brl(D[iMaxD]) : '—', tD ? `menor: ${MESES[iMinD]} · ${brl(D[iMinD])}` : 'sem despesas orçadas') +
+      kpi('cob', 'Cobertura', `${nLin} linha(s)`, vazias ? `<span class="orc-ruim">${vazias} linha(s) sem nenhum valor</span>` : 'todas as linhas têm valor');
+
+    // ---- leitura rápida ----
+    const cd = catsOrd('despesa'), tops = cd.slice(0, 3), totTop = tD ? soma(tops.map(k => soma(catMeses('despesa', k)))) / tD * 100 : 0;
+    const chips = [];
+    if (tops.length && tD) chips.push(`<span class="orc-chip"><b>Concentração:</b> ${tops.map(esc).join(', ')} somam ${pct1(totTop)} das despesas</span>`);
+    if (prev.ok) {
+      const vars = ['despesa', 'receita'].flatMap(t => Object.keys(st[t]).map(k => ({ t, k, v: soma(catMeses(t, k)), p: prev[t][k] || 0 }))).filter(x => x.p > 0 && x.v > 0)
+        .map(x => ({ ...x, d: (x.v / x.p - 1) * 100 })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+      if (vars) chips.push(`<span class="orc-chip"><b>Maior variação vs ${year - 1}:</b> ${esc(vars.k)} (${vars.t === 'despesa' ? 'despesa' : 'receita'}) ${sinal(vars.d)}${pct1(Math.abs(vars.d))}</span>`);
+      const novas = Object.keys(st.despesa).filter(k => !(prev.despesa[k] > 0));
+      if (novas.length) chips.push(`<span class="orc-chip"><b>Sem realizado em ${year - 1}:</b> ${novas.slice(0, 4).map(esc).join(', ')}${novas.length > 4 ? ` e mais ${novas.length - 4}` : ''}</span>`);
+      const semOrc = Object.keys(prev.despesa).filter(k => prev.despesa[k] > 0 && !st.despesa[k]);
+      if (semOrc.length) chips.push(`<span class="orc-chip warn"><b>Realizou em ${year - 1} e não está orçada:</b> ${semOrc.slice(0, 4).map(esc).join(', ')}${semOrc.length > 4 ? ` e mais ${semOrc.length - 4}` : ''}</span>`);
+    }
+    c.querySelector('#orc-leitura').innerHTML = chips.join('');
+
+    // ---- aba Resultado ----
+    const maxV = Math.max(1, ...R, ...D);
+    c.querySelector('#orc-resultado').innerHTML = `
+      <div class="orc-rgraf">${MESES.map((m, i) => `
+        <div class="orc-rcol" title="${m}: receitas ${brl(R[i])} · despesas ${brl(D[i])} · resultado ${brl(res[i])}">
+          <div class="orc-rbars"><i class="r" style="height:${(R[i] / maxV * 100).toFixed(1)}%"></i><i class="d" style="height:${(D[i] / maxV * 100).toFixed(1)}%"></i></div>
+          <span>${m}</span><b class="${res[i] < -0.004 ? 'orc-ruim' : 'orc-bom'}">${fmtN(res[i]) === '—' ? '—' : (res[i] < 0 ? '−' : '') + fmtN(Math.abs(res[i]))}</b></div>`).join('')}
+        <div class="orc-rleg"><span><i class="r"></i>Receitas</span><span><i class="d"></i>Despesas</span></div></div>
+      <div class="orc-scroll"><table class="orc-grid orc-res"><thead><tr><th class="orc-c1">Mês a mês</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}<th class="num orc-tot">Total ${year}</th></tr></thead>
+        <tbody>
+          <tr><td class="orc-c1">Receitas</td>${R.map(v => `<td class="num">${fmtN(v)}</td>`).join('')}<td class="num orc-tot">${brl(tR)}</td></tr>
+          <tr><td class="orc-c1">Despesas</td>${D.map(v => `<td class="num">${fmtN(v)}</td>`).join('')}<td class="num orc-tot">${brl(tD)}</td></tr>
+          <tr class="orc-cat"><td class="orc-c1"><strong>Resultado</strong></td>${res.map(v => `<td class="num ${v < -0.004 ? 'orc-ruim' : 'orc-bom'}">${v ? (v < 0 ? '−' : '') + fmtN(Math.abs(v)) : '—'}</td>`).join('')}<td class="num orc-tot ${tRes < 0 ? 'orc-ruim' : 'orc-bom'}">${tRes < 0 ? '−' : ''}${brl(Math.abs(tRes))}</td></tr>
+          <tr><td class="orc-c1">Resultado acumulado</td>${ac.map(v => `<td class="num ${v < -0.004 ? 'orc-ruim' : ''}">${v ? (v < 0 ? '−' : '') + fmtN(Math.abs(v)) : '—'}</td>`).join('')}<td class="num orc-tot"></td></tr>
+          <tr><td class="orc-c1">Margem (resultado ÷ receitas)</td>${res.map((v, i) => `<td class="num">${R[i] ? pct1(v / R[i] * 100) : '—'}</td>`).join('')}<td class="num orc-tot">${tR ? pct1(tRes / tR * 100) : '—'}</td></tr>
+        </tbody></table></div>`;
+
+    // ---- barra de alterações não salvas ----
+    const n = sujos();
+    c.querySelector('#orc-dirty').hidden = n === 0;
+    txt(c.querySelector('#orc-dirty-n'), String(n));
+    c.querySelector('#btn-save').classList.toggle('orc-pend', n > 0);
+  }
+  recalc();
+
+  // ---------- navegação ----------
   $('#o-year').onchange = e => { sessionStorage.setItem('orc-year', e.target.value); renderOrcamento(); };
+  c.querySelectorAll('[data-ano]').forEach(b => b.onclick = () => {
+    if (sujos() && !confirm('Há alterações não salvas. Trocar de ano agora descarta essas alterações. Continuar?')) return;
+    sessionStorage.setItem('orc-year', String(year + Number(b.dataset.ano))); renderOrcamento();
+  });
+  c.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => {
+    sessionStorage.setItem('orc-aba', b.dataset.aba);
+    c.querySelectorAll('[data-aba]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    c.querySelectorAll('.orc-painel').forEach(p => { p.hidden = p.dataset.painel !== b.dataset.aba; });
+  });
+  const colapsar = (tr, fechar) => {
+    tr.classList.toggle('orc-fechada', fechar);
+    const g = tr.querySelector('[data-tg]'); if (g) { g.textContent = fechar ? '▸' : '▾'; g.setAttribute('aria-expanded', String(!fechar)); }
+    const sel = CSS.escape(tr.dataset.cat);
+    tr.closest('tbody').querySelectorAll(`tr.orc-cc[data-cat="${sel}"]`).forEach(x => x.classList.toggle('orc-oculta', fechar));
+  };
+  c.querySelectorAll('[data-tg]').forEach(g => g.onclick = () => { const tr = g.closest('tr'); colapsar(tr, !tr.classList.contains('orc-fechada')); });
+  $('#orc-expandir').onclick = () => c.querySelectorAll('tr.orc-cat[data-cat]').forEach(tr => { if (tr.querySelector('[data-tg]')) colapsar(tr, false); });
+  $('#orc-recolher').onclick = () => c.querySelectorAll('tr.orc-cat[data-cat]').forEach(tr => { if (tr.querySelector('[data-tg]')) colapsar(tr, true); });
+  $('#orc-q').oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    c.querySelectorAll('.orc-grid[data-type] tbody').forEach(tb => {
+      tb.querySelectorAll('tr.orc-cat[data-cat]').forEach(cr => {
+        const cat = cr.dataset.cat, sel = CSS.escape(cat), linhas = [...tb.querySelectorAll(`tr.orc-cc[data-cat="${sel}"]`)];
+        const catOk = !q || cat.toLowerCase().includes(q);
+        let algum = false;
+        linhas.forEach(l => { const ok = catOk || ccLabel(l.dataset.cc).toLowerCase().includes(q); l.classList.toggle('orc-filtrada', !ok); if (ok) algum = true; });
+        cr.classList.toggle('orc-filtrada', !(catOk || algum));
+      });
+    });
+  };
 
+  // ---------- edição das células ----------
+  const cel = tr => [...tr.querySelectorAll('input[data-month]')];
+  const linhasVisiveis = tabela => [...tabela.querySelectorAll('tbody tr.orc-cc')].filter(r => !r.classList.contains('orc-oculta') && !r.classList.contains('orc-filtrada'));
+  const gravaCel = inp => {
+    const tr = inp.closest('tr'), tabela = tr.closest('table');
+    st[tabela.dataset.type][tr.dataset.cat][tr.dataset.cc][Number(inp.dataset.month) - 1] = num(inp.value);
+  };
+  c.addEventListener('input', e => { if (e.target.matches('input[data-month]')) { gravaCel(e.target); recalc(); } });
+  c.addEventListener('focusin', e => { if (e.target.matches('input[data-month]')) setTimeout(() => e.target.select(), 0); });
+  c.addEventListener('focusout', e => {
+    if (!e.target.matches('input[data-month]')) return;
+    const tr = e.target.closest('tr'), t = tr.closest('table').dataset.type;
+    e.target.value = fmtIn(st[t][tr.dataset.cat][tr.dataset.cc][Number(e.target.dataset.month) - 1]);
+  });
+  c.addEventListener('keydown', e => {
+    if (!e.target.matches('input[data-month]')) return;
+    const baixo = e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey), cima = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey);
+    if (!baixo && !cima) return;
+    e.preventDefault();
+    const tr = e.target.closest('tr'), lista = linhasVisiveis(tr.closest('table')), i = lista.indexOf(tr), alvo = lista[i + (baixo ? 1 : -1)];
+    if (alvo) { const inp = alvo.querySelector(`input[data-month="${e.target.dataset.month}"]`); if (inp) inp.focus(); }
+  });
+  // Colar do Excel: o bloco copiado (linhas × colunas) entra a partir da célula onde o cursor está.
+  c.addEventListener('paste', e => {
+    if (!e.target.matches('input[data-month]')) return;
+    const dado = (e.clipboardData || window.clipboardData).getData('text');
+    if (!dado || !/[\t\n]/.test(dado.trim())) return;   // valor simples: deixa colar normalmente
+    e.preventDefault();
+    const linhas = dado.replace(/\r/g, '').split('\n').filter((l, i, a) => l !== '' || i < a.length - 1).map(l => l.split('\t'));
+    const tr0 = e.target.closest('tr'), tabela = tr0.closest('table'), t = tabela.dataset.type, vis = linhasVisiveis(tabela);
+    const i0 = vis.indexOf(tr0), m0 = Number(e.target.dataset.month) - 1;
+    linhas.forEach((cols, r) => {
+      const tr = vis[i0 + r]; if (!tr) return;
+      cols.forEach((v, k) => {
+        const m = m0 + k; if (m > 11) return;
+        const inp = tr.querySelector(`input[data-month="${m + 1}"]`); if (!inp) return;
+        st[t][tr.dataset.cat][tr.dataset.cc][m] = num(v.replace(/[R$\s]/g, ''));
+        inp.value = fmtIn(st[t][tr.dataset.cat][tr.dataset.cc][m]);
+      });
+    });
+    recalc();
+    toast('Valores colados. Confira e clique em Salvar orçamento.');
+  });
+
+  const montarItens = () => {
+    const items = [];
+    ['despesa', 'receita'].forEach(type => Object.keys(st[type]).forEach(category => Object.keys(st[type][category]).forEach(cc =>
+      st[type][category][cc].forEach((amount, i) => items.push({ month: i + 1, type, category, cost_center: cc, amount })))));
+    return items;
+  };
+  // Salva o que está digitado (tudo, como sempre foi) e passa a tomar isso como o estado "limpo".
+  const salvar = async silencioso => {
+    await api('/api/budgets/' + year, { method: 'POST', body: { items: montarItens() } });
+    base = clone(st); recalc();
+    if (!silencioso) toast(`Orçamento ${year} salvo com sucesso.`);
+  };
+  // Qualquer operação que refaz a tela (adicionar/remover) grava antes o que estava digitado, para não perder.
+  const salvarSePreciso = async () => { if (sujos()) await salvar(true); };
+  $('#btn-save').onclick = () => salvar(false).catch(e => toast(e.message));
+  $('#orc-dirty-save').onclick = () => salvar(false).catch(e => toast(e.message));
+  $('#orc-descartar').onclick = () => { if (confirm('Descartar as alterações não salvas?')) renderOrcamento(); };
+
+  // ---------- ferramentas por linha ----------
+  c.querySelectorAll('tbody tr.orc-cc').forEach(tr => {
+    const t = tr.closest('table').dataset.type, cat = tr.dataset.cat, cc = tr.dataset.cc;
+    const preenche = () => cel(tr).forEach((inp, i) => { inp.value = fmtIn(st[t][cat][cc][i]); });
+    const fill = tr.querySelector('[data-fill]');
+    if (fill) fill.onclick = () => { const v = st[t][cat][cc][0]; st[t][cat][cc] = Array(12).fill(v); preenche(); recalc(); };
+    const reaj = tr.querySelector('[data-orc-reaj]');
+    if (reaj) reaj.onclick = () => {
+      openModal(`Reajustar — ${cat} / ${ccLabel(cc)}`, `
+        ${fld('rj-pct', 'Reajuste (%) — use negativo para reduzir', 'number', '5', 'step="0.1"')}
+        <p class="hint">Aplica o percentual sobre os 12 meses desta linha. Você ainda poderá ajustar célula a célula antes de salvar.</p>`,
+        [{ label: 'Cancelar', onClick: closeModal },
+         { label: 'Aplicar', cls: 'primary', onClick: () => {
+            const p = Number($('#rj-pct').value);
+            if (!isFinite(p)) return modalError('Informe o percentual.');
+            st[t][cat][cc] = st[t][cat][cc].map(v => Math.round(v * (1 + p / 100) * 100) / 100);
+            preenche(); recalc(); closeModal();
+         }}]);
+    };
+    const del = tr.querySelector('[data-delline]');
+    if (del) del.onclick = async () => {
+      if (!confirm(`Remover a linha "${ccLabel(cc)}" da categoria "${cat}"?`)) return;
+      try {
+        // grava o que estava digitado nas outras linhas; a linha removida sai do estado antes
+        delete st[t][cat][cc]; if (!Object.keys(st[t][cat]).length) delete st[t][cat];
+        await api('/api/budgets/' + year + '/line', { method: 'DELETE', body: { type: t, category: cat, cost_center: cc } });
+        if (sujos()) await salvar(true);
+        toast('Linha removida.'); renderOrcamento();
+      } catch (e) { toast(e.message); }
+    };
+  });
+
+  c.querySelectorAll('tbody tr.orc-cat[data-cat]').forEach(tr => {
+    const type = tr.closest('table').dataset.type, cat = tr.dataset.cat;
+    const del = tr.querySelector('[data-delcat]');
+    if (del) del.onclick = async () => {
+      if (!confirm(`Remover a categoria "${cat}" do orçamento de ${year}? Isso apaga todos os centros de custo dela.`)) return;
+      try {
+        delete st[type][cat];
+        await api('/api/budgets/' + year + '/category', { method: 'DELETE', body: { type, category: cat } });
+        if (sujos()) await salvar(true);
+        toast('Categoria removida.'); renderOrcamento();
+      } catch (e) { toast(e.message); }
+    };
+    const addcc = tr.querySelector('[data-addcc]');
+    if (addcc) addcc.onclick = () => {
+      const existentes = Object.keys(st[type][cat] || {});
+      const opcoes = [];
+      if (!existentes.includes('')) opcoes.push({ v: '', t: '— Geral / não departamental —' });
+      CENTROS.filter(x => !existentes.includes(x)).forEach(x => opcoes.push({ v: x, t: x }));
+      if (!opcoes.length) return toast('Todos os centros de custo já foram adicionados nesta categoria.');
+      openModal(`Adicionar centro de custo — ${cat}`, `
+        ${fldSel('cc-nome', 'Centro de custo', opcoes, opcoes[0].v)}
+        ${fld('cc-val', 'Valor mensal inicial (aplicado aos 12 meses)', 'number', '0', 'step="0.01" min="0"')}`,
+        [{ label: 'Cancelar', onClick: closeModal },
+         { label: 'Adicionar', cls: 'primary', onClick: async () => {
+            const cc = $('#cc-nome').value;
+            const v = Number($('#cc-val').value) || 0;
+            try {
+              await salvarSePreciso();
+              const items = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, type, category: cat, cost_center: cc, amount: v }));
+              await api('/api/budgets/' + year, { method: 'POST', body: { items } });
+              closeModal(); toast('Centro de custo adicionado.'); renderOrcamento();
+            } catch (e) { modalError(e.message); }
+         }}]);
+    };
+  });
+
+  c.querySelectorAll('[data-addcat]').forEach(b => b.onclick = () => {
+    const type = b.dataset.addcat;
+    const list = type === 'receita' ? CAT_RECEITA : CAT_DESPESA;
+    const available = list.filter(x => !st[type][x]);
+    openModal('Adicionar categoria ao orçamento', `
+      ${fldSel('nc-cat', 'Categoria', [...available.map(x => ({ v: x, t: x })), { v: '__custom', t: 'Outra (digitar)…' }], available[0] || '__custom')}
+      <div class="field" id="nc-custom-wrap" style="display:none"><label>Nome da categoria</label><input id="nc-custom"></div>
+      ${fldSel('nc-cc', 'Centro de custo', [{ v: '', t: '— Geral / não departamental —' }, ...CENTROS.map(x => ({ v: x, t: x }))], '')}
+      ${fld('nc-val', 'Valor mensal inicial (aplicado aos 12 meses)', 'number', '0', 'step="0.01" min="0"')}`,
+      [{ label: 'Cancelar', onClick: closeModal },
+       { label: 'Adicionar', cls: 'primary', onClick: async () => {
+          const sel = $('#nc-cat').value;
+          const cat = sel === '__custom' ? $('#nc-custom').value.trim() : sel;
+          if (!cat) return modalError('Informe a categoria.');
+          const cc = $('#nc-cc').value;
+          const v = Number($('#nc-val').value) || 0;
+          try {
+            await salvarSePreciso();
+            const items = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, type, category: cat, cost_center: cc, amount: v }));
+            await api('/api/budgets/' + year, { method: 'POST', body: { items } });
+            closeModal(); toast('Categoria adicionada.'); renderOrcamento();
+          } catch (e) { modalError(e.message); }
+       }}]);
+    setTimeout(() => { $('#nc-cat').onchange = e => $('#nc-custom-wrap').style.display = e.target.value === '__custom' ? 'block' : 'none';
+      if ($('#nc-cat').value === '__custom') $('#nc-custom-wrap').style.display = 'block'; }, 0);
+  });
+
+  // ---------- copiar do ano anterior ----------
+  $('#orc-copiar').onclick = () => {
+    openModal(`Copiar de ${year - 1} para ${year}`, `
+      ${fldSel('cp-origem', 'O que copiar', [
+        { v: 'orcado', t: `Orçamento de ${year - 1} (com centros de custo)` },
+        ...(prev.ok ? [{ v: 'realizado', t: `Realizado de ${year - 1} (por categoria, mês a mês)` }] : [])], 'orcado')}
+      ${fld('cp-pct', 'Reajuste (%) sobre os valores copiados', 'number', '0', 'step="0.1"')}
+      ${fldSel('cp-modo', 'Se a linha já existir em ' + year, [
+        { v: 'preencher', t: 'Manter o que já está em ' + year + ' (só trazer o que falta)' },
+        { v: 'sobrescrever', t: 'Sobrescrever com os valores de ' + (year - 1) }], 'preencher')}
+      <p class="hint">As alterações que você digitou e ainda não salvou são gravadas antes. A cópia vai direto para o banco; confira depois e ajuste o que precisar.</p>`,
+      [{ label: 'Cancelar', onClick: closeModal },
+       { label: 'Copiar', cls: 'primary', onClick: async () => {
+          const origem = $('#cp-origem').value, p = Number($('#cp-pct').value) || 0, modo = $('#cp-modo').value;
+          const fator = 1 + p / 100, arred = v => Math.round(v * fator * 100) / 100;
+          try {
+            await salvarSePreciso();
+            const items = [];
+            if (origem === 'orcado') {
+              const antigo = await api('/api/budgets/' + (year - 1));
+              antigo.forEach(r => {
+                const ja = st[r.type] && st[r.type][r.category] && st[r.type][r.category][r.cost_center || ''];
+                if (modo === 'preencher' && ja) return;
+                items.push({ month: r.month, type: r.type, category: r.category, cost_center: r.cost_center || '', amount: arred(Number(r.amount) || 0) });
+              });
+            } else {
+              const ac = await api('/api/reports/actuals/' + (year - 1));
+              [['receita', ac.receitas], ['despesa', ac.despesas]].forEach(([type, lista]) => (lista || []).forEach(a => {
+                const ja = st[type] && st[type][a.category] && st[type][a.category][''];
+                if (modo === 'preencher' && (ja || (st[type] && st[type][a.category]))) return;
+                items.push({ month: Number(a.month), type, category: a.category, cost_center: '', amount: arred(Number(a.total) || 0) });
+              }));
+            }
+            if (!items.length) { closeModal(); return toast('Nada a copiar: já existe orçamento para tudo que veio de ' + (year - 1) + '.'); }
+            await api('/api/budgets/' + year, { method: 'POST', body: { items } });
+            closeModal(); toast(`${items.length} valor(es) copiado(s) de ${year - 1}.`); renderOrcamento();
+          } catch (e) { modalError(e.message); }
+       }}]);
+  };
+
+  // ---------- exportar ----------
   // Exportar: mesma lógica do de Viáticos — primeiro qual relatório, depois o
   // formato. Usa o que está gravado no ano, não o que está digitado na tela e
   // ainda não foi salvo; o aviso no modal deixa isso explícito.
@@ -5582,104 +5984,6 @@ async function renderOrcamento() {
       toast(e.message || 'Não foi possível montar o relatório.');
     }
   }
-
-  // O total da CATEGORIA soma as linhas de todos os centros de custo dela —
-  // por isso recalcRow também atualiza o cabeçalho do grupo, não só a
-  // própria linha.
-  const recalcCat = (table, cat) => {
-    let t = 0;
-    table.querySelectorAll(`tbody tr.budget-cc-row[data-cat="${CSS.escape(cat)}"] input`).forEach(i => t += num(i.value));
-    const catRow = table.querySelector(`tbody tr.budget-cat-row[data-cat="${CSS.escape(cat)}"]`);
-    if (catRow) catRow.querySelector('.row-total').textContent = brl(t);
-  };
-  const recalcRow = tr => {
-    let t = 0;
-    tr.querySelectorAll('input').forEach(i => t += num(i.value));
-    tr.querySelector('.row-total').textContent = brl(t);
-    recalcCat(tr.closest('table'), tr.dataset.cat);
-  };
-  c.querySelectorAll('.budget-grid tbody tr.budget-cc-row').forEach(tr => {
-    tr.querySelectorAll('input').forEach(i => i.oninput = () => recalcRow(tr));
-    const fill = tr.querySelector('[data-fill]');
-    if (fill) fill.onclick = () => {
-      const first = tr.querySelector('input[data-month="1"]').value;
-      tr.querySelectorAll('input').forEach(i => i.value = first);
-      recalcRow(tr);
-    };
-    const del = tr.querySelector('[data-delline]');
-    if (del) del.onclick = async () => {
-      const type = tr.closest('table').dataset.type, cat = tr.dataset.cat, cc = tr.dataset.cc;
-      if (!confirm(`Remover a linha "${ccLabel(cc)}" da categoria "${cat}"?`)) return;
-      await api(`/api/budgets/${year}/line`, { method: 'DELETE', body: { type, category: cat, cost_center: cc } });
-      toast('Linha removida.'); renderOrcamento();
-    };
-  });
-
-  c.querySelectorAll('.budget-grid tbody tr.budget-cat-row').forEach(tr => {
-    const type = tr.closest('table').dataset.type, cat = tr.dataset.cat;
-    const del = tr.querySelector('[data-delcat]');
-    if (del) del.onclick = async () => {
-      if (!confirm(`Remover a categoria "${cat}" do orçamento de ${year}? Isso apaga todos os centros de custo dela.`)) return;
-      await api(`/api/budgets/${year}/category`, { method: 'DELETE', body: { type, category: cat } });
-      toast('Categoria removida.'); renderOrcamento();
-    };
-    const addcc = tr.querySelector('[data-addcc]');
-    if (addcc) addcc.onclick = () => {
-      const existentes = Object.keys(grid[type][cat] || {});
-      const opcoes = [];
-      if (!existentes.includes('')) opcoes.push({ v: '', t: '— Geral / não departamental —' });
-      CENTROS.filter(x => !existentes.includes(x)).forEach(x => opcoes.push({ v: x, t: x }));
-      if (!opcoes.length) return toast('Todos os centros de custo já foram adicionados nesta categoria.');
-      openModal(`Adicionar centro de custo — ${cat}`, `
-        ${fldSel('cc-nome', 'Centro de custo', opcoes, opcoes[0].v)}
-        ${fld('cc-val', 'Valor mensal inicial (aplicado aos 12 meses)', 'number', '0', 'step="0.01" min="0"')}`,
-        [{ label: 'Cancelar', onClick: closeModal },
-         { label: 'Adicionar', cls: 'primary', onClick: async () => {
-            const cc = $('#cc-nome').value;
-            const v = Number($('#cc-val').value) || 0;
-            const items = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, type, category: cat, cost_center: cc, amount: v }));
-            await api('/api/budgets/' + year, { method: 'POST', body: { items } });
-            closeModal(); toast('Centro de custo adicionado.'); renderOrcamento();
-         }}]);
-    };
-  });
-
-  c.querySelectorAll('[data-addcat]').forEach(b => b.onclick = () => {
-    const type = b.dataset.addcat;
-    const list = type === 'receita' ? CAT_RECEITA : CAT_DESPESA;
-    const available = list.filter(x => !grid[type][x]);
-    openModal('Adicionar categoria ao orçamento', `
-      ${fldSel('nc-cat', 'Categoria', [...available.map(x => ({ v: x, t: x })), { v: '__custom', t: 'Outra (digitar)…' }], available[0] || '__custom')}
-      <div class="field" id="nc-custom-wrap" style="display:none"><label>Nome da categoria</label><input id="nc-custom"></div>
-      ${fldSel('nc-cc', 'Centro de custo', [{ v: '', t: '— Geral / não departamental —' }, ...CENTROS.map(x => ({ v: x, t: x }))], '')}
-      ${fld('nc-val', 'Valor mensal inicial (aplicado aos 12 meses)', 'number', '0', 'step="0.01" min="0"')}`,
-      [{ label: 'Cancelar', onClick: closeModal },
-       { label: 'Adicionar', cls: 'primary', onClick: async () => {
-          const sel = $('#nc-cat').value;
-          const cat = sel === '__custom' ? $('#nc-custom').value.trim() : sel;
-          if (!cat) return modalError('Informe a categoria.');
-          const cc = $('#nc-cc').value;
-          const v = Number($('#nc-val').value) || 0;
-          const items = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, type, category: cat, cost_center: cc, amount: v }));
-          await api('/api/budgets/' + year, { method: 'POST', body: { items } });
-          closeModal(); toast('Categoria adicionada.'); renderOrcamento();
-       }}]);
-    setTimeout(() => { $('#nc-cat').onchange = e => $('#nc-custom-wrap').style.display = e.target.value === '__custom' ? 'block' : 'none';
-      if ($('#nc-cat').value === '__custom') $('#nc-custom-wrap').style.display = 'block'; }, 0);
-  });
-
-  $('#btn-save').onclick = async () => {
-    const items = [];
-    c.querySelectorAll('.budget-grid').forEach(tbl => {
-      const type = tbl.dataset.type;
-      tbl.querySelectorAll('tbody tr.budget-cc-row').forEach(tr => {
-        const cat = tr.dataset.cat, cc = tr.dataset.cc;
-        tr.querySelectorAll('input').forEach(i => items.push({ month: Number(i.dataset.month), type, category: cat, cost_center: cc, amount: num(i.value) }));
-      });
-    });
-    await api('/api/budgets/' + year, { method: 'POST', body: { items } });
-    toast(`Orçamento ${year} salvo com sucesso.`);
-  };
 }
 
 // ============================================================
