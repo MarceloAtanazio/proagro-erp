@@ -120,3 +120,4 @@ html[data-ui="novo"] .nd-rel-orig { display: none; }
 .nd-rel-ins span { font-size: 13px; }
 @media (max-width: 640px) { .nd-rel-graf-alto { height: 320px; } }
 .nd-rel-spbox { position: relative; height: 64px; margin-top: 10px; }
+.nd-rel-bp { margin: 0 0 16px; }
