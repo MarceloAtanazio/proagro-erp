@@ -127,4 +127,5 @@
 .orc-m { position: relative; height: 9px; margin: 12px 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: visible; }
 .orc-m i { display: block; height: 100%; border-radius: 999px; background: var(--ac); }
 .orc-m u { position: absolute; top: -4px; width: 2px; height: 17px; background: var(--ink); border-radius: 2px; text-decoration: none; opacity: .75; }
+.orc-m em { position: absolute; top: 0; height: 100%; border-radius: 0 999px 999px 0; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ac) 55%, transparent) 0 5px, transparent 5px 9px); }
 @media (max-width: 900px) { .orc-bp { grid-template-columns: 1fr; } }
