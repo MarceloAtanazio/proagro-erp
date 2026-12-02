@@ -318,6 +318,7 @@ const AUDIT_MAP = {
   'POST /api/bank/:id/unreconcile': req => `Desfez a conciliação da movimentação bancária ID ${req.params.id}`,
   'DELETE /api/bank/:id': req => `Excluiu a movimentação bancária ID ${req.params.id}`,
   'POST /api/budgets/:year': req => `Atualizou o orçamento de ${req.params.year}`,
+  'PUT /api/budgets/:year/bp': req => `Atualizou o Business Plan de ${req.params.year} (vendas previstas R$ ${req.body && req.body.vendas_previstas}, meta de despesas ${req.body && req.body.meta_pct}% do BP)`,
   'DELETE /api/budgets/:year/category': req => `Removeu uma categoria do orçamento de ${req.params.year}`,
   'POST /api/users': req => `Criou o usuário "${req.body.name}" (${req.body.email})`,
   'PUT /api/users/:id/permissions': req => `Alterou permissões/perfil do usuário ID ${req.params.id}`,
@@ -1627,6 +1628,27 @@ app.post('/api/budgets/:year', requireAuth, requireEdit('orcamento'), h(async (r
       ON CONFLICT (year, month, type, category, cost_center) DO UPDATE SET amount = excluded.amount`,
       [year, m, it.type, sanitize(it.category), sanitize(it.cost_center) || '', a]);
   }
+  res.json({ ok: true });
+}));
+
+// Business Plan do ano: vendas previstas (digitadas à mão) e a meta de despesas em % do BP (padrão 8%).
+app.get('/api/budgets/:year/bp', requireAuth, requireViewAny(['orcamento','orcadoreal']), h(async (req, res) => {
+  const year = Number(req.params.year);
+  const r = (await query('SELECT vendas_previstas, meta_pct, observacao, updated_at FROM erp_budget_bp WHERE year = $1', [year]))[0];
+  res.json(r
+    ? { year, vendas_previstas: Number(r.vendas_previstas), meta_pct: Number(r.meta_pct), observacao: r.observacao, updated_at: r.updated_at }
+    : { year, vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null });
+}));
+app.put('/api/budgets/:year/bp', requireAuth, requireEdit('orcamento'), h(async (req, res) => {
+  const year = Number(req.params.year);
+  if (!year || year < 2000 || year > 2100) return res.status(400).json({ error: 'Ano inválido.' });
+  const vendas = Number(req.body.vendas_previstas), meta = Number(req.body.meta_pct);
+  if (!isFinite(vendas) || vendas < 0) return res.status(400).json({ error: 'Informe as vendas previstas do BP (valor maior ou igual a zero).' });
+  if (!isFinite(meta) || meta < 0 || meta > 100) return res.status(400).json({ error: 'A meta de despesas deve ficar entre 0% e 100% do BP.' });
+  const obs = sanitize(req.body.observacao) || null;
+  await query(`INSERT INTO erp_budget_bp (year, vendas_previstas, meta_pct, observacao, updated_by, updated_at) VALUES ($1,$2,$3,$4,$5, now())
+    ON CONFLICT (year) DO UPDATE SET vendas_previstas = excluded.vendas_previstas, meta_pct = excluded.meta_pct, observacao = excluded.observacao,
+      updated_by = excluded.updated_by, updated_at = now()`, [year, vendas, meta, obs, req.user.id]);
   res.json({ ok: true });
 }));
 

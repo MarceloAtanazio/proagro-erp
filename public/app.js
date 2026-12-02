@@ -434,7 +434,7 @@ const ESCRITA_SOMENTE_LEITURA = {
   fornecedores: ['#btn-new', '[data-edit]', '[data-del]'],
   contratos: ['#ct-new', '[data-gerar]', '[data-edit]', '[data-status]', '[data-del]'],
   conciliacao: ['#btn-manual', '#btn-import', '[data-rec]', '[data-unrec]', '[data-confirm]', '[data-del]'],
-  orcamento: ['[data-addcat]', '[data-addcc]', '[data-delcat]', '[data-fill]', '[data-orc-reaj]', '[data-delline]', '[data-addcatcc]', '[data-delcc]', '#btn-save', '#orc-dirty-save', '#orc-copiar', 'input[data-month]']
+  orcamento: ['[data-addcat]', '[data-addcc]', '[data-delcat]', '[data-fill]', '[data-orc-reaj]', '[data-delline]', '[data-addcatcc]', '[data-delcc]', '[data-bp-edit]', '#btn-save', '#orc-dirty-save', '#orc-copiar', 'input[data-month]']
 };
 let roObservador = null;
 function bloquearEscritaSomenteLeitura(hash) {
@@ -5470,6 +5470,9 @@ async function renderOrcamento() {
   const year = Number(sessionStorage.getItem('orc-year')) || new Date().getFullYear();
   const rows = await api('/api/budgets/' + year);
   const c = $('#content');
+  if (window.__orcAb) window.__orcAb.abort();
+  const ab = window.__orcAb = new AbortController();
+  const ouvir = (tipo, fn) => c.addEventListener(tipo, fn, { signal: ab.signal });
 
   // Contexto opcional: o REALIZADO do ano anterior (para comparar o que está sendo orçado). Quem só tem a permissão de
   // Orçamento não lê o realizado; nesse caso a tela funciona igual, só sem as colunas de comparação.
@@ -5479,6 +5482,18 @@ async function renderOrcamento() {
     (ac.receitas || []).forEach(a => { prev.receita[a.category] = (prev.receita[a.category] || 0) + (Number(a.total) || 0); });
     (ac.despesas || []).forEach(a => { prev.despesa[a.category] = (prev.despesa[a.category] || 0) + (Number(a.total) || 0); });
     prev.ok = true;
+  } catch (e) { /* sem permissão para o realizado */ }
+
+  // Business Plan do ano: vendas previstas (digitadas à mão) e a meta de despesas em % do BP. O realizado do ano (se o
+  // usuário puder ler) entra como linha de apoio no cartão.
+  let bp = { vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null };
+  try { bp = await api('/api/budgets/' + year + '/bp'); } catch (e) { /* sem acesso: segue sem o BP */ }
+  let realAno = null;
+  try {
+    if (year <= new Date().getFullYear()) {
+      const acAno = await api('/api/reports/actuals/' + year);
+      realAno = (acAno.despesas || []).reduce((q, a) => q + (Number(a.total) || 0), 0);
+    }
   } catch (e) { /* sem permissão para o realizado */ }
 
   // Fonte da verdade da tela: st[tipo][categoria][centro de custo] = [12 meses]. cost_center '' = "Geral / não departamental".
@@ -5590,6 +5605,7 @@ async function renderOrcamento() {
       <button class="btn primary" id="btn-save">Salvar orçamento</button>
     </div>
 
+    <div class="orc-bp" id="orc-bp"></div>
     <div class="orc-kpis" id="orc-kpis"></div>
     <div class="orc-leitura" id="orc-leitura"></div>
 
@@ -5682,6 +5698,32 @@ async function renderOrcamento() {
     const delta = (v, ref, inv) => { if (!prev.ok || !ref) return ''; const d = (v / ref - 1) * 100; const bom = inv ? d <= 0 : d >= 0; return `<span class="${Math.abs(d) < 0.05 ? '' : bom ? 'orc-bom' : 'orc-ruim'}">${sinal(d)}${pct1(Math.abs(d))} vs real. ${year - 1}</span>`; };
     const nLin = ['despesa', 'receita'].reduce((s, t) => s + Object.keys(st[t]).reduce((q, k) => q + Object.keys(st[t][k]).length, 0), 0);
     const vazias = ['despesa', 'receita'].reduce((s, t) => s + Object.keys(st[t]).reduce((q, k) => q + Object.values(st[t][k]).filter(v => !soma(v)).length, 0), 0);
+    // ---- Business Plan: vendas previstas e despesas orçadas como % do BP (meta da empresa: no máximo 8%) ----
+    const meta = Number(bp.meta_pct) || 0, vendas = Number(bp.vendas_previstas) || 0;
+    const pctBP = vendas > 0 ? tD / vendas * 100 : null;
+    const teto = vendas > 0 ? vendas * meta / 100 : null;
+    const estadoBP = pctBP == null ? '' : pctBP <= meta ? 'ok' : pctBP <= meta * 1.1 ? 'warn' : 'late';
+    const rotBP = { ok: 'dentro da meta', warn: 'até 10% acima da meta', late: 'acima da meta', '': 'BP não informado' }[estadoBP];
+    const pct2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
+    const preench = pctBP == null || !meta ? 0 : Math.min(150, pctBP / meta * 100) / 150 * 100;   // a escala vai a 150% da meta; a marca da meta fica em 2/3
+    const folga = teto == null ? null : teto - tD;
+    c.querySelector('#orc-bp').innerHTML = `
+      <article class="orc-bpc">
+        <div class="orc-bp-top"><span class="orc-kpi-rot">Vendas previstas no Business Plan · ${year}</span>
+          <button class="btn sm" data-bp-edit type="button">${vendas ? 'Editar BP' : 'Informar BP'}</button></div>
+        <div class="orc-bp-val">${vendas ? brl(vendas) : '<span class="orc-bp-vazio">Não informado</span>'}</div>
+        <div class="orc-kpi-det">${vendas
+          ? `Meta: despesas de até <b>${pct1(meta)}</b> do BP = <b>${brl(teto)}</b>`
+          : 'Informe as vendas previstas do BP para medir as despesas contra a meta.'}${bp.updated_at ? ` · atualizado em ${brDate(String(bp.updated_at).slice(0, 10))}` : ''}${bp.observacao ? `<br>${esc(bp.observacao)}` : ''}</div>
+      </article>
+      <article class="orc-bpc orc-bp-pct ${estadoBP}">
+        <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas orçadas sobre o BP</span><span class="orc-st ${estadoBP}">${rotBP}</span></div>
+        <div class="orc-bp-val">${pctBP == null ? '—' : pct2(pctBP)}<small>meta: até ${pct1(meta)}</small></div>
+        <div class="orc-m" aria-hidden="true"><i style="width:${preench.toFixed(1)}%"></i><u style="left:66.67%" title="Meta"></u></div>
+        <div class="orc-kpi-det">${pctBP == null ? 'Sem BP informado, não há como calcular o percentual.'
+          : `Orçado ${brl(tD)} de um teto de ${brl(teto)} · <b class="${folga >= 0 ? 'orc-bom' : 'orc-ruim'}">${folga >= 0 ? 'folga de ' : 'excesso de '}${brl(Math.abs(folga))}</b> (${Math.abs(pctBP - meta).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} p.p.)`}${realAno != null && vendas ? `<br>Realizado no ano: ${brl(realAno)} = <b>${pct2(realAno / vendas * 100)}</b> do BP` : ''}</div>
+      </article>`;
+
     const kpi = (cls, rot, valor, det) => `<article class="orc-kpi ${cls}"><span class="orc-kpi-rot">${rot}</span><div class="orc-kpi-val">${valor}</div><div class="orc-kpi-det">${det}</div></article>`;
     c.querySelector('#orc-kpis').innerHTML =
       kpi('rec', 'Receitas orçadas', brl(tR), `média ${brl(tR / 12)}/mês${delta(tR, pvR, false) ? ' · ' + delta(tR, pvR, false) : ''}`) +
@@ -5729,6 +5771,25 @@ async function renderOrcamento() {
     c.querySelector('#btn-save').classList.toggle('orc-pend', n > 0);
   }
   recalc();
+
+  // ---------- Business Plan ----------
+  const bpModal = () => openModal(`Business Plan ${year}`, `
+    ${fld('bp-vendas', 'Vendas previstas no BP (R$) *', 'number', bp.vendas_previstas == null ? '' : bp.vendas_previstas, 'step="0.01" min="0"')}
+    ${fld('bp-meta', 'Meta: despesas de no máximo (% do BP)', 'number', bp.meta_pct == null ? 8 : bp.meta_pct, 'step="0.1" min="0" max="100"')}
+    ${fld('bp-obs', 'Observação / fonte (opcional)', 'text', bp.observacao || '', 'maxlength="200" placeholder="Ex.: BP aprovado em dez/2025, revisão 2"')}
+    <p class="hint">O percentual compara o <strong>total de despesas orçadas</strong> do ano com as vendas previstas do BP. A meta padrão da empresa é de no máximo 8%.</p>`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Salvar', cls: 'primary', onClick: async () => {
+        const v = $('#bp-vendas').value;
+        if (v === '' || !isFinite(Number(v)) || Number(v) < 0) return modalError('Informe as vendas previstas do BP.');
+        const body = { vendas_previstas: Number(v), meta_pct: Number($('#bp-meta').value), observacao: $('#bp-obs').value };
+        try {
+          await api('/api/budgets/' + year + '/bp', { method: 'PUT', body });
+          bp = await api('/api/budgets/' + year + '/bp');
+          closeModal(); toast(`Business Plan ${year} salvo.`); recalc();
+        } catch (e) { modalError(e.message); }
+     }}]);
+  ouvir('click', e => { const b = e.target.closest('[data-bp-edit]'); if (b && !b.disabled) bpModal(); });
 
   // ---------- navegação ----------
   $('#o-year').onchange = e => { sessionStorage.setItem('orc-year', e.target.value); renderOrcamento(); };
@@ -5778,14 +5839,14 @@ async function renderOrcamento() {
     const tr = inp.closest('tr'), tabela = tr.closest('table');
     st[tabela.dataset.type][tr.dataset.cat][tr.dataset.cc][Number(inp.dataset.month) - 1] = num(inp.value);
   };
-  c.addEventListener('input', e => { if (e.target.matches('input[data-month]')) { gravaCel(e.target); recalc(); } });
-  c.addEventListener('focusin', e => { if (e.target.matches('input[data-month]')) setTimeout(() => e.target.select(), 0); });
-  c.addEventListener('focusout', e => {
+  ouvir('input', e => { if (e.target.matches('input[data-month]')) { gravaCel(e.target); recalc(); } });
+  ouvir('focusin', e => { if (e.target.matches('input[data-month]')) setTimeout(() => e.target.select(), 0); });
+  ouvir('focusout', e => {
     if (!e.target.matches('input[data-month]')) return;
     const tr = e.target.closest('tr'), t = tr.closest('table').dataset.type;
     e.target.value = fmtIn(st[t][tr.dataset.cat][tr.dataset.cc][Number(e.target.dataset.month) - 1]);
   });
-  c.addEventListener('keydown', e => {
+  ouvir('keydown', e => {
     if (!e.target.matches('input[data-month]')) return;
     const baixo = e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey), cima = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey);
     if (!baixo && !cima) return;
@@ -5794,7 +5855,7 @@ async function renderOrcamento() {
     if (alvo) { const inp = alvo.querySelector(`input[data-month="${e.target.dataset.month}"]`); if (inp) inp.focus(); }
   });
   // Colar do Excel: o bloco copiado (linhas × colunas) entra a partir da célula onde o cursor está.
-  c.addEventListener('paste', e => {
+  ouvir('paste', e => {
     if (!e.target.matches('input[data-month]')) return;
     const dado = (e.clipboardData || window.clipboardData).getData('text');
     if (!dado || !/[\t\n]/.test(dado.trim())) return;   // valor simples: deixa colar normalmente

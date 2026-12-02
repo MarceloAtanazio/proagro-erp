@@ -111,3 +111,20 @@
 .orc-seg span { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-right: 6px; }
 .orc-seg button { border: 0; background: transparent; color: var(--muted); font: 600 12px var(--font); padding: 5px 12px; border-radius: 999px; cursor: pointer; }
 .orc-seg button[aria-pressed="true"] { background: var(--verde-700); color: #fff; }
+
+/* Business Plan: dois cartões de destaque acima do resumo */
+.orc-bp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.orc-bpc { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 18px 22px 16px; --ac: var(--azul-700); }
+.orc-bpc::before { content: ''; position: absolute; left: 22px; top: 0; width: 46px; height: 3px; border-radius: 0 0 4px 4px; background: var(--ac); }
+.orc-bp-pct.ok { --ac: var(--verde-500); } .orc-bp-pct.warn { --ac: var(--warn); } .orc-bp-pct.late { --ac: var(--danger); }
+.orc-bp-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-height: 30px; }
+.orc-bp-val { font-size: clamp(24px, 2.2vw, 34px); font-weight: 700; letter-spacing: -.035em; margin-top: 8px; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.orc-bp-val small { font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 12px; }
+.orc-bp-vazio { color: var(--muted); font-weight: 600; font-size: .7em; }
+.orc-bp-pct.late .orc-bp-val { color: var(--danger); } .orc-bp-pct.ok .orc-bp-val { color: var(--verde-700); } .orc-bp-pct.warn .orc-bp-val { color: var(--warn); }
+.orc-st { font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--ink-2); }
+.orc-st.ok { background: var(--verde-050); color: var(--verde-700); } .orc-st.warn { background: var(--warn-050); color: var(--warn); } .orc-st.late { background: var(--danger-050); color: var(--danger); }
+.orc-m { position: relative; height: 9px; margin: 12px 0 4px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: visible; }
+.orc-m i { display: block; height: 100%; border-radius: 999px; background: var(--ac); }
+.orc-m u { position: absolute; top: -4px; width: 2px; height: 17px; background: var(--ink); border-radius: 2px; text-decoration: none; opacity: .75; }
+@media (max-width: 900px) { .orc-bp { grid-template-columns: 1fr; } }
