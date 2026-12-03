@@ -6923,6 +6923,11 @@ app.get('/api/viaticos/solicitacoes', requireAuth, requireViewAny(['viaticos']),
       -- Placa e modelo já cadastrados: o formulário de quilometragem chega
       -- preenchido, e ninguém digita a própria placa errado.
       c.veiculo_placa AS colaborador_veiculo_placa, c.veiculo_modelo AS colaborador_veiculo_modelo,
+      (SELECT v.departamento FROM erp_rh_vinculos v WHERE v.colaborador_id = c.id ORDER BY v.admissao DESC NULLS LAST, v.id DESC LIMIT 1) AS colaborador_departamento,
+      -- Reembolso de km (veículo próprio) da OT: aprovado entra no custo; enviado ainda aguarda aprovação.
+      COALESCE((SELECT SUM(k.valor_reembolso) FROM erp_viaticos_km k WHERE k.solicitacao_id=s.id AND k.status='aprovado'), 0) AS km_reembolso,
+      COALESCE((SELECT SUM(k.km_rodado) FROM erp_viaticos_km k WHERE k.solicitacao_id=s.id AND k.status='aprovado' AND k.modelo='proprio'), 0) AS km_rodado,
+      COALESCE((SELECT SUM(k.valor_reembolso) FROM erp_viaticos_km k WHERE k.solicitacao_id=s.id AND k.status='enviado'), 0) AS km_a_aprovar,
       COALESCE((SELECT SUM(d.valor) FROM erp_viaticos_despesas d WHERE d.solicitacao_id=s.id), 0) AS valor_comprovado,
       (SELECT COUNT(*)::int FROM erp_attachments a JOIN erp_viaticos_despesas d ON d.id=a.entity_id AND a.entity_type='viatico' WHERE d.solicitacao_id=s.id) AS anexos_count
     FROM erp_viaticos_solicitacoes s JOIN erp_colaboradores c ON c.id=s.colaborador_id
@@ -6930,7 +6935,8 @@ app.get('/api/viaticos/solicitacoes', requireAuth, requireViewAny(['viaticos']),
     ${escopo ? 'WHERE s.colaborador_id = ANY($1)' : ''}
     ORDER BY s.data_inicio DESC, s.id DESC`, escopo ? [escopo] : []);
   res.json(anexarPrazoComprovacao(rows, hojeISO()).map(r => ({ ...r, valor_solicitado: n(r.valor_solicitado), valor_liberado: n(r.valor_liberado),
-    valor_devolvido: n(r.valor_devolvido), valor_pendencia: n(r.valor_pendencia), valor_comprovado: n(r.valor_comprovado) })));
+    valor_devolvido: n(r.valor_devolvido), valor_pendencia: n(r.valor_pendencia), valor_comprovado: n(r.valor_comprovado),
+    km_reembolso: n(r.km_reembolso), km_rodado: n(r.km_rodado), km_a_aprovar: n(r.km_a_aprovar) })));
 }));
 
 const MOTIVO_OPTIONS = ['Comercial', 'Monitoramento', 'Prévia', 'Reinspeção', 'Sinistro'];

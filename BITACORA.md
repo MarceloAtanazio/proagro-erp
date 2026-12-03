@@ -5,3 +5,9 @@
 - Arquivos: public/tema-relatorios.js, public/tema-relatorios.css, scripts/2026-12-02_relatorio_bp.js, scripts/2026-12-02_mock_relatorio_bp.js (mock de teste). Sem mudança de banco/API.
 - Teste local com API simulada (BP dentro e acima da meta). Observação: o % usa todos os custos/despesas do DRE (inclui tributos, investimentos e financeiro negativo), pode divergir levemente do total de despesas do Orçamento Anual.
 - Pendente: informar o BP de 2026/2027.
+
+## 2026-12-03 — Viáticos: reembolso de km nos relatórios e filtro Equipe de campo
+- Solicitante: Marcelo Argolo (custo total por OT na análise; análise só do campo).
+- Ações: a lista /api/viaticos/solicitacoes passa a devolver colaborador_departamento, km_reembolso (km aprovado), km_rodado (veículo próprio) e km_a_aprovar. Exportações: Resumo (Excel e PDF) ganham Reembolso de km e Custo total (comprovado + km), mais Cargo, Equipe de campo e Km rodado no Excel; Fechamento (Excel: aba Resumo, Por colaborador e Solicitações; PDF: faixa de totais) também. Novo filtro "Equipe de campo (gerente, coord. e técnicos)" na lista de Viáticos (departamento Campo no RH ou cargo com "campo"), que vale para os relatórios exportados e é lembrado na sessão.
+- Arquivos: api/index.js, public/app.js, scripts/2026-12-03_viaticos_km_export_equipe_campo.js. Sem mudança de banco. Consulta validada no Supabase com OTs reais; telas/planilhas não abertas em navegador nesta sessão.
+- Pendente: PDF do Fechamento não traz as tabelas por colaborador com km (só os totais); conferir a planilha exportada.

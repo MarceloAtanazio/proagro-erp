@@ -2758,18 +2758,18 @@ async function exportViaticosResumoPDF(rows, ctx = {}) {
   try {
     const { doc, pageW, MARGIN, rodape } = relatorioPDF('Relatório de Viáticos Resumido', { subtitulo: ctx.subtitulo });
     const totalLib = rows.reduce((s2, r) => s2 + r.valor_liberado, 0), totalComp = rows.reduce((s2, r) => s2 + r.valor_comprovado, 0);
-    relatorioFaixa(doc, pageW, 29, `${rows.length} solicitação(ões)  ·  Total liberado: ${brl(totalLib)}  ·  Total comprovado: ${brl(totalComp)}`);
+    relatorioFaixa(doc, pageW, 29, `${rows.length} solicitação(ões)  ·  Total liberado: ${brl(totalLib)}  ·  Total comprovado: ${brl(totalComp)}  ·  Reembolso de km: ${brl(rows.reduce((s2, r) => s2 + vlr(r.km_reembolso), 0))}  ·  Custo total: ${brl(rows.reduce((s2, r) => s2 + viaCustoTotal(r), 0))}`);
 
     doc.autoTable(relatorioTabelaEstilo(rodape, {
       startY: 50,
-      head: [['Colaborador', 'Tier', 'Local / OT', 'Período', 'Liberado', 'Comprovado', 'Status']],
+      head: [['Colaborador', 'Tier', 'Local / OT', 'Período', 'Liberado', 'Comprovado', 'Reembolso km', 'Custo total', 'Status']],
       body: rows.map(s => [s.colaborador_name, s.tier, `${LOCAL_LABEL[s.categoria_local]}${viaticosDestinoTxt(s) ? ' — ' + viaticosDestinoTxt(s) : ''}`,
-        `${brDate(s.data_inicio)} a ${brDate(s.data_fim)}`, brl(s.valor_liberado), brl(s.valor_comprovado), VIA_STATUS_LABEL[s.status]]),
+        `${brDate(s.data_inicio)} a ${brDate(s.data_fim)}`, brl(s.valor_liberado), brl(s.valor_comprovado), brl(vlr(s.km_reembolso)), brl(viaCustoTotal(s)), VIA_STATUS_LABEL[s.status]]),
       styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.2, textColor: [40, 46, 42], lineColor: [225, 231, 227], lineWidth: 0.15 },
       headStyles: { fillColor: REL_VERDE, textColor: 255, fontStyle: 'bold', fontSize: 8.2 },
-      columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' } },
+      columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' } },
       didParseCell: hook => {
-        if (hook.section === 'body' && hook.column.index === 6) {
+        if (hook.section === 'body' && hook.column.index === 8) {
           const st = rows[hook.row.index]?.status;
           hook.cell.styles.textColor = (st === 'divergente') ? REL_VERMELHO : (st === 'comprovado' || st === 'devolvido') ? REL_VERDE : [138, 100, 20];
         }
@@ -2786,13 +2786,14 @@ function exportViaticosResumoExcel(rows) {
   if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
   const MONEY_FMT = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
   const wsData = [
-    ['Colaborador', 'Tier', 'Local', 'OT', 'Destinos', 'Início', 'Fim', 'Liberado', 'Comprovado', 'Devolvido', 'Pendência', 'Status'],
+    ['Colaborador', 'Tier', 'Local', 'OT', 'Destinos', 'Início', 'Fim', 'Liberado', 'Comprovado', 'Devolvido', 'Pendência', 'Status', 'Cargo', 'Equipe de campo', 'Km rodado (próprio)', 'Reembolso de km', 'Custo total (comprovado + km)'],
     ...rows.map(s => [s.colaborador_name, s.tier, LOCAL_LABEL[s.categoria_local], s.ordem_trabalho || '',
       Array.isArray(s.destinos) ? s.destinos.map(d => `${d.municipio}/${d.uf}`).join(', ') : '',
-      s.data_inicio, s.data_fim, s.valor_liberado, s.valor_comprovado, s.valor_devolvido, s.pendencia_resolvida ? 0 : s.valor_pendencia, VIA_STATUS_LABEL[s.status]])
+      s.data_inicio, s.data_fim, s.valor_liberado, s.valor_comprovado, s.valor_devolvido, s.pendencia_resolvida ? 0 : s.valor_pendencia, VIA_STATUS_LABEL[s.status],
+      s.colaborador_cargo || '', viaEhCampo(s) ? 'Sim' : 'Não', vlr(s.km_rodado), vlr(s.km_reembolso), viaCustoTotal(s)])
   ];
   const ws = XLSX.utils.aoa_to_sheet(wsData);
-  for (let i = 1; i <= rows.length; i++) { ['H', 'I', 'J', 'K'].forEach(col => { const cell = ws[col + (i + 1)]; if (cell) cell.z = MONEY_FMT; }); }
+  for (let i = 1; i <= rows.length; i++) { ['H', 'I', 'J', 'K', 'P', 'Q'].forEach(col => { const cell = ws[col + (i + 1)]; if (cell) cell.z = MONEY_FMT; }); }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Viáticos');
   XLSX.writeFile(wb, `viaticos_resumido_${todayISO()}.xlsx`);
@@ -2844,6 +2845,10 @@ function exportViaticosDetalhadoExcel(itens) {
 // conta estiver em dois lugares, um dia os dois documentos divergem.
 // ============================================================
 const vlr = x => Number(x) || 0;
+// Equipe de campo = gerente, coordenadores e técnicos: departamento "Campo" no RH ou cargo com "campo".
+const viaEhCampo = s => /^campo$/i.test(String(s.colaborador_departamento || '').trim()) || /campo/i.test(String(s.colaborador_cargo || ''));
+// Custo total da OT = o que foi comprovado + o reembolso de km aprovado (veículo próprio).
+const viaCustoTotal = s => vlr(s.valor_comprovado) + vlr(s.km_reembolso);
 const pendenciaDe = s => (s.pendencia_resolvida ? 0 : vlr(s.valor_pendencia));
 
 async function buildViaticosFechamento(sols, periodo = {}) {
@@ -2856,6 +2861,7 @@ async function buildViaticosFechamento(sols, periodo = {}) {
     solicitado: sols.reduce((a, s) => a + vlr(s.valor_solicitado), 0),
     liberado: sols.reduce((a, s) => a + vlr(s.valor_liberado), 0),
     comprovado: sols.reduce((a, s) => a + vlr(s.valor_comprovado), 0),
+    km: sols.reduce((a, s) => a + vlr(s.km_reembolso), 0),
     devolvido: sols.reduce((a, s) => a + vlr(s.valor_devolvido), 0),
     pendencia: sols.reduce((a, s) => a + pendenciaDe(s), 0)
   };
@@ -2879,6 +2885,7 @@ async function buildViaticosFechamento(sols, periodo = {}) {
       nome, viagens: dele.length,
       liberado: dele.reduce((a, s) => a + vlr(s.valor_liberado), 0),
       comprovado: dele.reduce((a, s) => a + vlr(s.valor_comprovado), 0),
+      km: dele.reduce((a, s) => a + vlr(s.km_reembolso), 0),
       devolvido: dele.reduce((a, s) => a + vlr(s.valor_devolvido), 0),
       pendencia: dele.reduce((a, s) => a + pendenciaDe(s), 0)
     };
@@ -2932,7 +2939,7 @@ async function exportViaticosFechamentoPDF(f) {
     relatorioFaixa(doc, pageW, 29,
       `${k.solicitacoes} viagem(ns) · ${k.colaboradores} colaborador(es) · ${k.lancamentos} lançamento(s)`);
     relatorioFaixa(doc, pageW, 47,
-      `Liberado: ${brl(k.liberado)}  ·  Comprovado: ${brl(k.comprovado)}  ·  Devolvido: ${brl(k.devolvido)}  ·  Pendência: ${brl(k.pendencia)}`);
+      `Liberado: ${brl(k.liberado)}  ·  Comprovado: ${brl(k.comprovado)}  ·  Reembolso de km: ${brl(k.km)}  ·  Custo total: ${brl(k.comprovado + k.km)}  ·  Devolvido: ${brl(k.devolvido)}  ·  Pendência: ${brl(k.pendencia)}`);
 
     // Cada secao comeca onde a anterior acabou; se nao couber o titulo mais
     // duas linhas de tabela, vai para a folha seguinte.
@@ -3046,7 +3053,9 @@ async function exportViaticosFechamentoExcel(f) {
       ['Viagens no período', k.solicitacoes, k.solicitado, k.liberado, k.comprovado, k.devolvido],
       ['Colaboradores', k.colaboradores, null, null, null, null],
       ['Lançamentos de despesa', k.lancamentos, null, null, null, null],
-      ['Pendência em aberto', null, null, null, k.pendencia, null]
+      ['Pendência em aberto', null, null, null, k.pendencia, null],
+      ['Reembolso de km (veículo próprio)', null, null, null, k.km, null],
+      ['Custo total (comprovado + km)', null, null, null, k.comprovado + k.km, null]
     ], [2, 3, 4, 5], ['left', C, R, R, R, R]);
     L += 2;
 
@@ -3058,11 +3067,11 @@ async function exportViaticosFechamentoExcel(f) {
 
     // ---------- Aba 2: Por colaborador ----------
     const ws2 = wb.addWorksheet('Por colaborador', { views: [{ showGridLines: false }] });
-    L = aporteXlCabecalho(wb, ws2, sub, idLogo, [34, 12, 18, 18, 18, 18], 'Gastos por colaborador');
-    aporteXlCabecalhoColunas(ws2, L, ['Colaborador', 'Viagens', 'Liberado', 'Comprovado', 'Devolvido', 'Pendência'], ['left', C, R, R, R, R]); L++;
-    L = aporteXlCorpo(ws2, L, f.porColaborador.map(l => [l.nome, l.viagens, l.liberado, l.comprovado, l.devolvido, l.pendencia]),
-      [2, 3, 4, 5], ['left', C, R, R, R, R]);
-    aporteXlTotal(ws2, L, ['Total', k.solicitacoes, k.liberado, k.comprovado, k.devolvido, k.pendencia], [2, 3, 4, 5], ['left', C, R, R, R, R]);
+    L = aporteXlCabecalho(wb, ws2, sub, idLogo, [34, 12, 18, 18, 18, 18, 18, 20], 'Gastos por colaborador');
+    aporteXlCabecalhoColunas(ws2, L, ['Colaborador', 'Viagens', 'Liberado', 'Comprovado', 'Devolvido', 'Pendência', 'Reembolso de km', 'Custo total'], ['left', C, R, R, R, R, R, R]); L++;
+    L = aporteXlCorpo(ws2, L, f.porColaborador.map(l => [l.nome, l.viagens, l.liberado, l.comprovado, l.devolvido, l.pendencia, l.km, l.comprovado + l.km]),
+      [2, 3, 4, 5, 6, 7], ['left', C, R, R, R, R, R, R]);
+    aporteXlTotal(ws2, L, ['Total', k.solicitacoes, k.liberado, k.comprovado, k.devolvido, k.pendencia, k.km, k.comprovado + k.km], [2, 3, 4, 5, 6, 7], ['left', C, R, R, R, R, R, R]);
 
     // ---------- Aba 3: Por categoria ----------
     const ws3 = wb.addWorksheet('Por categoria', { views: [{ showGridLines: false }] });
@@ -3093,14 +3102,14 @@ async function exportViaticosFechamentoExcel(f) {
 
     // ---------- Aba 5: Solicitacoes ----------
     const ws5 = wb.addWorksheet('Solicitações', { views: [{ showGridLines: false }] });
-    const alinha5 = ['left', 'left', C, 'left', C, C, R, R, R, R, 'left'];
-    L = aporteXlCabecalho(wb, ws5, sub, idLogo, [28, 10, 8, 22, 12, 12, 16, 16, 16, 16, 22], 'Solicitações do período');
-    aporteXlCabecalhoColunas(ws5, L, ['Colaborador', 'OT', 'Tier', 'Local / destinos', 'Início', 'Fim', 'Liberado', 'Comprovado', 'Devolvido', 'Pendência', 'Situação'], alinha5); L++;
+    const alinha5 = ['left', 'left', C, 'left', C, C, R, R, R, R, R, R, 'left'];
+    L = aporteXlCabecalho(wb, ws5, sub, idLogo, [28, 10, 8, 22, 12, 12, 16, 16, 16, 16, 16, 18, 22], 'Solicitações do período');
+    aporteXlCabecalhoColunas(ws5, L, ['Colaborador', 'OT', 'Tier', 'Local / destinos', 'Início', 'Fim', 'Liberado', 'Comprovado', 'Devolvido', 'Pendência', 'Reembolso de km', 'Custo total', 'Situação'], alinha5); L++;
     L = aporteXlCorpo(ws5, L, f.sols.map(s => [s.colaborador_name, s.ordem_trabalho || '—', s.tier,
       `${LOCAL_LABEL[s.categoria_local]}${viaticosDestinoTxt(s) ? ' — ' + viaticosDestinoTxt(s) : ''}`,
       s.data_inicio, s.data_fim, vlr(s.valor_liberado), vlr(s.valor_comprovado), vlr(s.valor_devolvido), pendenciaDe(s),
-      VIA_STATUS_LABEL[s.status]]), [6, 7, 8, 9], alinha5);
-    aporteXlTotal(ws5, L, ['Total', '', '', '', '', '', k.liberado, k.comprovado, k.devolvido, k.pendencia, ''], [6, 7, 8, 9], alinha5);
+      vlr(s.km_reembolso), viaCustoTotal(s), VIA_STATUS_LABEL[s.status]]), [6, 7, 8, 9, 10, 11], alinha5);
+    aporteXlTotal(ws5, L, ['Total', '', '', '', '', '', k.liberado, k.comprovado, k.devolvido, k.pendencia, k.km, k.comprovado + k.km, ''], [6, 7, 8, 9, 10, 11], alinha5);
 
     // ---------- Aba 6: Extrato ----------
     const ws6 = wb.addWorksheet('Extrato', { views: [{ showGridLines: false }] });
@@ -6946,6 +6955,7 @@ async function renderViaticos() {
     <div class="toolbar">
       <input type="search" id="q" placeholder="Buscar colaborador, destino..." value="${esc(saved.q || '')}">
       <select id="f-status"><option value="">Todos os status</option>${Object.entries(VIA_STATUS_LABEL).map(([v, t]) => `<option value="${v}" ${saved.status === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="f-equipe" title="Equipe de campo: gerente, coordenadores e técnicos"><option value="">Toda a empresa</option><option value="campo" ${saved.equipe === 'campo' ? 'selected' : ''}>Equipe de campo (gerente, coord. e técnicos)</option></select>
       <div class="date-range">
         <label>De <input type="date" id="f-de" value="${saved.de || ''}"></label>
         <label>Até <input type="date" id="f-ate" value="${saved.ate || ''}"></label>
@@ -6988,12 +6998,13 @@ async function renderViaticos() {
 
   let lastFiltered = sols;
   const draw = () => {
-    const q = $('#q').value.toLowerCase(), st = $('#f-status').value, de = $('#f-de').value, ate = $('#f-ate').value;
-    saveFilters(FKEY, { q, status: st, de, ate });
+    const q = $('#q').value.toLowerCase(), st = $('#f-status').value, de = $('#f-de').value, ate = $('#f-ate').value, eq = $('#f-equipe').value;
+    saveFilters(FKEY, { q, status: st, de, ate, equipe: eq });
     const filtered = sols.filter(s => {
       const destinosTxt = Array.isArray(s.destinos) ? s.destinos.map(d => `${d.municipio} ${d.uf}`).join(' ') : '';
       if (q && !(`${s.colaborador_name} ${s.destino || ''} ${s.ordem_trabalho || ''} ${destinosTxt}`.toLowerCase().includes(q))) return false;
       if (st && s.status !== st) return false;
+      if (eq === 'campo' && !viaEhCampo(s)) return false;
       if (de && s.data_inicio < de) return false;
       if (ate && s.data_inicio > ate) return false;
       return true;
@@ -7112,7 +7123,7 @@ async function renderViaticos() {
     });
   };
 
-  ['q', 'f-status', 'f-de', 'f-ate'].forEach(id => $('#' + id).oninput = draw);
+  ['q', 'f-status', 'f-equipe', 'f-de', 'f-ate'].forEach(id => $('#' + id).oninput = draw);
   $('#btn-clear').onclick = () => { saveFilters(FKEY, {}); renderViaticos(); };
   if (!READONLY) {
     $('#btn-new').onclick = () => formSolicitacao(null);
