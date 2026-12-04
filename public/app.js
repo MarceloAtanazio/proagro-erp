@@ -867,6 +867,7 @@ async function renderPagar() {
     openModal('Exportar Contas a Pagar',
       '<p style="font-size:13.5px; color:var(--ink-2)">Em qual formato você quer exportar (respeitando os filtros aplicados na tela)?</p>' +
       '<div class="exp-grade">' +
+        op('fech', 'Fechamento do período', 'Relatório gerencial do que foi efetivamente pago e do que está em aberto, por categoria, fornecedor, centro de custo e forma de pagamento, com a lista de títulos. Em Excel ou PDF.', 'exp-main') +
         op('zip', 'Pacote ZIP (tesouraria)', 'PDF, Excel, boletos e aprovações (cada aprovação uma vez só), LEIAME.txt em espanhol e as planilhas do lote Santander. Marca os títulos como enviados à tesouraria.', 'exp-main') +
         op('lote', 'Lote Santander', 'Só as planilhas de PIX e de boleto no layout do banco.') +
         op('pdf', 'PDF', 'Relatório da tela.') +
@@ -874,7 +875,16 @@ async function renderPagar() {
         op('csv', 'CSV', 'Arquivo de texto separado por ponto e vírgula.') +
       '</div>',
       [{ label: 'Cancelar', onClick: closeModal }], { wide: true });
-    const acao = { zip: () => pagarPacoteComData(lastFiltered), lote: () => pagarLoteSantander(lastFiltered), pdf: exportarPagarPDF, excel: exportarPagarExcel, csv: exportarPagarCSV };
+    const fechamento = () => {
+      if (!lastFiltered.length) return toast('Nenhum título nos filtros atuais para exportar.');
+      const f = pagarBuildFechamento(lastFiltered, pagarFiltrosTexto('pt'));
+      openModal('Fechamento do período — formato', `<p style="font-size:13.5px; color:var(--ink-2)">Em qual formato?</p>
+        <p style="font-size:12px; color:var(--muted); margin-top:6px">${esc(f.rotulo || 'Sem filtros')} · ${f.kpis.titulos} título(s) · pago ${brl(f.kpis.pago.total)} · em aberto ${brl(f.kpis.aberto.total)}.<br>O Excel sai com uma aba por bloco (resumo, categoria, fornecedor, centro de custo, forma de pagamento e títulos); o PDF traz tudo num documento só.</p>`,
+        [{ label: 'Cancelar', onClick: closeModal },
+         { label: 'Excel', onClick: () => { closeModal(); exportPagarFechamentoExcel(f); } },
+         { label: 'PDF', cls: 'primary', onClick: () => { closeModal(); exportPagarFechamentoPDF(f); } }]);
+    };
+    const acao = { fech: fechamento, zip: () => pagarPacoteComData(lastFiltered), lote: () => pagarLoteSantander(lastFiltered), pdf: exportarPagarPDF, excel: exportarPagarExcel, csv: exportarPagarCSV };
     document.querySelectorAll('.exp-op').forEach(b => { b.onclick = () => { closeModal(); acao[b.dataset.exp](); }; });
   };
 
@@ -903,6 +913,184 @@ function pagarMontarExcel(rows, refs) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Contas a Pagar');
   return wb;
+}
+
+// ============================================================
+// Contas a Pagar — FECHAMENTO DO PERÍODO (Excel e PDF)
+// ============================================================
+// Mesmo padrão do Fechamento de Viáticos, sobre os títulos filtrados na tela: o que efetivamente foi pago, o que
+// segue em aberto e o que está vencido; por categoria, fornecedor, centro de custo e forma de pagamento; e a lista
+// de títulos. "Efetivamente gasto" = títulos com status Pago (valor pago na data do pagamento).
+const PAGAR_FORMA_LABEL = { boleto: 'Boleto', pix: 'PIX', transferencia: 'Transferência' };
+
+function pagarBuildFechamento(rows, rotulo) {
+  const hoje = todayISO(), v = r => Number(r.amount) || 0;
+  const situ = r => (r.status === 'pago' ? 'pago' : (r.due_date < hoje ? 'vencido' : 'pendente'));
+  const soma = lista => lista.reduce((a, r) => a + v(r), 0);
+  const total = soma(rows);
+  const bloco = lista => ({ qtd: lista.length, total: soma(lista) });
+  const pagos = rows.filter(r => situ(r) === 'pago'), pend = rows.filter(r => situ(r) === 'pendente'), venc = rows.filter(r => situ(r) === 'vencido');
+  const kpis = { titulos: rows.length, total, pago: bloco(pagos), pendente: bloco(pend), vencido: bloco(venc), aberto: bloco(pend.concat(venc)),
+    fornecedores: new Set(rows.map(r => r.supplier_name || '—')).size };
+  const agrupar = (chave, vazio) => [...new Set(rows.map(r => chave(r) || vazio))].map(nome => {
+    const dele = rows.filter(r => (chave(r) || vazio) === nome), p = dele.filter(r => situ(r) === 'pago');
+    return { nome, qtd: dele.length, total: soma(dele), pago: soma(p), aberto: soma(dele) - soma(p), pct: total ? soma(dele) / total : 0 };
+  }).sort((a, b) => b.pago - a.pago || b.total - a.total);
+  const porSituacao = [['pago', 'Pago', pagos], ['pendente', 'A vencer (pendente)', pend], ['vencido', 'Vencido', venc]]
+    .map(([k, rot, l]) => ({ k, rotulo: rot, qtd: l.length, total: soma(l), pct: total ? soma(l) / total : 0 })).filter(l => l.qtd);
+  // pago por mês de pagamento: só faz sentido quando o filtro atravessa mais de um mês
+  const mesesMap = {};
+  pagos.forEach(r => { const m = String(r.payment_date || r.due_date).slice(0, 7); (mesesMap[m] = mesesMap[m] || []).push(r); });
+  const porMes = Object.keys(mesesMap).sort().map(m => ({ nome: m.slice(5) + '/' + m.slice(0, 4), qtd: mesesMap[m].length, total: soma(mesesMap[m]) }));
+  const titulos = rows.slice().sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || a.id - b.id);
+  return { rows: titulos, kpis, porSituacao, porCategoria: agrupar(r => r.category, 'Sem categoria'), porFornecedor: agrupar(r => r.supplier_name, 'Sem fornecedor'),
+    porCC: agrupar(r => r.cost_center, 'Sem centro de custo'), porForma: agrupar(r => PAGAR_FORMA_LABEL[r.payment_method] || r.payment_method, 'Não informada'),
+    porMes, situ, rotulo: rotulo || 'Sem filtros — todos os títulos' };
+}
+
+async function exportPagarFechamentoPDF(f) {
+  if (!window.jspdf) { toast('A biblioteca de PDF ainda está carregando. Tente novamente em instantes.'); return; }
+  try {
+    const { doc, pageW, rodape } = relatorioPDF('Fechamento de Contas a Pagar', { subtitulo: f.rotulo });
+    const pageH = doc.internal.pageSize.getHeight(), k = f.kpis, M = { halign: 'right' };
+    relatorioFaixa(doc, pageW, 29, `${k.titulos} título(s)  ·  ${k.fornecedores} fornecedor(es)  ·  Total dos títulos: ${brl(k.total)}`);
+    relatorioFaixa(doc, pageW, 47, `Efetivamente pago: ${brl(k.pago.total)} (${k.pago.qtd})  ·  Em aberto: ${brl(k.aberto.total)} (${k.aberto.qtd})  ·  Vencido: ${brl(k.vencido.total)} (${k.vencido.qtd})`);
+    const secao = (titulo, minimo = 34) => {
+      let y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : 63) + 9;
+      if (y + minimo > pageH - 18) { doc.addPage(); y = 22; }
+      return relatorioSecao(doc, y, titulo);
+    };
+    const foot = linha => ({ foot: [linha], footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 } });
+    const pc = x => (x * 100).toFixed(1).replace('.', ',') + '%';
+    const tabelaGrupo = (titulo, rotuloCol, lista) => {
+      if (!lista.length) return;
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao(titulo),
+        head: [[rotuloCol, 'Títulos', 'Total', 'Pago', 'Em aberto', '% do total']],
+        body: lista.map(l => [l.nome, l.qtd, brl(l.total), brl(l.pago), brl(l.aberto), pc(l.pct)]),
+        ...foot(['Total', k.titulos, brl(k.total), brl(k.pago.total), brl(k.aberto.total), '100,0%']),
+        columnStyles: { 1: { halign: 'center' }, 2: M, 3: M, 4: M, 5: M }
+      }));
+    };
+
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: secao('Situação dos títulos'),
+      head: [['Situação', 'Títulos', 'Valor', '% do total']],
+      body: f.porSituacao.map(l => [l.rotulo, l.qtd, brl(l.total), pc(l.pct)]),
+      ...foot(['Total', k.titulos, brl(k.total), '100,0%']),
+      columnStyles: { 1: { halign: 'center' }, 2: M, 3: M }
+    }));
+    if (f.porMes.length > 1) {
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Efetivamente pago, por mês de pagamento'),
+        head: [['Mês', 'Títulos pagos', 'Valor pago']],
+        body: f.porMes.map(l => [l.nome, l.qtd, brl(l.total)]),
+        ...foot(['Total', k.pago.qtd, brl(k.pago.total)]),
+        columnStyles: { 1: { halign: 'center' }, 2: M }
+      }));
+    }
+    tabelaGrupo('Gastos por categoria', 'Categoria', f.porCategoria);
+    tabelaGrupo('Gastos por fornecedor', 'Fornecedor', f.porFornecedor);
+    tabelaGrupo('Gastos por centro de custo', 'Centro de custo', f.porCC);
+    tabelaGrupo('Gastos por forma de pagamento', 'Forma de pagamento', f.porForma);
+
+    doc.addPage();
+    const y = relatorioSecao(doc, 22, 'Títulos do período');
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: y,
+      head: [['Venc.', 'Descrição', 'Fornecedor', 'Categoria', 'Forma', 'Valor', 'Situação']],
+      body: f.rows.map(r => [brDate(r.due_date), r.description, r.supplier_name || '—', r.category || '—', PAGAR_FORMA_LABEL[r.payment_method] || '—', brl(Number(r.amount) || 0),
+        f.situ(r) === 'pago' ? 'Pago ' + (r.payment_date ? brDate(r.payment_date) : '') : f.situ(r) === 'vencido' ? 'Vencido' : 'Pendente']),
+      ...foot(['', '', '', '', 'Total', brl(k.total), '']),
+      columnStyles: { 5: M },
+      didParseCell: hook => {
+        if (hook.section === 'body' && hook.column.index === 6) {
+          const s = f.situ(f.rows[hook.row.index]);
+          hook.cell.styles.textColor = s === 'vencido' ? REL_VERMELHO : s === 'pago' ? REL_VERDE : [138, 100, 20];
+        }
+      }
+    }));
+    doc.save(`contas_a_pagar_fechamento_${todayISO()}.pdf`);
+    toast('PDF de fechamento gerado.');
+  } catch (e) {
+    console.error(e); toast('Não foi possível gerar o PDF: ' + e.message);
+  }
+}
+
+async function exportPagarFechamentoExcel(f) {
+  if (!window.ExcelJS) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
+  try {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = COMPANY_INFO.legal_name || COMPANY_LEGAL_NAME;
+    wb.created = new Date();
+    const now = new Date(), k = f.kpis, R = 'right', C = 'center';
+    const sub = `${f.rotulo} · gerado em ${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR').slice(0, 5)} por ${USER.name}`;
+    const idLogo = wb.addImage({ base64: LOGO_PROAGRO_PNG, extension: 'png' });
+
+    // ---- Aba 1: Resumo ----
+    const ws1 = wb.addWorksheet('Resumo', { views: [{ showGridLines: false }] });
+    let L = aporteXlCabecalho(wb, ws1, sub, idLogo, [38, 14, 20, 16], 'Fechamento de Contas a Pagar — Resumo');
+    aporteXlTituloTabela(ws1, L, 'Números do período', 4); L++;
+    aporteXlCabecalhoColunas(ws1, L, ['Indicador', 'Títulos', 'Valor', '% do total'], ['left', C, R, R]); L++;
+    const linha1 = L;
+    const pc = x => (k.total ? x / k.total : 0);
+    L = aporteXlCorpo(ws1, L, [
+      ['Efetivamente pago', k.pago.qtd, k.pago.total, pc(k.pago.total)],
+      ['Em aberto (a vencer + vencido)', k.aberto.qtd, k.aberto.total, pc(k.aberto.total)],
+      ['   dos quais vencidos', k.vencido.qtd, k.vencido.total, pc(k.vencido.total)],
+      ['Fornecedores', k.fornecedores, null, null]
+    ], [2], ['left', C, R, R]);
+    for (let i = 0; i < 4; i++) ws1.getCell(linha1 + i, 4).numFmt = '0.0%';
+    aporteXlTotal(ws1, L, ['Total dos títulos filtrados', k.titulos, k.total, 1], [2], ['left', C, R, R]);
+    ws1.getCell(L, 4).numFmt = '0.0%';
+    L += 3;
+    aporteXlTituloTabela(ws1, L, 'Situação dos títulos', 4); L++;
+    aporteXlCabecalhoColunas(ws1, L, ['Situação', 'Títulos', 'Valor', '% do total'], ['left', C, R, R]); L++;
+    const linhaSit = L;
+    L = aporteXlCorpo(ws1, L, f.porSituacao.map(l => [l.rotulo, l.qtd, l.total, l.pct]), [2], ['left', C, R, R]);
+    f.porSituacao.forEach((_, i) => { ws1.getCell(linhaSit + i, 4).numFmt = '0.0%'; });
+    if (f.porMes.length > 1) {
+      L += 2;
+      aporteXlTituloTabela(ws1, L, 'Efetivamente pago, por mês de pagamento', 4); L++;
+      aporteXlCabecalhoColunas(ws1, L, ['Mês', 'Títulos pagos', 'Valor pago', ''], ['left', C, R, R]); L++;
+      L = aporteXlCorpo(ws1, L, f.porMes.map(l => [l.nome, l.qtd, l.total, null]), [2], ['left', C, R, R]);
+      aporteXlTotal(ws1, L, ['Total', k.pago.qtd, k.pago.total, null], [2], ['left', C, R, R]);
+    }
+
+    // ---- Abas de agrupamento ----
+    const aba = (nome, titulo, rotuloCol, lista) => {
+      const ws = wb.addWorksheet(nome, { views: [{ showGridLines: false }] });
+      let l = aporteXlCabecalho(wb, ws, sub, idLogo, [38, 12, 18, 18, 18, 14], titulo);
+      aporteXlCabecalhoColunas(ws, l, [rotuloCol, 'Títulos', 'Total', 'Pago', 'Em aberto', '% do total'], ['left', C, R, R, R, R]); l++;
+      const ini = l;
+      l = aporteXlCorpo(ws, l, lista.map(x => [x.nome, x.qtd, x.total, x.pago, x.aberto, x.pct]), [2, 3, 4], ['left', C, R, R, R, R]);
+      lista.forEach((_, i) => { ws.getCell(ini + i, 6).numFmt = '0.0%'; });
+      aporteXlTotal(ws, l, ['Total', k.titulos, k.total, k.pago.total, k.aberto.total, 1], [2, 3, 4], ['left', C, R, R, R, R]);
+      ws.getCell(l, 6).numFmt = '0.0%';
+    };
+    aba('Por categoria', 'Gastos por categoria', 'Categoria', f.porCategoria);
+    aba('Por fornecedor', 'Gastos por fornecedor', 'Fornecedor', f.porFornecedor);
+    aba('Por centro de custo', 'Gastos por centro de custo', 'Centro de custo', f.porCC);
+    aba('Por forma de pagamento', 'Gastos por forma de pagamento', 'Forma de pagamento', f.porForma);
+
+    // ---- Aba: Títulos ----
+    const ws6 = wb.addWorksheet('Títulos', { views: [{ showGridLines: false }] });
+    const al6 = ['left', 'left', 'left', 'left', 'left', 'left', R, 'left', C];
+    L = aporteXlCabecalho(wb, ws6, sub, idLogo, [12, 44, 32, 18, 20, 16, 16, 12, 14], 'Títulos do período');
+    aporteXlCabecalhoColunas(ws6, L, ['Vencimento', 'Descrição', 'Fornecedor', 'Categoria', 'Centro de custo', 'Forma', 'Valor', 'Situação', 'Pagamento'], al6);
+    const cab6 = L; L++;
+    L = aporteXlCorpo(ws6, L, f.rows.map(r => [brDate(r.due_date), r.description, r.supplier_name || '—', r.category || '—', r.cost_center || '—',
+      PAGAR_FORMA_LABEL[r.payment_method] || '—', Number(r.amount) || 0, { pago: 'Pago', vencido: 'Vencido', pendente: 'Pendente' }[f.situ(r)], r.payment_date ? brDate(r.payment_date) : '—']), [6], al6);
+    aporteXlTotal(ws6, L, ['Total', '', '', '', '', '', k.total, '', ''], [6], al6);
+    ws6.views = [{ state: 'frozen', ySplit: cab6, showGridLines: false }];
+    if (f.rows.length) ws6.autoFilter = { from: { row: cab6, column: 1 }, to: { row: L - 1, column: 9 } };
+
+    const buf = await wb.xlsx.writeBuffer();
+    aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `contas_a_pagar_fechamento_${todayISO()}.xlsx`);
+    toast('Excel de fechamento gerado.');
+  } catch (e) {
+    console.error(e); toast('Não foi possível gerar o Excel: ' + e.message);
+  }
 }
 
 // Descrição dos filtros da tela, em português (cabeçalho do PDF) e em espanhol (LEIAME do pacote).

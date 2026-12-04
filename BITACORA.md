@@ -11,3 +11,10 @@
 - Ações: a lista /api/viaticos/solicitacoes passa a devolver colaborador_departamento, km_reembolso (km aprovado), km_rodado (veículo próprio) e km_a_aprovar. Exportações: Resumo (Excel e PDF) ganham Reembolso de km e Custo total (comprovado + km), mais Cargo, Equipe de campo e Km rodado no Excel; Fechamento (Excel: aba Resumo, Por colaborador e Solicitações; PDF: faixa de totais) também. Novo filtro "Equipe de campo (gerente, coord. e técnicos)" na lista de Viáticos (departamento Campo no RH ou cargo com "campo"), que vale para os relatórios exportados e é lembrado na sessão.
 - Arquivos: api/index.js, public/app.js, scripts/2026-12-03_viaticos_km_export_equipe_campo.js. Sem mudança de banco. Consulta validada no Supabase com OTs reais; telas/planilhas não abertas em navegador nesta sessão.
 - Pendente: PDF do Fechamento não traz as tabelas por colaborador com km (só os totais); conferir a planilha exportada.
+
+## 2026-12-04 — Contas a Pagar: Fechamento do período (Excel e PDF)
+- Solicitante: Marcelo Argolo (relatório mensal do que efetivamente foi gasto, no estilo do fechamento de Viáticos, conforme os filtros da tela).
+- Ações: novo item "Fechamento do período" no Exportar de Contas a Pagar, com escolha Excel ou PDF, sobre os títulos filtrados. Conteúdo: efetivamente pago × em aberto × vencido (valor, qtde e %), pago por mês de pagamento (quando o filtro cobre mais de um mês), gastos por categoria, fornecedor, centro de custo e forma de pagamento (total, pago, em aberto, %) e lista de títulos. Excel com 6 abas (Resumo, Por categoria, Por fornecedor, Por centro de custo, Por forma de pagamento, Títulos com autofiltro); PDF num documento só. Cabeçalho traz os filtros aplicados.
+- Arquivos: public/app.js; scripts/2026-12-04_pagar_fechamento_aplicar.js e scripts/2026-12-04_pagar_fechamento_bloco.txt. Sem mudança de banco/API.
+- Teste local: cálculo com 40 títulos simulados, geração do Excel e do PDF sem erro, modal com a nova opção. Não conferido o visual dos arquivos com dados reais.
+- Pendente: conferir o arquivo gerado com o mês real; "gasto" considera status Pago (valor do título), não a conciliação bancária.
