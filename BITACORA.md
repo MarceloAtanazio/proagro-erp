@@ -18,3 +18,9 @@
 - Arquivos: public/app.js; scripts/2026-12-04_pagar_fechamento_aplicar.js e scripts/2026-12-04_pagar_fechamento_bloco.txt. Sem mudança de banco/API.
 - Teste local: cálculo com 40 títulos simulados, geração do Excel e do PDF sem erro, modal com a nova opção. Não conferido o visual dos arquivos com dados reais.
 - Pendente: conferir o arquivo gerado com o mês real; "gasto" considera status Pago (valor do título), não a conciliação bancária.
+
+## 2026-12-07 — Consulta ao uso de armazenamento do Supabase (não concluída)
+- Solicitante: Marcelo Argolo (quer saber como está o armazenamento do banco).
+- Situação: o conector do Supabase não está mais disponível nesta sessão e não há credencial de banco local, então o consumo atual não pôde ser lido. Último valor conhecido: 384/500 MB (anexos guardados no próprio banco).
+- Arquivo: scripts/2026-12-07_supabase_uso_armazenamento.sql (consulta somente leitura para rodar no SQL Editor do Supabase).
+- Pendente: Marcelo rodar a consulta (ou reconectar o conector) e decidir: comprimir anexos no upload, migrar para o Storage ou subir de plano.
