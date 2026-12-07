@@ -409,3 +409,75 @@ function padronizarTitulos(xml) {
 }
 
 module.exports.padronizarTitulos = padronizarTitulos;
+
+// -------------------------------------------------- acrescentar campo (realce) ---
+// Marca de amarelo um trecho de texto do contrato, transformando-o num campo a preencher, sem reenviar o arquivo.
+// O trecho pode estar partido em vários runs: os runs das pontas são fatiados e só o miolo recebe o realce.
+// Só mexe em runs simples (propriedades + um <w:t>); runs com tabulação, quebra ou desenho nunca entram no trecho.
+const RUN_SIMPLES = /^(<w:r(?:\s[^>]*)?>)(<w:rPr>[\s\S]*?<\/w:rPr>)?<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t><\/w:r>$/;
+const decTxt = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&');
+const APOS_HIGHLIGHT = /<w:(?:u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)\b/;
+
+function runDe(bruto, ini) {
+  const m = RUN_SIMPLES.exec(bruto);
+  const rPr = m && m[2] ? m[2] : '';
+  const realce = /<w:highlight\s+w:val="([^"]+)"/.exec(rPr);
+  return m
+    ? { ini, fim: ini + bruto.length, abre: m[1], rPr, texto: decTxt(m[3]), simples: true, realce: !!(realce && realce[1] !== 'none') }
+    : { ini, fim: ini + bruto.length, texto: '\u0000', simples: false, realce: false };
+}
+function paragrafosComRuns(xml) {
+  const out = [];
+  for (const pm of xml.matchAll(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/g)) {
+    const runs = [];
+    for (const rm of pm[0].matchAll(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/g)) runs.push(runDe(rm[0], pm.index + rm.index));
+    let pos = 0;
+    runs.forEach(r => { r.de = pos; pos += r.texto.length; r.ate = pos; });
+    out.push({ runs, texto: runs.map(r => r.texto).join('') });
+  }
+  return out;
+}
+// Ocorrências do trecho que ainda NÃO são campo (não tocam run realçado nem run complexo).
+function buscarTrecho(xml, trecho) {
+  const alvo = String(trecho || '');
+  if (!alvo.trim()) return [];
+  const achados = [];
+  paragrafosComRuns(xml).forEach(p => {
+    let i = p.texto.indexOf(alvo);
+    while (i >= 0) {
+      const fim = i + alvo.length;
+      const cobertos = p.runs.filter(r => r.ate > i && r.de < fim);
+      if (cobertos.length && cobertos.every(r => r.simples && !r.realce)) {
+        const lim = s => s.replace(/\u0000/g, ' ');
+        achados.push({ posicao: cobertos[0].ini, p, i, fim,
+          antes: lim(p.texto.slice(Math.max(0, i - 45), i)), trecho: alvo, depois: lim(p.texto.slice(fim, fim + 45)) });
+      }
+      i = p.texto.indexOf(alvo, i + 1);
+    }
+  });
+  return achados;
+}
+function comRealceAmarelo(rPr) {
+  if (!rPr) return '<w:rPr><w:highlight w:val="yellow"/></w:rPr>';
+  let r = rPr.replace(/<w:highlight\s+w:val="[^"]*"\s*\/>/g, '');
+  const outro = APOS_HIGHLIGHT.exec(r);
+  const tag = '<w:highlight w:val="yellow"/>';
+  return outro ? r.slice(0, outro.index) + tag + r.slice(outro.index) : r.replace(/<\/w:rPr>$/, tag + '</w:rPr>');
+}
+// Devolve { xml, posicao } com a n-ésima ocorrência (0, 1, …) realçada, ou null se não existir.
+function marcarTrecho(xml, trecho, ocorrencia) {
+  const ach = buscarTrecho(xml, trecho)[Number(ocorrencia) || 0];
+  if (!ach) return null;
+  const run = (r, txt, realce) => txt === '' ? '' :
+    r.abre + (realce ? comRealceAmarelo(r.rPr) : r.rPr) + '<w:t xml:space="preserve">' + esc(txt) + '</w:t></w:r>';
+  const pedacos = []; let cursor = 0;
+  ach.p.runs.filter(r => r.ate > ach.i && r.de < ach.fim).forEach(r => {
+    const a = Math.max(ach.i, r.de) - r.de, b = Math.min(ach.fim, r.ate) - r.de;
+    pedacos.push(xml.slice(cursor, r.ini), run(r, r.texto.slice(0, a), false), run(r, r.texto.slice(a, b), true), run(r, r.texto.slice(b), false));
+    cursor = r.fim;
+  });
+  pedacos.push(xml.slice(cursor));
+  return { xml: pedacos.join(''), posicao: ach.posicao };
+}
+module.exports.buscarTrecho = buscarTrecho;
+module.exports.marcarTrecho = marcarTrecho;

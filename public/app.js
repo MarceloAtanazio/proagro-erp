@@ -13035,6 +13035,7 @@ async function rhFormMapaMinuta(id) {
     ${d.desatualizado ? '<div class="rh-nota aviso">O arquivo desta minuta tem um número de realces diferente do mapa gravado. O mapa abaixo foi resugerido a partir do arquivo.</div>' : ''}
     ${pend ? `<div class="rh-nota aviso"><strong>${pend} trecho(s) sem campo.</strong> Enquanto houver algum, a emissão recusa — preencher fora de ordem trocaria os campos de lugar.</div>`
            : '<div class="rh-nota">✔ Todos os trechos têm campo. Esta minuta pode ser emitida.</div>'}
+    <div style="margin:0 0 10px"><button type="button" class="btn sm" id="mp-add-campo">+ Acrescentar campo</button> <span class="hint" style="font-size:12px">esqueceu de realçar algo no contrato? Indique o trecho aqui — não precisa reenviar a minuta.</span></div>
     <p style="font-size:13px;color:var(--ink-2)">Escolha <strong>“texto fixo”</strong> para trechos que
     são texto da empresa (o nome de uma política, por exemplo) e digite o valor ao lado — ele vale
     para toda emissão desta minuta. <strong>“deixar como está”</strong> mantém o texto do modelo.</p>
@@ -13057,11 +13058,55 @@ async function rhFormMapaMinuta(id) {
         } catch (e) { modalError(e.message); if (btn) { btn.disabled = false; btn.textContent = 'Salvar mapa'; } }
      }}], { xwide: true });
 
+  $('#mp-add-campo').onclick = () => rhAcrescentarCampoMinuta(id, d.nome, d.campos, d.desatualizado);
+
   // O campo de texto fixo só faz sentido quando o slot é "fixo".
   d.mapa.forEach(s => {
     const sel = $('#mp-' + s.n), txt = $('#mf-' + s.n);
     sel.onchange = () => { txt.disabled = sel.value !== 'fixo'; if (txt.disabled) txt.value = ''; };
   });
+}
+
+// Acrescenta um campo a uma minuta já cadastrada: indica o trecho do contrato, escolhe a ocorrência e o campo.
+function rhAcrescentarCampoMinuta(id, nomeMinuta, campos, desatualizado) {
+  if (desatualizado) return toast('O mapa desta minuta está desatualizado em relação ao arquivo. Salve o mapa primeiro e depois acrescente o campo.');
+  const opcoes = [{ v: '', t: '— escolha o campo —' }, ...campos.map(c => ({ v: c.cod, t: c.nome }))];
+  openModal('Acrescentar campo — ' + nomeMinuta, `
+    <p style="font-size:13px;color:var(--ink-2)">Digite o trecho do contrato que deve virar campo (como está escrito, por exemplo <code>CURITIBA/PR</code>).
+    O sistema realça esse trecho na própria minuta e o encaixa no mapa — os campos já mapeados não mudam.</p>
+    <div class="field-row" style="align-items:flex-end">${fld('ac-texto', 'Trecho do contrato', 'text', '')}<button type="button" class="btn" id="ac-buscar">Buscar</button></div>
+    <div id="ac-achados" style="margin:8px 0"></div>
+    <div id="ac-campo" hidden>${fldSel('ac-cod', 'Preencher com', opcoes, '')}
+      <div id="ac-fixo-box" hidden>${fld('ac-fixo', 'Texto fixo (vale para toda emissão desta minuta)', 'text', '')}</div></div>`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Acrescentar campo', cls: 'primary', onClick: async ev => {
+        const sel = document.querySelector('input[name="ac-oc"]:checked');
+        if (!sel) return modalError('Busque o trecho e escolha a ocorrência que vira campo.');
+        const cod = $('#ac-cod').value;
+        if (!cod) return modalError('Escolha com o que esse campo é preenchido.');
+        const btn = ev && ev.target; if (btn) btn.disabled = true;
+        try {
+          const r = await api(`/api/rh/minutas/${id}/campo`, { method: 'POST', body: { texto: $('#ac-texto').value, ocorrencia: Number(sel.value), campo: cod, valor_fixo: $('#ac-fixo').value } });
+          closeModal(); toast(`Campo acrescentado (nº ${r.n} de ${r.total}).`);
+          renderRH(); rhFormMapaMinuta(id);
+        } catch (e) { modalError(e.message); if (btn) btn.disabled = false; }
+     }}]);
+  const buscar = async () => {
+    const texto = $('#ac-texto').value;
+    if (!texto.trim()) return;
+    $('#ac-achados').innerHTML = '<span class="hint">Buscando…</span>';
+    try {
+      const r = await api(`/api/rh/minutas/${id}/campo/buscar`, { method: 'POST', body: { texto } });
+      $('#ac-campo').hidden = !r.total;
+      $('#ac-achados').innerHTML = r.total
+        ? `<div class="hint" style="margin-bottom:6px">${r.total} ocorrência(s) — escolha a que vira campo:</div>` + r.ocorrencias.map(o => `<label style="display:block;margin:4px 0;font-size:12.5px;cursor:pointer">
+            <input type="radio" name="ac-oc" value="${o.i}" ${r.total === 1 ? 'checked' : ''}> …${esc(o.antes)}<mark style="background:#fff3a0">${esc(o.trecho)}</mark>${esc(o.depois)}…</label>`).join('')
+        : '<div class="rh-nota aviso">Não achei esse trecho (ou ele já é um campo). Confira a grafia como aparece na pré-visualização.</div>';
+    } catch (e) { $('#ac-achados').innerHTML = ''; modalError(e.message); }
+  };
+  $('#ac-buscar').onclick = buscar;
+  $('#ac-texto').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } };
+  $('#ac-cod').onchange = e => { $('#ac-fixo-box').hidden = e.target.value !== 'fixo'; };
 }
 
 function rhFormMinuta() {

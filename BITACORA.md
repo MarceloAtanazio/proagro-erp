@@ -24,3 +24,11 @@
 - Situação: o conector do Supabase não está mais disponível nesta sessão e não há credencial de banco local, então o consumo atual não pôde ser lido. Último valor conhecido: 384/500 MB (anexos guardados no próprio banco).
 - Arquivo: scripts/2026-12-07_supabase_uso_armazenamento.sql (consulta somente leitura para rodar no SQL Editor do Supabase).
 - Pendente: Marcelo rodar a consulta (ou reconectar o conector) e decidir: comprimir anexos no upload, migrar para o Storage ou subir de plano.
+
+## 2026-12-07 — RH > Minutas: acrescentar campo sem reenviar o contrato
+- Solicitante: Marcelo Argolo (evitar reenviar a minuta e refazer o mapeamento ao precisar de um campo novo).
+- Ações: no Mapa da minuta, novo botão "+ Acrescentar campo". A pessoa digita o trecho do contrato (ex.: CURITIBA/PR), o sistema lista onde ele aparece (com contexto) e, escolhida a ocorrência e o campo (ou texto fixo), realça o trecho no próprio .docx guardado e encaixa o campo no mapa pela ordem do documento; os campos já mapeados não mudam. Motor em src/docx-merge.js (buscarTrecho/marcarTrecho: fatia os runs das pontas, realce na ordem correta do schema do Word); endpoints POST /api/rh/minutas/:id/campo/buscar e /campo.
+- Proteções: recusa se o mapa estiver desatualizado, se o trecho já for campo, atravessar tabulação/quebra ou encostar em outro realce (que fundiria dois campos).
+- Arquivos: src/docx-merge.js, api/index.js, public/app.js, scripts/2026-12-07_minuta_campo_novo_aplicar.js, scripts/2026-12-07_teste_marcar_trecho.js (teste do motor, passou). Sem mudança de banco.
+- Não testado com .docx real nem na tela (sem acesso ao banco/RH nesta sessão). Atenção: a alteração vale na minuta ativa existente (não cria nova versão); contratos já emitidos não mudam.
+- Pendente: testar numa minuta real (sugestão: uma aposentada/cópia primeiro); possível "remover campo" (tirar o realce) se quiser o inverso.

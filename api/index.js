@@ -4157,7 +4157,7 @@ app.delete('/api/rh/dependentes/:id', requireAuth, requireEdit('rh'), h(async (r
 // RH — processo de admissão (Kanban), minutas e emissão de contrato
 // Migração: 2026-09-08-rh-fase2-admissao.sql
 // ============================================================
-const { zipLer, zipEscrever, acharSlots, mesclar, reaisEmTexto, inteiroEmTexto, brl: docxBrl, docxParagrafos, padronizarTitulos } = require('../src/docx-merge');
+const { zipLer, zipEscrever, acharSlots, mesclar, reaisEmTexto, inteiroEmTexto, brl: docxBrl, docxParagrafos, padronizarTitulos, buscarTrecho, marcarTrecho } = require('../src/docx-merge');
 
 // As seis etapas, na ordem que a empresa segue. `exige` é o que precisa estar
 // resolvido para SAIR da etapa — é isso que impede o processo de avançar com
@@ -4855,6 +4855,51 @@ app.put('/api/rh/minutas/:id/mapa', requireAuth, requireEdit('rh'), h(async (req
   }));
   await query('UPDATE erp_rh_minutas SET slots=$1 WHERE id=$2', [JSON.stringify(mapa), Number(req.params.id)]);
   res.json({ ok: true, pendentes: mapa.filter(s => !s.campo).length });
+}));
+
+// Acrescentar um campo a uma minuta já cadastrada, sem reenviar o arquivo: o trecho do contrato que a pessoa indica
+// recebe o realce amarelo no próprio .docx guardado e entra no mapa na posição certa (pela ordem do documento);
+// os campos já mapeados não mudam de lugar.
+async function rhMinutaXml(id) {
+  const r = await query('SELECT id, nome, slots, data FROM erp_rh_minutas WHERE id=$1', [id]);
+  if (!r.length) return null;
+  const entradas = zipLer(r[0].data);
+  const doc = entradas.find(e => e.nome === 'word/document.xml');
+  if (!doc) return null;
+  return { m: r[0], entradas, doc, xml: doc.dados.toString('utf8') };
+}
+app.post('/api/rh/minutas/:id/campo/buscar', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
+  let d; try { d = await rhMinutaXml(Number(req.params.id)); } catch { d = null; }
+  if (!d) return res.status(404).json({ error: 'Minuta não encontrada ou ilegível.' });
+  const trecho = String(req.body.texto || '');
+  if (!trecho.trim()) return res.status(400).json({ error: 'Digite o trecho do contrato que vai virar campo.' });
+  const ach = buscarTrecho(d.xml, trecho);
+  res.json({ total: ach.length, ocorrencias: ach.slice(0, 30).map((a, i) => ({ i, antes: a.antes, trecho: a.trecho, depois: a.depois })) });
+}));
+app.post('/api/rh/minutas/:id/campo', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  let d; try { d = await rhMinutaXml(Number(req.params.id)); } catch { d = null; }
+  if (!d) return res.status(404).json({ error: 'Minuta não encontrada ou ilegível.' });
+  const trecho = String(req.body.texto || '');
+  if (!trecho.trim()) return res.status(400).json({ error: 'Digite o trecho do contrato que vai virar campo.' });
+  const campo = RH_CAMPO_POR_COD[req.body.campo] ? req.body.campo : null;
+  const antes = acharSlots(d.xml);
+  const gravado = Array.isArray(d.m.slots) ? d.m.slots : [];
+  if (gravado.length !== antes.length) return res.status(409).json({ error: 'O mapa desta minuta está desatualizado em relação ao arquivo. Abra o Mapa, confira e salve antes de acrescentar campos.' });
+  const mk = marcarTrecho(d.xml, trecho, req.body.ocorrencia);
+  if (!mk) return res.status(404).json({ error: 'Não encontrei esse trecho (ou ele já é um campo, ou atravessa uma tabulação/quebra de linha). Busque de novo.' });
+  const depois = acharSlots(mk.xml);
+  // posição do novo campo entre os existentes = quantos realces já vinham antes dele no documento
+  const idx = antes.filter(s => s.ini < mk.posicao).length;
+  if (depois.length !== antes.length + 1 || depois[idx].texto !== trecho) {
+    return res.status(409).json({ error: 'Esse trecho encosta em outro campo já realçado e se confundiria com ele. Escolha um trecho que não esteja colado a outro campo.' });
+  }
+  const mapa = gravado.slice();
+  mapa.splice(idx, 0, { n: 0, texto: trecho, nRuns: depois[idx].nRuns, campo, valor_fixo: campo === 'fixo' ? (sanitize(req.body.valor_fixo) || '') : null });
+  mapa.forEach((s, i) => { s.n = i + 1; });
+  d.doc.dados = Buffer.from(mk.xml, 'utf8');
+  const docx = zipEscrever(d.entradas);
+  await query('UPDATE erp_rh_minutas SET data=$1, byte_size=$2, slots=$3 WHERE id=$4', [docx, docx.length, JSON.stringify(mapa), d.m.id]);
+  res.json({ ok: true, n: idx + 1, total: mapa.length, pendentes: mapa.filter(s => !s.campo).length });
 }));
 
 app.delete('/api/rh/minutas/:id', requireAuth, requireEdit('rh'), h(async (req, res) => {
