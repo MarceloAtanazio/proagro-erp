@@ -745,7 +745,9 @@ app.get('/api/payables', requireAuth, requireViewAny(['pagar']), h(async (req, r
       (SELECT COUNT(*)::int FROM erp_attachments a WHERE a.entity_type='payable' AND a.entity_id=p.id)
         + (SELECT COUNT(*)::int FROM erp_payable_aprovacoes l WHERE l.payable_id=p.id) AS attachment_count,
       (SELECT COUNT(*)::int FROM erp_attachments a WHERE a.entity_type='payable' AND a.entity_id=p.id AND a.kind='aprovacao')
-        + (SELECT COUNT(*)::int FROM erp_payable_aprovacoes l WHERE l.payable_id=p.id) AS aprovacao_count,
+        + (SELECT COUNT(*)::int FROM erp_payable_aprovacoes l JOIN erp_attachments a ON a.id = l.attachment_id WHERE l.payable_id=p.id AND a.kind='aprovacao') AS aprovacao_count,
+      (SELECT COUNT(*)::int FROM erp_attachments a WHERE a.entity_type='payable' AND a.entity_id=p.id AND a.kind='comprovante')
+        + (SELECT COUNT(*)::int FROM erp_payable_aprovacoes l JOIN erp_attachments a ON a.id = l.attachment_id WHERE l.payable_id=p.id AND a.kind='comprovante') AS comprovante_count,
       -- Conciliado = existe movimentacao bancaria conciliada apontando para este
       -- titulo. EXISTS e nao JOIN: hoje nenhum titulo tem mais de uma linha do
       -- extrato conciliada, mas nada no schema impede -- e com JOIN o titulo
@@ -870,16 +872,17 @@ app.post('/api/payables/:id/desenviar', requireAuth, requireEdit('pagar'), h(asy
   res.json({ ok: true });
 }));
 
-// ---- Aprovação compartilhada: um mesmo anexo "Aprovação" vale para vários títulos ----
-// O arquivo fica guardado uma vez só (no título onde foi anexado); estes vínculos ligam os outros títulos a ele.
+// ---- Anexo compartilhado: um mesmo anexo "Aprovação" ou "Comprovante" vale para vários títulos ----
+// O arquivo fica guardado uma vez só (no título onde foi anexado); estes vínculos ligam os outros títulos a ele. A tabela
+// erp_payable_aprovacoes serve aos dois tipos (o tipo é o `kind` do próprio anexo).
 app.post('/api/payables/aprovacoes/vincular', requireAuth, requireEdit('pagar'), h(async (req, res) => {
   const attId = Number(req.body.attachment_id);
   const ids = [...new Set((Array.isArray(req.body.payable_ids) ? req.body.payable_ids : []).map(Number).filter(Number.isInteger))];
-  if (!Number.isInteger(attId)) return res.status(400).json({ error: 'Aprovação inválida.' });
+  if (!Number.isInteger(attId)) return res.status(400).json({ error: 'Anexo inválido.' });
   if (!ids.length) return res.status(400).json({ error: 'Selecione ao menos um título.' });
   if (ids.length > 500) return res.status(400).json({ error: 'Selecione no máximo 500 títulos por vez.' });
-  const att = (await query(`SELECT id, entity_id FROM erp_attachments WHERE id=$1 AND entity_type='payable' AND kind='aprovacao'`, [attId]))[0];
-  if (!att) return res.status(404).json({ error: 'Aprovação não encontrada. Só anexos do tipo Aprovação podem ser compartilhados.' });
+  const att = (await query(`SELECT id, entity_id FROM erp_attachments WHERE id=$1 AND entity_type='payable' AND kind IN ('aprovacao','comprovante')`, [attId]))[0];
+  if (!att) return res.status(404).json({ error: 'Anexo não encontrado. Só anexos do tipo Aprovação ou Comprovante de pagamento podem ser compartilhados.' });
   const validos = (await query('SELECT id FROM erp_payables WHERE id = ANY($1::int[])', [ids]))
     .map(r => r.id).filter(id => id !== att.entity_id);
   if (validos.length) {
@@ -892,17 +895,18 @@ app.post('/api/payables/aprovacoes/vincular', requireAuth, requireEdit('pagar'),
 app.delete('/api/payables/:id/aprovacoes/:attId', requireAuth, requireEdit('pagar'), h(async (req, res) => {
   const r = await query('DELETE FROM erp_payable_aprovacoes WHERE payable_id=$1 AND attachment_id=$2 RETURNING payable_id',
     [Number(req.params.id), Number(req.params.attId)]);
-  if (!r.length) return res.status(404).json({ error: 'Este título não está vinculado a essa aprovação.' });
+  if (!r.length) return res.status(404).json({ error: 'Este título não está vinculado a esse anexo.' });
   res.json({ ok: true });
 }));
 
 app.get('/api/payables/aprovacoes/existentes', requireAuth, requireViewAny(['pagar']), h(async (req, res) => {
+  const kind = req.query.kind === 'comprovante' ? 'comprovante' : 'aprovacao';
   res.json(await query(`
     SELECT a.id, a.file_name, a.created_at, a.entity_id AS dono_id, p.description AS dono_descricao,
            (SELECT COUNT(*)::int FROM erp_payable_aprovacoes l WHERE l.attachment_id = a.id) + 1 AS titulos
       FROM erp_attachments a LEFT JOIN erp_payables p ON p.id = a.entity_id
-     WHERE a.entity_type='payable' AND a.kind='aprovacao'
-     ORDER BY a.created_at DESC LIMIT 200`));
+     WHERE a.entity_type='payable' AND a.kind=$1
+     ORDER BY a.created_at DESC LIMIT 200`, [kind]));
 }));
 
 // Pacote da tesouraria: boletos e aprovações (inclusive as compartilhadas) dos títulos informados. Só metadados;
@@ -918,7 +922,7 @@ app.post('/api/payables/pacote', requireAuth, requireViewAny(['pagar']), h(async
     UNION ALL
     SELECT l.payable_id, a.id, a.kind, a.file_name, a.mime_type, a.byte_size, a.created_at
       FROM erp_payable_aprovacoes l JOIN erp_attachments a ON a.id = l.attachment_id
-     WHERE l.payable_id = ANY($1::int[])
+     WHERE l.payable_id = ANY($1::int[]) AND a.kind IN ('boleto','aprovacao')
     ORDER BY payable_id, created_at, id`, [ids]));
 }));
 
@@ -1197,7 +1201,7 @@ app.get('/api/attachments/:type/:id', requireAuth, h(async (req, res) => {
   if (req.params.type !== 'payable') return res.json(rows);
   // Contas a Pagar: uma aprovação pode valer para vários títulos. Para o dono do arquivo, informa para
   // quantos OUTROS títulos ele vale; para os demais, devolve a aprovação marcada como compartilhada.
-  const donas = rows.filter(r => r.kind === 'aprovacao').map(r => r.id);
+  const donas = rows.filter(r => r.kind === 'aprovacao' || r.kind === 'comprovante').map(r => r.id);
   const contagem = donas.length
     ? await query('SELECT attachment_id, COUNT(*)::int AS n FROM erp_payable_aprovacoes WHERE attachment_id = ANY($1::int[]) GROUP BY attachment_id', [donas])
     : [];

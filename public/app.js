@@ -17360,9 +17360,9 @@ let PAGAR_TODOS = [], PAGAR_FILTRADOS = [];
 
 // Mantém a linha (dados em memória, coluna Aprov. e contador 📎) em sincronia com o que o modal de anexos fez —
 // inclusive ao filtrar de novo, quando a tabela é redesenhada a partir dos dados em memória.
-function pagarSyncAprov(id, nAprov, nAnexos) {
+function pagarSyncAprov(id, nAprov, nAnexos, nComp) {
   const r = PAGAR_TODOS.find(x => x.id === id);
-  if (r) { if (nAprov != null) r.aprovacao_count = nAprov; if (nAnexos != null) r.attachment_count = nAnexos; }
+  if (r) { if (nAprov != null) r.aprovacao_count = nAprov; if (nAnexos != null) r.attachment_count = nAnexos; if (nComp != null) r.comprovante_count = nComp; }
   const b = document.querySelector(`[data-aprov="${id}"]`);
   if (b) {
     const n = nAprov != null ? nAprov : (r ? r.aprovacao_count : 0);
@@ -17377,15 +17377,16 @@ function pagarSyncAprov(id, nAprov, nAnexos) {
 async function pagarRecarregarContagens() {
   try {
     const novas = await api('/api/payables');
-    novas.forEach(n => { if (PAGAR_TODOS.some(x => x.id === n.id)) pagarSyncAprov(n.id, n.aprovacao_count, n.attachment_count); });
+    novas.forEach(n => { if (PAGAR_TODOS.some(x => x.id === n.id)) pagarSyncAprov(n.id, n.aprovacao_count, n.attachment_count, n.comprovante_count); });
   } catch { /* a tabela se corrige na próxima carga */ }
 }
 
 // Lista de títulos com caixa de seleção (aprovação compartilhada).
-function pagarListaVincularHtml(cands) {
+function pagarListaVincularHtml(cands, kind = 'aprovacao') {
+  const comp = kind === 'comprovante';
   return `<div class="att-vinc">
     <div class="att-vinc-head">
-      <span><strong>Esta aprovação vale também para</strong><br><small>Títulos filtrados na tela e ainda sem aprovação</small></span>
+      <span><strong>${comp ? 'Este comprovante vale também para' : 'Esta aprovação vale também para'}</strong><br><small>${comp ? 'Títulos filtrados na tela e ainda sem comprovante de pagamento' : 'Títulos filtrados na tela e ainda sem aprovação'}</small></span>
       <span class="att-vinc-bts"><button type="button" class="btn sm" data-vinc-all>Marcar todos</button><button type="button" class="btn sm" data-vinc-none>Limpar</button></span>
     </div>
     <div class="att-vinc-list">${cands.map(r => `<label class="att-vinc-item">
@@ -17406,23 +17407,24 @@ function pagarLigarLista(raiz) {
 const pagarMarcados = raiz => raiz ? [...raiz.querySelectorAll('.att-vinc-item input:checked')].map(c => Number(c.value)) : [];
 
 // "Usar uma aprovação já anexada": liga este título (e os marcados) a uma aprovação que já existe.
-async function pagarUsarAprovacaoExistente(id, label) {
+async function pagarUsarAprovacaoExistente(id, label, kindVinc = 'aprovacao') {
+  const comp = kindVinc === 'comprovante', nome = comp ? 'comprovante' : 'aprovação', campoCont = comp ? 'comprovante_count' : 'aprovacao_count';
   let lista;
-  try { lista = await api('/api/payables/aprovacoes/existentes'); } catch (e) { return toast(e.message); }
-  if (!lista.length) return toast('Ainda não há nenhuma aprovação anexada em Contas a Pagar.');
-  const cands = PAGAR_FILTRADOS.filter(r => r.id !== id && !(r.aprovacao_count > 0));
-  openModal('Usar uma aprovação já anexada', `
-    <p style="font-size:13.5px; color:var(--ink-2); margin-bottom:12px">Escolha a aprovação: ela passa a valer para este título e para os que você marcar abaixo.</p>
-    <div class="field"><label for="ue-sel">Aprovação</label><select id="ue-sel">${lista.map(a =>
+  try { lista = await api('/api/payables/aprovacoes/existentes?kind=' + kindVinc); } catch (e) { return toast(e.message); }
+  if (!lista.length) return toast(`Ainda não há nenhum${comp ? ' comprovante' : 'a aprovação'} anexad${comp ? 'o' : 'a'} em Contas a Pagar.`);
+  const cands = PAGAR_FILTRADOS.filter(r => r.id !== id && !(r[campoCont] > 0));
+  openModal(`Usar um${comp ? ' comprovante já anexado' : 'a aprovação já anexada'}`, `
+    <p style="font-size:13.5px; color:var(--ink-2); margin-bottom:12px">Escolha o ${nome}: ele passa a valer para este título e para os que você marcar abaixo.</p>
+    <div class="field"><label for="ue-sel">${comp ? 'Comprovante' : 'Aprovação'}</label><select id="ue-sel">${lista.map(a =>
       `<option value="${a.id}">${esc(a.file_name)} — #${a.dono_id}${a.dono_descricao ? ' ' + esc(a.dono_descricao) : ''} (${a.titulos} título${a.titulos > 1 ? 's' : ''})</option>`).join('')}</select></div>
-    ${cands.length ? pagarListaVincularHtml(cands) : ''}`,
+    ${cands.length ? pagarListaVincularHtml(cands, kindVinc) : ''}`,
     [{ label: 'Voltar', onClick: () => openAttachments('payable', id, label) },
      { label: 'Vincular', cls: 'primary', onClick: async () => {
         const attId = Number($('#ue-sel').value), marcados = pagarMarcados($('.att-vinc'));
         try {
           const r = await api('/api/payables/aprovacoes/vincular', { method: 'POST', body: { attachment_id: attId, payable_ids: [id, ...marcados] } });
-          [id, ...marcados].forEach(vid => { const row = PAGAR_TODOS.find(x => x.id === vid); if (row) pagarSyncAprov(vid, (row.aprovacao_count || 0) + 1, (row.attachment_count || 0) + 1); });
-          toast(r.vinculados ? `Aprovação vinculada a ${r.vinculados} título(s).` : 'Nenhum título novo para vincular.');
+          [id, ...marcados].forEach(vid => { const row = PAGAR_TODOS.find(x => x.id === vid); if (row) pagarSyncAprov(vid, kindVinc === 'aprovacao' ? (row.aprovacao_count || 0) + 1 : null, (row.attachment_count || 0) + 1, kindVinc === 'comprovante' ? (row.comprovante_count || 0) + 1 : null); });
+          toast(r.vinculados ? `${comp ? 'Comprovante vinculado' : 'Aprovação vinculada'} a ${r.vinculados} título(s).` : 'Nenhum título novo para vincular.');
           openAttachments('payable', id, label);
         } catch (e) { modalError(e.message); }
      } }]);
@@ -17442,6 +17444,8 @@ function openAttachments(type, id, label) {
   const opt = (v, t) => `<option value="${v}"${v === kindPadrao ? ' selected' : ''}>${t}</option>`;
   // Aprovação compartilhada (Contas a Pagar): candidatos = títulos filtrados na tela, sem aprovação, exceto este.
   const pagarCands = type === 'payable' ? PAGAR_FILTRADOS.filter(r => r.id !== id && !(r.aprovacao_count > 0)) : [];
+  // Comprovante de pagamento compartilhado: uma transferência que paga várias contas. Candidatos = filtrados, sem comprovante.
+  const pagarCandsComp = type === 'payable' ? PAGAR_FILTRADOS.filter(r => r.id !== id && !(r.comprovante_count > 0)) : [];
   openModal('Anexos — ' + label, `
     ${editable ? `
     <div class="att-upload">
@@ -17462,7 +17466,10 @@ function openAttachments(type, id, label) {
         ${type === 'payable' ? `<div id="att-vinc-box" style="display:none; margin-top:12px">${pagarCands.length
           ? pagarListaVincularHtml(pagarCands)
           : '<small style="color:var(--muted)">Não há outros títulos filtrados na tela sem aprovação para compartilhar.</small>'}</div>
-        <div style="margin-top:8px"><button class="btn sm" id="att-usar-existente" type="button">Usar uma aprovação já anexada…</button></div>` : ''}
+        <div id="att-vinc-box-comp" style="display:none; margin-top:12px">${pagarCandsComp.length
+          ? pagarListaVincularHtml(pagarCandsComp, 'comprovante')
+          : '<small style="color:var(--muted)">Não há outros títulos filtrados na tela sem comprovante para compartilhar.</small>'}</div>
+        <div style="margin-top:8px"><button class="btn sm" id="att-usar-existente" type="button">Usar uma aprovação já anexada…</button> <button class="btn sm" id="att-usar-comprovante" type="button">Usar um comprovante já anexado…</button></div>` : ''}
       </div>
     </div>` : ''}
     <div id="att-list" style="margin-top:${editable ? '16px' : '0'}"><div class="empty">Carregando…</div></div>`,
@@ -17471,7 +17478,7 @@ function openAttachments(type, id, label) {
   const loadList = async () => {
     try {
       const items = await api(`/api/attachments/${type}/${id}`);
-      if (type === 'payable') pagarSyncAprov(id, items.filter(a => a.kind === 'aprovacao').length, items.length);
+      if (type === 'payable') pagarSyncAprov(id, items.filter(a => a.kind === 'aprovacao').length, items.length, items.filter(a => a.kind === 'comprovante').length);
       else updateAttBadge(type, id, items.length);
       const box = $('#att-list');
       if (!box) return;
@@ -17483,7 +17490,7 @@ function openAttachments(type, id, label) {
             <div class="att-name">${esc(a.file_name)}</div>
             <div class="att-meta">${KIND_LABELS[a.kind] || 'Outro'} · ${fmtSize(a.byte_size)} · ${brDate(a.created_at.slice(0, 10))}${
               a.vale_para_outros ? ` · <strong>vale para ${a.vale_para_outros} outro${a.vale_para_outros > 1 ? 's' : ''} título${a.vale_para_outros > 1 ? 's' : ''}</strong>` : ''}${
-              a.compartilhada ? ` · <strong>aprovação compartilhada</strong>, anexada no título #${a.dono_id}${a.dono_descricao ? ' — ' + esc(a.dono_descricao) : ''}` : ''}</div>
+              a.compartilhada ? ` · <strong>${a.kind === 'comprovante' ? 'comprovante compartilhado' : 'aprovação compartilhada'}</strong>, anexado no título #${a.dono_id}${a.dono_descricao ? ' — ' + esc(a.dono_descricao) : ''}` : ''}</div>
           </div>
           <div class="att-act">
             <button class="btn sm" data-attview="${a.id}">Ver</button>
@@ -17494,7 +17501,8 @@ function openAttachments(type, id, label) {
         </div>`).join('');
       box.querySelectorAll('[data-attview]').forEach(b => b.onclick = () => openAttachmentFile(b.dataset.attview, type, id, label));
       box.querySelectorAll('[data-attunlink]').forEach(b => b.onclick = () => {
-        openModal('Desvincular aprovação', '<p>Este título deixa de usar essa aprovação. O arquivo <strong>continua valendo</strong> para os outros títulos.</p>',
+        const itemUnlink = items.find(x => String(x.id) === String(b.dataset.attunlink)) || {}, ehComp = itemUnlink.kind === 'comprovante';
+        openModal(ehComp ? 'Desvincular comprovante' : 'Desvincular aprovação', `<p>Este título deixa de usar ${ehComp ? 'esse comprovante' : 'essa aprovação'}. O arquivo <strong>continua valendo</strong> para os outros títulos.</p>`,
           [{ label: 'Cancelar', onClick: () => openAttachments(type, id, label) },
            { label: 'Desvincular', cls: 'primary', onClick: async () => {
               try { await api(`/api/payables/${id}/aprovacoes/${b.dataset.attunlink}`, { method: 'DELETE' }); toast('Título desvinculado da aprovação.'); openAttachments(type, id, label); }
@@ -17504,7 +17512,7 @@ function openAttachments(type, id, label) {
       box.querySelectorAll('[data-attdel]').forEach(b => b.onclick = () => {
         const alvo = items.find(x => String(x.id) === String(b.dataset.attdel)) || {};
         const aviso = alvo.vale_para_outros
-          ? `<p>Esta aprovação também vale para <strong>${alvo.vale_para_outros} outro${alvo.vale_para_outros > 1 ? 's' : ''} título${alvo.vale_para_outros > 1 ? 's' : ''}</strong>. Excluir o arquivo <strong>remove a aprovação de todos eles</strong>.</p><p>Para tirar só este título, exclua os outros vínculos pelos próprios títulos. Esta ação não pode ser desfeita.</p>`
+          ? `<p>${alvo.kind === 'comprovante' ? 'Este comprovante também vale' : 'Esta aprovação também vale'} para <strong>${alvo.vale_para_outros} outro${alvo.vale_para_outros > 1 ? 's' : ''} título${alvo.vale_para_outros > 1 ? 's' : ''}</strong>. Excluir o arquivo <strong>remove ${alvo.kind === 'comprovante' ? 'o comprovante' : 'a aprovação'} de todos eles</strong>.</p><p>Para tirar só este título, exclua os outros vínculos pelos próprios títulos. Esta ação não pode ser desfeita.</p>`
           : '<p>Deseja excluir este documento? Esta ação não pode ser desfeita.</p>';
         openModal('Excluir anexo', aviso,
           [{ label: 'Cancelar', onClick: () => openAttachments(type, id, label) },
@@ -17523,11 +17531,13 @@ function openAttachments(type, id, label) {
   };
 
   if (editable && type === 'payable') {
-    const kindSel = $('#att-kind'), caixa = $('#att-vinc-box');
-    const alternar = () => { caixa.style.display = kindSel.value === 'aprovacao' ? '' : 'none'; };
+    const kindSel = $('#att-kind'), caixa = $('#att-vinc-box'), caixaComp = $('#att-vinc-box-comp');
+    const alternar = () => { caixa.style.display = kindSel.value === 'aprovacao' ? '' : 'none'; caixaComp.style.display = kindSel.value === 'comprovante' ? '' : 'none'; };
     kindSel.onchange = alternar; alternar();
     if (pagarCands.length) pagarLigarLista(caixa);
-    $('#att-usar-existente').onclick = () => pagarUsarAprovacaoExistente(id, label);
+    if (pagarCandsComp.length) pagarLigarLista(caixaComp);
+    $('#att-usar-existente').onclick = () => pagarUsarAprovacaoExistente(id, label, 'aprovacao');
+    $('#att-usar-comprovante').onclick = () => pagarUsarAprovacaoExistente(id, label, 'comprovante');
   }
   if (editable) {
     $('#att-send').onclick = async () => {
@@ -17543,13 +17553,14 @@ function openAttachments(type, id, label) {
         }});
         input.value = '';
         // Aprovação compartilhada: liga os títulos marcados ao anexo que acabou de ser guardado.
-        const marcados = (type === 'payable' && kindEscolhido === 'aprovacao') ? pagarMarcados($('#att-vinc-box')) : [];
+        const kindVinc = kindEscolhido, ehCompart = type === 'payable' && (kindEscolhido === 'aprovacao' || kindEscolhido === 'comprovante');
+        const marcados = ehCompart ? pagarMarcados($(kindEscolhido === 'comprovante' ? '#att-vinc-box-comp' : '#att-vinc-box')) : [];
         if (marcados.length) {
           try {
             const r = await api('/api/payables/aprovacoes/vincular', { method: 'POST', body: { attachment_id: novo.id, payable_ids: marcados } });
-            marcados.forEach(vid => { const row = PAGAR_TODOS.find(x => x.id === vid); if (row) pagarSyncAprov(vid, (row.aprovacao_count || 0) + 1, (row.attachment_count || 0) + 1); });
-            toast(`Aprovação anexada e vinculada a ${r.vinculados} outro(s) título(s).`);
-          } catch (e) { toast('Aprovação anexada, mas não foi possível vincular aos outros títulos: ' + e.message); }
+            marcados.forEach(vid => { const row = PAGAR_TODOS.find(x => x.id === vid); if (row) pagarSyncAprov(vid, kindVinc === 'aprovacao' ? (row.aprovacao_count || 0) + 1 : null, (row.attachment_count || 0) + 1, kindVinc === 'comprovante' ? (row.comprovante_count || 0) + 1 : null); });
+            toast(`${kindEscolhido === 'comprovante' ? 'Comprovante anexado' : 'Aprovação anexada'} e ${kindEscolhido === 'comprovante' ? 'vinculado' : 'vinculada'} a ${r.vinculados} outro(s) título(s).`);
+          } catch (e) { toast(`${kindEscolhido === 'comprovante' ? 'Comprovante anexado' : 'Aprovação anexada'}, mas não foi possível vincular aos outros títulos: ` + e.message); }
           openAttachments(type, id, label);
           return;
         }
