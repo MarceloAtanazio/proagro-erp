@@ -32,3 +32,9 @@
 - Arquivos: src/docx-merge.js, api/index.js, public/app.js, scripts/2026-12-07_minuta_campo_novo_aplicar.js, scripts/2026-12-07_teste_marcar_trecho.js (teste do motor, passou). Sem mudança de banco.
 - Não testado com .docx real nem na tela (sem acesso ao banco/RH nesta sessão). Atenção: a alteração vale na minuta ativa existente (não cria nova versão); contratos já emitidos não mudam.
 - Pendente: testar numa minuta real (sugestão: uma aposentada/cópia primeiro); possível "remover campo" (tirar o realce) se quiser o inverso.
+
+## 2026-12-07 — Diagnóstico: estado civil sai "casado(a)" na pré-visualização do contrato
+- Solicitante: Marcelo Argolo (contrato em emissão: a tela mostra "solteiro", o PDF mostra "casado(a)").
+- Verificação (somente leitura, pela API de produção): na minuta ativa nº 6 (Técnico de Campo, jornada externa, 18 realces) o campo "estado civil" (nº 13) foi acrescentado sobre o texto "estado civil" do Parágrafo terceiro (cláusula de dados pessoais), e não sobre o "casado(a)" do preâmbulo. O preâmbulo tem "brasileiro (a), casado(a)," como texto comum, sem realce, por isso sai como está. Não é defeito do preenchimento nem do botão novo: o campo foi aplicado onde foi indicado.
+- Correção indicada (feita pelo Marcelo na tela): no Mapa, trocar o campo nº 13 para "deixar como está"; acrescentar campo para "casado(a)" → Estado civil e "brasileiro (a)" → Nacionalidade. Nenhum arquivo de código alterado.
+- Pendente: melhoria possível — o "Acrescentar campo" mostrar mais contexto/avisar quando há várias ocorrências em partes diferentes do contrato; e "remover campo".
