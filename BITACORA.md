@@ -87,3 +87,9 @@
 - Teste: página de teste com API simulada: 8 lançadas + 1 vinculada + 1 único anexo de ~1 MB (PDF original 1,6 MB). Não testado dentro do ERP real nem a visualização pelo botão.
 - Observação: o PDF comprimido vira imagem (perde o texto selecionável) e o ganho de espaço vs. comprovante por despesa é pequeno em MB; o ganho está em ser 1 arquivo por OT e na visão completa.
 - Pendente: decisão sobre anexos no Supabase (453/500 MB; prazo 23/12).
+
+## 2026-12-08 — Supabase: detalhamento dos anexos para otimização
+- Solicitante: Marcelo Argolo (detalhes do que são os arquivos, onde estão e opções de otimização). Execução pelo navegador (Chrome logado por ele), consultas somente leitura; nada alterado no banco.
+- Achados: banco 453 MB no painel (417 MB pelo Postgres); erp_attachments 394,9 MB (1098 arquivos, 382 MB), erp_viaticos_solicitacoes 4,5 MB, erp_audit_log 1,5 MB. Por tipo: RH docs 305 (170 MB), comprovantes de viáticos 207 (88 MB), fotos de odômetro 94 (41 MB), contas a pagar ~437 (57 MB), admissão 18 (11 MB), seguros 13 (10 MB), demais <8 MB. Formatos: PDF 759 (234 MB), JPEG 320 (139 MB), PNG 23 (10 MB). Faixas: 63 arquivos >1,5 MB somam 130 MB; 35 PDFs >1,5 MB = 72 MB; 45 imagens >1 MB = 78 MB. Duplicados (mesmo conteúdo): 54 cópias extras = 22 MB. Crescimento: out/2026 158 MB, nov/2026 173 MB.
+- Arquivo: scripts/2026-12-08_supabase_detalhe_anexos.sql.
+- Pendente: decisão do Marcelo (Pro / Storage / compressão); prazo do aviso do painel: 23/12/2026.
