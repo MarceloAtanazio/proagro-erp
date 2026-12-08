@@ -6893,6 +6893,7 @@ async function renderOrcadoReal() {
 
   const fmtPct = v => v == null ? '—' : v.toFixed(1).replace('.', ',') + '%';
 
+  const viaAberto = sessionStorage.getItem('ovr-via-aberto') !== '0';
   const tableHTML = (rows, type) => {
     const tOrc = rows.reduce((s, r) => s + r.orc, 0), tReal = rows.reduce((s, r) => s + r.real, 0);
     const isReceita = type === 'receita';
@@ -6903,7 +6904,7 @@ async function renderOrcadoReal() {
         // Receita acima do orçado é positivo; despesa acima do orçado é negativo
         const good = isReceita ? r.dif >= 0 : r.dif <= 0;
         return `<tr>
-          <td><strong>${esc(r.cat)}</strong></td>
+          <td>${!isReceita && r.cat === 'Viáticos' && viaSubs ? `<button type="button" class="ovr-tg" data-ovr-tg aria-expanded="${viaAberto}" title="Recolher / expandir as sub-categorias">${viaAberto ? '▾' : '▸'}</button>` : ''}<strong>${esc(r.cat)}</strong></td>
           <td class="num">${brl(r.orc)}</td><td class="num">${brl(r.real)}</td>
           <td class="num ${good ? 'pos' : 'neg'}">${r.dif >= 0 ? '+' : ''}${brl(r.dif)}</td>
           <td class="num">${r.pct == null ? '—' : r.pct.toFixed(1).replace('.', ',') + '%'}</td>
@@ -6912,7 +6913,7 @@ async function renderOrcadoReal() {
             : Math.abs(r.dif) / (r.orc || 1) <= 0.1 ? '<span class="badge warn">Atenção (±10%)</span>'
             : '<span class="badge late">' + (isReceita ? 'Abaixo do orçado' : 'Acima do orçado') + '</span>'}</td>
         </tr>${!isReceita && r.cat === 'Viáticos' && viaSubs ? viaSubs.map(s => `
-        <tr class="ovr-sub">
+        <tr class="ovr-sub${viaAberto ? '' : ' ovr-sub-oculta'}">
           <td class="ovr-sublabel">↳ ${esc(s.cat)}</td>
           <td class="num">${brl(s.orc)}</td><td class="num">${brl(s.real)}</td>
           <td class="num ${s.dif <= 0 ? 'pos' : 'neg'}">${s.dif >= 0 ? '+' : ''}${brl(s.dif)}</td>
@@ -6972,6 +6973,12 @@ async function renderOrcadoReal() {
   $('#v-year').onchange = e => { sessionStorage.setItem('ovr-year', e.target.value); renderOrcadoReal(); };
   $('#v-scope').onchange = e => { sessionStorage.setItem('ovr-scope', e.target.value); renderOrcadoReal(); };
   c.querySelectorAll('[data-ir]').forEach(b => b.onclick = () => { location.hash = b.dataset.ir; });
+  c.querySelectorAll('[data-ovr-tg]').forEach(b => b.onclick = () => {
+    const fecha = b.getAttribute('aria-expanded') === 'true';
+    sessionStorage.setItem('ovr-via-aberto', fecha ? '0' : '1');
+    b.setAttribute('aria-expanded', String(!fecha)); b.textContent = fecha ? '▸' : '▾';
+    c.querySelectorAll('tr.ovr-sub').forEach(tr => tr.classList.toggle('ovr-sub-oculta', fecha));
+  });
   // Exportar: mesmo fluxo das outras telas — qual relatório, depois o formato.
   // Respeita o ano e o escopo (YTD ou ano completo) escolhidos aqui em cima; é
   // o escopo que decide até que mês o confronto vai.

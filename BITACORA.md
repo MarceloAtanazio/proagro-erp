@@ -147,3 +147,10 @@
 - Teste (mock local): orçado 180.000 e realizado 183.000 em Viáticos, sub-linhas somam exatamente isso; visual Novo ok.
 - Fora do escopo desta entrega: exportações Excel/PDF do Orçado x Realizado ainda não trazem as sub-linhas. Sub-categoria digitada com nome fora das categorias do módulo (ex.: "Diárias") aparece com realizado 0 e o gasto cai em "Sem orçamento".
 - Arquivos: api/index.js, public/app.js, public/tema-orcado.js, public/styles.css, public/tema-orcado.css, scripts/2026-12-08_ovr_viaticos_subcategorias.js, scripts/2026-12-08_mock_orcamento_subcategorias.js.
+
+## 2026-12-08 — Orçado x Realizado: vão entre tabelas e recolher sub-linhas de Viáticos
+- Solicitante: Marcelo Argolo. Pedidos: (1) corrigir o espaço estranho entre Receitas e Despesas (visual Novo); (2) botão de recolher nas sub-categorias de Viáticos; (3) esclareceu que a apuração por sub-categoria é só para 2027 em diante, mas pode continuar aparecendo como está, para acompanhamento (sem mudança de código).
+- Causa do vão: regra do tema Novo das listas (tema-listas.css: .content > .table-wrap { padding: 0 2px 90px }) deixava 90 px vazios sob cada tabela; sobrescrita só na página Orçado x Realizado (.nd-ovr-page > .table-wrap { padding-bottom: 0 }). Medido no mock: vão de ~120 px para 30 px.
+- Recolher: botão ▾/▸ na linha Viáticos (data-ovr-tg), estado lembrado em sessionStorage (ovr-via-aberto; padrão expandido); sub-linhas ganham a classe ovr-sub-oculta.
+- Arquivos: public/app.js, public/styles.css, public/tema-orcado.css, scripts/2026-12-08_ovr_viaticos_recolher.js.
+- Teste (mock local, visual Novo, janela 1800 px): 5 sub-linhas visíveis, recolhe para 0 e volta para 5.

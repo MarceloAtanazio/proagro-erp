@@ -2224,3 +2224,9 @@ tr.sup-tam-det > td { padding: 0 16px 14px !important; background: color-mix(in 
 /* Orçado x Realizado: sub-linhas de Viáticos */
 tr.ovr-sub td { font-size: 12.5px; color: var(--muted); background: rgba(127,127,127,.05); }
 tr.ovr-sub td.ovr-sublabel { padding-left: 34px; }
+
+/* Orçado x Realizado: recolher sub-linhas de Viáticos e sem vão entre as tabelas */
+tr.ovr-sub-oculta { display: none; }
+.ovr-tg { border: 0; background: transparent; cursor: pointer; padding: 0 6px 0 0; margin-left: -4px; font-size: 13px; color: var(--muted); }
+.ovr-tg:hover { color: var(--ink); }
+html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
