@@ -73,3 +73,9 @@
 - Arquivos: public/via-flash-pdf.js, public/styles.css (bloco no final), scripts/2026-12-08_harness_flash_pdf.js (página de teste ajustada).
 - Teste: página de teste com o CSS real, janela de 1500 px, PDF da OT 203: 9 linhas sem sobreposição; a trava de nome/OT aceitou o arquivo correto. Em telas pequenas (celular) não foi verificado.
 - Pendente: migração do Supabase (entrada anterior).
+
+## 2026-12-08 — Migração do PDF do Flash aplicada no Supabase + leitura do armazenamento
+- Solicitante: Marcelo Argolo ("rode você o SQL"; Chrome logado por ele no Supabase). Execução local/navegador porque o conector do Supabase e credenciais de banco não estão disponíveis neste ambiente.
+- Ação: no SQL Editor do projeto proagro-erp (produção) executado supabase/migrations/2026-12-08-viaticos-despesa-flash-pdf.sql (ALTER TABLE ... ADD COLUMN IF NOT EXISTS flash_exp_id/flash_status e índice único parcial). Resultado: "Success"; conferência posterior: 2 colunas existem.
+- Leitura (somente consulta): painel mostra Database size 453/500 MB (plano Free); pg_database_size 417 MB; erp_attachments = 1098 anexos, 382 MB (tabela 394 MB, ~94% do banco). Aviso do painel: organização excedeu a cota no ciclo anterior; projetos podem ser restritos a partir de 23/12/2026 se seguir acima da cota.
+- Pendente: decisão do Marcelo sobre anexos (comprimir no upload / migrar para Storage / subir para Pro) — urgente pelo prazo de 23/12; testar o botão do PDF em produção.
