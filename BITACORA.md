@@ -130,3 +130,8 @@
 - Arquivos: api/index.js (GET/POST /api/budgets/:year/subs; tolerante à tabela ausente), public/app.js, public/styles.css, public/tema-orcamento.css, supabase/migrations/2026-12-08-orcamento-subcategorias.sql; scripts/2026-12-08_orcamento_subcategorias_api.js, _front.js, _mock_orcamento_subcategorias.js.
 - Teste: mock local (sem banco): detalhou Viáticos em 3 sub-categorias, soma 6.000/mês → 72.000 no ano, linhas-filhas aparecem, recolher/expandir as leva junto, célula da linha fica somente leitura. Não testado ainda com o banco real.
 - Pendente: aplicar a migração em produção; (opcional) comparar cada sub-categoria com o realizado de viáticos por categoria.
+
+## 2026-12-08 — Migração aplicada: erp_budget_subs
+- Solicitante: Marcelo Argolo (autorizou expressamente rodar a migração). Ação: executada no SQL Editor do Supabase de produção (via Chrome, sem credenciais do banco no ambiente) a criação da tabela vazia erp_budget_subs (supabase/migrations/2026-12-08-orcamento-subcategorias.sql). Na janela de aviso do Supabase escolhi "Run and enable RLS", como nas migrações recentes (rh-movimentacoes, viaticos-reprovadas-flash).
+- Conferência: SELECT retornou 0 linhas e relrowsecurity = true. Detalhamento de Viáticos no Orçamento liberado.
+- Pendente: teste com gravação real pelo Marcelo; comparativo por sub-categoria com o realizado (opcional).
