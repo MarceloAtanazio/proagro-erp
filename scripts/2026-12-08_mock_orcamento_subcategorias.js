@@ -18,8 +18,8 @@ for (const y of [2026,2027]) {
   add(y,'despesa','Viáticos','Comercial',[20000,25000,30000,22000,18000,25000,30000,28000,26000,24000,22000,35000]);
   add(y,'despesa','Tecnologia','',[0,0,5000,0,0,5000,0,0,5000,0,0,5000]);
 }
-const actuals={receitas:[],despesas:[]};
-for(let m=1;m<=12;m++){actuals.receitas.push({month:m,category:'Receitas Financeiras',total:200000+m*500});actuals.despesas.push({month:m,category:'Aluguel',total:9075},{month:m,category:'Folha de Pagamento',total:170000+m*1000},{month:m,category:'Marketing',total:3000});}
+const actuals={receitas:[],despesas:[],viaticos:{categoria:'Viáticos',comprovado:0,reembolsado:3000,repassado:0,categoria_repasse:'Repasse de Viáticos',por_categoria:[],aguardando_comprovacao:{solicitacoes:0,valor_liberado:0}}};
+for(let m=1;m<=12;m++){actuals.receitas.push({month:m,category:'Receitas Financeiras',total:200000+m*500});actuals.viaticos.por_categoria.push({month:m,categoria:'alimentacao',total:5000},{month:m,categoria:'hospedagem',total:9000},{month:m,categoria:'pedagio',total:1000}); actuals.despesas.push({month:m,category:'Viáticos',total:15000+(m==12?3000:0)},{month:m,category:'Aluguel',total:9075},{month:m,category:'Folha de Pagamento',total:170000+m*1000},{month:m,category:'Marketing',total:3000});}
 const json=(r,o,c=200)=>{r.statusCode=c;r.setHeader('Content-Type','application/json');r.end(JSON.stringify(o));};
 http.createServer((q,r)=>{
   const u=decodeURIComponent(q.url.split('?')[0]);

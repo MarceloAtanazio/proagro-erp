@@ -140,3 +140,10 @@
 - Solicitante: Marcelo Argolo (captura mostrava JAN–MAI cortados e rolagem lateral). Ação: modal passa a até 1560 px (97% da tela), tabela com layout fixo (nome 210 px, 12 meses iguais, total 128, ações 118), campos ocupando a célula inteira.
 - Teste (mock local, janela 1900 px): sem rolagem lateral (scrollWidth = clientWidth), os 12 meses, total e botões →12/× visíveis.
 - Arquivos: public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_subcategorias_largura.js.
+
+## 2026-12-08 — Orçado x Realizado: Viáticos por sub-categoria
+- Solicitante: Marcelo Argolo (esclareceu que não é pendência: a apuração do realizado x orçado de Viáticos, com o dado vindo dos gastos do módulo Viáticos, deve ser permanente na página Orçado x Realizado).
+- Ações: API /api/reports/actuals/:year passa a devolver viaticos.por_categoria (erp_viaticos_despesas por mês e categoria, mesmo universo do realizado de Viáticos). Na tabela de Despesas, a linha Viáticos ganha sub-linhas "↳": cada sub-categoria do detalhamento do Orçamento (orçado) x gasto real da categoria correspondente (nome casado com as categorias do módulo, sem acento/caixa); categorias gastas e não orçadas aparecem como "Sem orçamento"; "Orçado sem detalhamento" e "Reembolsos pagos (Contas a Pagar)" fecham a soma com a linha Viáticos. Respeita YTD/ano completo. tema-orcado.js ignora as sub-linhas ao casar linhas (tr:not(.ovr-sub)).
+- Teste (mock local): orçado 180.000 e realizado 183.000 em Viáticos, sub-linhas somam exatamente isso; visual Novo ok.
+- Fora do escopo desta entrega: exportações Excel/PDF do Orçado x Realizado ainda não trazem as sub-linhas. Sub-categoria digitada com nome fora das categorias do módulo (ex.: "Diárias") aparece com realizado 0 e o gasto cai em "Sem orçamento".
+- Arquivos: api/index.js, public/app.js, public/tema-orcado.js, public/styles.css, public/tema-orcado.css, scripts/2026-12-08_ovr_viaticos_subcategorias.js, scripts/2026-12-08_mock_orcamento_subcategorias.js.

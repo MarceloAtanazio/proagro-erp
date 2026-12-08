@@ -184,7 +184,7 @@
   function tabelas(O) {
     const tbs = $$('#content .table-wrap table'); if (tbs.length < 2) return;
     [[tbs[0], O.rec, true], [tbs[1], O.desp, false]].forEach(([t, rows, receita]) => {
-      $$('tbody tr', t).forEach((tr, i) => {
+      $$('tbody tr:not(.ovr-sub)', t).forEach((tr, i) => {
         const r = rows[i], td = tr.children[4]; if (!r || !td || td.querySelector('.nd-ovr-pct')) return;
         if (r.pct == null) { td.innerHTML = '<span class="nd-ovr-sem">—</span>'; return; }
         const ok = receita ? r.dif >= 0 : r.dif <= 0, aviso = !ok && Math.abs(r.dif) / (r.orc || 1) <= 0.1, tom = ok ? 'ok' : aviso ? 'warn' : 'late';

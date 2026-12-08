@@ -6831,6 +6831,8 @@ async function renderOrcadoReal() {
   const year = Number(sessionStorage.getItem('ovr-year')) || new Date().getFullYear();
   const scope = sessionStorage.getItem('ovr-scope') || 'ytd';
   const [budgets, actuals] = await Promise.all([api('/api/budgets/' + year), api('/api/reports/actuals/' + year)]);
+  let subsOrc = [];
+  try { subsOrc = await api('/api/budgets/' + year + '/subs'); } catch (e) { /* sem detalhamento */ }
   const c = $('#content');
 
   const nowM = new Date().getFullYear() === year ? new Date().getMonth() + 1 : 12;
@@ -6851,6 +6853,31 @@ async function renderOrcadoReal() {
   };
   const rec = build('receita', actuals.receitas);
   const desp = build('despesa', actuals.despesas);
+  // Viáticos aberto por sub-categoria: orçado = detalhamento do Orçamento; realizado = despesas de Viáticos por categoria.
+  // O que o orçamento detalhou entra com o nome que o Marcelo deu; categorias gastas e não orçadas aparecem como "sem orçamento";
+  // o que sobra do realizado de Viáticos (reembolsos pagos em Contas a Pagar) e do orçado (centro sem detalhamento) fecha a conta.
+  const viaSubs = (() => {
+    const linhaVia = desp.find(r => r.cat === 'Viáticos'); if (!linhaVia) return null;
+    const semAc = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const chaveDe = {}; Object.entries(DESP_CAT_LABEL).forEach(([k, l]) => { chaveDe[semAc(l)] = k; chaveDe[semAc(k)] = k; });
+    const orc = {};   // nome da sub -> { orc, chave }
+    subsOrc.filter(r => r.category === 'Viáticos' && r.month <= maxM).forEach(r => {
+      const o = orc[r.sub] = orc[r.sub] || { orc: 0, chave: chaveDe[semAc(r.sub)] || null }; o.orc += Number(r.amount) || 0;
+    });
+    const real = {};  // chave da categoria -> realizado
+    ((actuals.viaticos && actuals.viaticos.por_categoria) || []).filter(r => r.month <= maxM).forEach(r => { real[r.categoria] = (real[r.categoria] || 0) + r.total; });
+    if (!Object.keys(orc).length && !Object.keys(real).length) return null;
+    const usadas = new Set(), linhas = [];
+    Object.entries(orc).forEach(([nome, o]) => {
+      const rv = o.chave && !usadas.has(o.chave) ? (real[o.chave] || 0) : 0; if (o.chave) usadas.add(o.chave);
+      linhas.push({ cat: nome, orc: o.orc, real: rv });
+    });
+    Object.keys(real).filter(k => !usadas.has(k)).sort((a, b) => real[b] - real[a]).forEach(k => linhas.push({ cat: DESP_CAT_LABEL[k] || k, orc: 0, real: real[k] }));
+    const sOrc = linhas.reduce((q, l) => q + l.orc, 0), sReal = linhas.reduce((q, l) => q + l.real, 0);
+    if (linhaVia.orc - sOrc > 0.004 || sOrc - linhaVia.orc > 0.004) linhas.push({ cat: 'Orçado sem detalhamento', orc: linhaVia.orc - sOrc, real: 0, nota: true });
+    if (Math.abs(linhaVia.real - sReal) > 0.004) linhas.push({ cat: 'Reembolsos pagos (Contas a Pagar)', orc: 0, real: linhaVia.real - sReal, nota: true });
+    return linhas.map(l => ({ ...l, dif: l.real - l.orc, pct: l.orc ? (l.real / l.orc) * 100 : null }));
+  })();
   // visual Novo (tema-orcado.js / tema-graficos.js): os gráficos e o painel leem daqui
   window.ProagroOvr = { year, scope, maxM, rec, desp, budgets, actuals, analise: () => orcadoRealAnalise(year, scope, maxM, budgets, actuals) };
 
@@ -6884,7 +6911,17 @@ async function renderOrcadoReal() {
             : good ? '<span class="badge ok">Dentro do orçado</span>'
             : Math.abs(r.dif) / (r.orc || 1) <= 0.1 ? '<span class="badge warn">Atenção (±10%)</span>'
             : '<span class="badge late">' + (isReceita ? 'Abaixo do orçado' : 'Acima do orçado') + '</span>'}</td>
-        </tr>`;
+        </tr>${!isReceita && r.cat === 'Viáticos' && viaSubs ? viaSubs.map(s => `
+        <tr class="ovr-sub">
+          <td class="ovr-sublabel">↳ ${esc(s.cat)}</td>
+          <td class="num">${brl(s.orc)}</td><td class="num">${brl(s.real)}</td>
+          <td class="num ${s.dif <= 0 ? 'pos' : 'neg'}">${s.dif >= 0 ? '+' : ''}${brl(s.dif)}</td>
+          <td class="num">${s.pct == null ? '—' : s.pct.toFixed(1).replace('.', ',') + '%'}</td>
+          <td>${s.nota ? '' : s.pct == null ? '<span class="badge off">Sem orçamento</span>'
+            : s.dif <= 0 ? '<span class="badge ok">Dentro do orçado</span>'
+            : s.dif / (s.orc || 1) <= 0.1 ? '<span class="badge warn">Atenção (±10%)</span>'
+            : '<span class="badge late">Acima do orçado</span>'}</td>
+        </tr>`).join('') : ''}`;
       }).join('') || '<tr><td colspan="6"><div class="empty">Sem dados para o período.</div></td></tr>'}</tbody>
       <tfoot><tr><td>Total</td><td class="num">${brl(tOrc)}</td><td class="num">${brl(tReal)}</td>
         <td class="num">${brl(tReal - tOrc)}</td><td class="num">${tOrc ? ((tReal / tOrc) * 100).toFixed(1).replace('.', ',') + '%' : '—'}</td><td></td></tr></tfoot>

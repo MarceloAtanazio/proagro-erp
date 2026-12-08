@@ -1764,6 +1764,14 @@ const SQL_VIATICOS_POR_MES = `
    WHERE EXTRACT(YEAR FROM d.data) = $1
    GROUP BY month`;
 
+// Mesmo universo de SQL_VIATICOS_POR_MES (todas as despesas lançadas), aberto por categoria da despesa:
+// é o realizado de cada sub-categoria do orçamento de Viáticos (alimentação, hospedagem, combustível...).
+const SQL_VIATICOS_POR_CATEGORIA = `
+  SELECT EXTRACT(MONTH FROM d.data)::int AS month, d.categoria AS categoria, SUM(d.valor) AS total
+    FROM erp_viaticos_despesas d
+   WHERE EXTRACT(YEAR FROM d.data) = $1
+   GROUP BY 1, 2`;
+
 // Somar por (mês, categoria) ANTES de responder. Viáticos passa a chegar por
 // duas fontes, e há consumidor que faz `.find(...)` por categoria em vez de
 // acumular — com duas linhas, esse pegaria só a primeira e perderia a outra.
@@ -1791,6 +1799,7 @@ app.get('/api/reports/actuals/:year', requireAuth, requireViewAny(['orcadoreal',
       AND category IS DISTINCT FROM $2
     GROUP BY month, category`, [y, CAT_REPASSE_VIATICOS]);
   const viaticos = await query(SQL_VIATICOS_POR_MES, [y]);
+  const viaticosCat = await query(SQL_VIATICOS_POR_CATEGORIA, [y]);
   const receitas = await query(`
     SELECT EXTRACT(MONTH FROM receipt_date)::int AS month, category, SUM(amount) AS total
     FROM erp_receivables WHERE status='recebido' AND EXTRACT(YEAR FROM receipt_date) = $1
@@ -1816,6 +1825,7 @@ app.get('/api/reports/actuals/:year', requireAuth, requireViewAny(['orcadoreal',
     viaticos: {
       categoria: CAT_VIATICOS,
       comprovado: viaticos.reduce((s, r) => s + n(r.total), 0),
+      por_categoria: viaticosCat.map(r => ({ month: r.month, categoria: r.categoria || 'outro', total: n(r.total) })),
       reembolsado,
       repassado,
       categoria_repasse: CAT_REPASSE_VIATICOS,
