@@ -151,13 +151,14 @@
       box.innerHTML = `
         ${falhas.length ? `<div class="alert-item late" style="margin:12px 0">🚫 ${falhas.join('<br>🚫 ')}<br>Não grave antes de entender a diferença — confira se é o PDF completo.</div>` : `<div class="alert-item ok" style="margin:12px 0">✅ Somas conferem com o resumo do PDF: ${grupos}.</div>`}
         ${mostraAv.length ? `<div class="alert-item warn" style="margin:8px 0">⚠️ ${mostraAv.join('<br>⚠️ ')}</div>` : ''}
-        <div class="table-wrap"><table class="tbl-flash">
+        <div class="table-wrap"><table class="tbl-flash tbl-fpdf">
+          <colgroup><col class="c-id"><col class="c-dt"><col><col class="c-vl"><col class="c-ct"><col class="c-st"><col class="c-cp"><col class="c-im"></colgroup>
           <thead><tr><th>ID Flash</th><th>Data</th><th>Estabelecimento</th><th class="num">Valor</th><th>Categoria</th><th>Status Flash</th><th class="num">Compr.</th><th class="c-inc">Importar</th></tr></thead>
           <tbody>${linhas.map((l, i) => `<tr>
             <td>${E(l.id)}</td><td>${brDate(l.data)}</td>
             <td>${E(l.estabelecimento)}${l.comentario ? `<small class="fl-aviso" style="color:var(--muted)">${E(l.comentario)}</small>` : ''}${l.situacao ? `<small class="fl-aviso">${E(l.situacao)}</small>` : ''}</td>
             <td class="num">${MONEY(l.valor)}</td>
-            <td><select class="fp-cat" data-i="${i}"${l.categoria ? '' : ' data-pendente'}><option value="">— Escolha —</option>${Object.entries(DESP_CAT_LABEL).map(([v, t]) => `<option value="${v}" ${l.categoria === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+            <td><select class="fl-cat fp-cat" data-i="${i}"${l.categoria ? '' : ' data-pendente'}><option value="">— Escolha —</option>${Object.entries(DESP_CAT_LABEL).map(([v, t]) => `<option value="${v}" ${l.categoria === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
             <td>${E(l.status)}${l.status === 'Finalizada' ? ' → aprovada' : l.status === 'Reprovada' ? ' → desconto' : ''}</td>
             <td class="num">${l.paginas.length ? l.paginas.length + ' pág.' : '—'}</td>
             <td class="c-inc"><input type="checkbox" class="fp-inc" data-i="${i}" ${l.incluir ? 'checked' : ''}${l.status === 'Cancelada' ? ' disabled' : ''}></td></tr>`).join('')}</tbody>

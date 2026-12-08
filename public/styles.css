@@ -2190,3 +2190,14 @@ tr.sup-tam-det > td { padding: 0 16px 14px !important; background: color-mix(in 
 .exp-op.exp-main strong, .exp-op.exp-main span { color: #fff; }
 .exp-op.exp-main span { opacity: .9; }
 @media (max-width: 560px) { .exp-grade { grid-template-columns: 1fr; } }
+
+/* Importar prestação (PDF do Flash): modal mais largo e colunas fixas, para nada quebrar nem sobrepor. */
+.modal.modal-xwide:has(.tbl-fpdf) { max-width: min(1500px, 96vw); width: min(1500px, 96vw); }
+.tbl-fpdf { table-layout: fixed; width: 100%; }
+.tbl-fpdf col.c-id { width: 104px; } .tbl-fpdf col.c-dt { width: 104px; } .tbl-fpdf col.c-vl { width: 120px; }
+.tbl-fpdf col.c-ct { width: 200px; } .tbl-fpdf col.c-st { width: 190px; } .tbl-fpdf col.c-cp { width: 84px; } .tbl-fpdf col.c-im { width: 84px; }
+.tbl-fpdf td, .tbl-fpdf th { white-space: nowrap; }
+.tbl-fpdf td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+.tbl-fpdf td:nth-child(2) { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tbl-fpdf td.num { font-variant-numeric: tabular-nums; }
+.tbl-fpdf .fl-cat { max-width: 100%; }

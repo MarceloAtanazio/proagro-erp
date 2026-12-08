@@ -66,3 +66,10 @@
 - Ação: ao escolher o PDF, o nome lido dentro do PDF deve bater com o colaborador (todas as palavras de um nome contidas no outro) e o nº da OT no nome do arquivo deve ser igual ao da solicitação; senão a tela bloqueia e explica. Arquivo sem OT no nome também é bloqueado (o PDF não traz a OT no conteúdo).
 - Arquivo: public/via-flash-pdf.js. Teste: apenas sintaxe; lógica simples, sem teste no navegador.
 - Pendente: aplicar a migração do Supabase (ver entrada anterior).
+
+## 2026-12-08 — Importação do PDF do Flash: visual da tela de conferência
+- Solicitante: Marcelo Argolo (a tela quebrava textos e o status ficava sobreposto à categoria; pediu mais largura).
+- Ação: o modal passa a ocupar até 1500 px (96% da tela) só nesta tela; colunas de largura fixa (ID, data, valor, categoria, status, páginas, importar) sem quebra de linha, e só o estabelecimento quebra se for longo; seletor de categoria com o estilo padrão do sistema.
+- Arquivos: public/via-flash-pdf.js, public/styles.css (bloco no final), scripts/2026-12-08_harness_flash_pdf.js (página de teste ajustada).
+- Teste: página de teste com o CSS real, janela de 1500 px, PDF da OT 203: 9 linhas sem sobreposição; a trava de nome/OT aceitou o arquivo correto. Em telas pequenas (celular) não foi verificado.
+- Pendente: migração do Supabase (entrada anterior).
