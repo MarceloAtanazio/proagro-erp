@@ -154,3 +154,10 @@
 - Recolher: botão ▾/▸ na linha Viáticos (data-ovr-tg), estado lembrado em sessionStorage (ovr-via-aberto; padrão expandido); sub-linhas ganham a classe ovr-sub-oculta.
 - Arquivos: public/app.js, public/styles.css, public/tema-orcado.css, scripts/2026-12-08_ovr_viaticos_recolher.js.
 - Teste (mock local, visual Novo, janela 1800 px): 5 sub-linhas visíveis, recolhe para 0 e volta para 5.
+
+## 2026-12-08 — Orçamento Anual: leitura do detalhamento de Viáticos
+- Solicitante: Marcelo Argolo (a tela detalhada estava boa, mas pediu melhor visualização/compreensão).
+- Ações: (1) seta ▾/▸ na linha detalhada para recolher/expandir todas as sub-linhas (estado em sessionStorage orc-sub-aberto); (2) chip "N itens" no lugar do texto truncado "detalhado em N item(ns)"; (3) botão passa a "Editar detalhe"; (4) nova linha "Composição": barra empilhada colorida com a participação de cada sub-categoria e legenda com %; (5) sub-linhas ordenadas da maior para a menor, ponto de cor, barra e % da linha na coluna "% do total", fundo levemente destacado com guia verde à esquerda e zeros esmaecidos.
+- Teste (mock, visual Novo, 1900 px, 7 sub-categorias): 8 sub-linhas (composição + 7), recolhe para 0 e reabre.
+- Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_subcategorias_visual.js.
+- Fora do escopo: exportações do Orçamento (Excel/PDF) não foram alteradas.

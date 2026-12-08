@@ -5697,6 +5697,15 @@ async function renderOrcamento() {
     });
   } catch (e) { /* sem detalhamento disponível */ }
   const subDe = (cat, cc) => subs[cat + '\u0001' + (cc || '')] || null;
+  const ORC_CORES = ['#2e7d32', '#1e88e5', '#f9a825', '#8e24aa', '#e53935', '#00897b', '#6d4c41', '#546e7a', '#d81b60', '#3949ab'];
+  const subAberto = sessionStorage.getItem('orc-sub-aberto') !== '0';
+  // sub-categorias de uma linha, da maior para a menor, com total, % da linha e cor estável
+  const subLista = (cat, cc) => {
+    const o = subDe(cat, cc); if (!o) return [];
+    const l = Object.keys(o).map(nm => ({ nm, vs: o[nm], tot: soma(o[nm]) })).sort((a, b) => b.tot - a.tot || a.nm.localeCompare(b.nm));
+    const T = l.reduce((q, x) => q + x.tot, 0);
+    return l.map((x, i) => ({ ...x, pct: T ? x.tot / T * 100 : 0, cor: ORC_CORES[i % ORC_CORES.length] }));
+  };
   let realAno = null;
   try {
     if (year <= new Date().getFullYear()) {
@@ -5779,27 +5788,35 @@ async function renderOrcamento() {
           </tr>
           ${filhos.map(fl => `
           <tr class="orc-cc" data-grp="${esc(k)}" data-cat="${esc(fl.cat)}" data-cc="${esc(fl.cc)}">
-            <td class="orc-c1 orc-cclabel">${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}${t === 'despesa' && subDe(fl.cat, fl.cc) ? ` <small class="orc-detn">detalhado em ${Object.keys(subDe(fl.cat, fl.cc)).length} item(ns)</small>` : ''}</td>
+            <td class="orc-c1 orc-cclabel">${t === 'despesa' && subDe(fl.cat, fl.cc) ? `<button type="button" class="orc-tg orc-tg-sub" data-orc-subtg aria-expanded="${subAberto}" title="Recolher / expandir as sub-categorias">${subAberto ? '▾' : '▸'}</button>` : ''}${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}${t === 'despesa' && subDe(fl.cat, fl.cc) ? ` <span class="orc-chip" title="Linha detalhada em sub-categorias">${Object.keys(subDe(fl.cat, fl.cc)).length} itens</span>` : ''}</td>
             ${st[t][fl.cat][fl.cc].map((v, i) => `<td class="num orc-cel"><input data-month="${i + 1}" inputmode="decimal" autocomplete="off" ${t === 'despesa' && subDe(fl.cat, fl.cc) ? 'readonly title="Valor vem do detalhamento; use Detalhar para alterar"' : ''} value="${fmtIn(v)}" placeholder="0" aria-label="${esc(fl.cat)} ${esc(ccLabel(fl.cc))} ${MESES[i]}"></td>`).join('')}
             <td class="num orc-tot" data-rt></td>
             <td class="orc-share"><span data-rshare></span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td class="actions">
-              ${t === 'despesa' && ORC_DETALHA.includes(fl.cat) ? `<button class="btn sm" data-orc-sub title="Detalhar esta linha em sub-categorias (alimentação, hospedagem, combustível...)">Detalhar</button>` : ''}
+              ${t === 'despesa' && ORC_DETALHA.includes(fl.cat) ? `<button class="btn sm" data-orc-sub title="Detalhar esta linha em sub-categorias (alimentação, hospedagem, combustível...)">${subDe(fl.cat, fl.cc) ? 'Editar detalhe' : 'Detalhar'}</button>` : ''}
               ${t === 'despesa' && subDe(fl.cat, fl.cc) ? '' : `<button class="btn sm" data-fill title="Replicar o valor de Jan para todos os meses">→12</button>
               <button class="btn sm" data-orc-reaj title="Aplicar um reajuste percentual nesta linha">%</button>`}
               <button class="btn sm danger-ghost" data-delline title="Remover esta linha">×</button>
             </td>
           </tr>
-          ${t === 'despesa' && subDe(fl.cat, fl.cc) ? Object.keys(subDe(fl.cat, fl.cc)).map(nm => { const vs = subDe(fl.cat, fl.cc)[nm]; return `
-          <tr class="orc-subrow" data-grp="${esc(k)}">
-            <td class="orc-c1 orc-sublabel">↳ ${esc(nm)}</td>
-            ${vs.map(v => `<td class="num orc-subcel">${fmtN(v)}</td>`).join('')}
-            <td class="num orc-tot">${brl(soma(vs))}</td>
-            <td class="orc-share"></td>
+          ${t === 'despesa' && subDe(fl.cat, fl.cc) ? (() => { const L = subLista(fl.cat, fl.cc), so = esc(fl.cat + '\u0001' + fl.cc), cls = 'orc-subrow' + (subAberto ? '' : ' orc-sub-fechada'); return `
+          <tr class="${cls} orc-subcomp" data-grp="${esc(k)}" data-subof="${so}">
+            <td class="orc-c1 orc-sublabel"><span class="orc-subtit">Composição</span></td>
+            <td colspan="${mostraPrev ? 17 : 15}">
+              <div class="orc-comp" role="img" aria-label="Composição de ${esc(fl.cat)} por sub-categoria">${L.map(x => `<i style="width:${x.pct.toFixed(2)}%;background:${x.cor}" title="${esc(x.nm)}: ${pct1(x.pct)}"></i>`).join('')}</div>
+              <div class="orc-comp-leg">${L.map(x => `<span><b style="background:${x.cor}"></b>${esc(x.nm)} <em>${pct1(x.pct)}</em></span>`).join('')}</div>
+            </td>
+          </tr>
+          ${L.map(x => `
+          <tr class="${cls}" data-grp="${esc(k)}" data-subof="${so}">
+            <td class="orc-c1 orc-sublabel"><i class="orc-dot" style="background:${x.cor}"></i>${esc(x.nm)}</td>
+            ${x.vs.map(v => `<td class="num orc-subcel${v ? '' : ' orc-zero'}">${fmtN(v)}</td>`).join('')}
+            <td class="num orc-tot">${brl(x.tot)}</td>
+            <td class="orc-share"><div class="orc-bar"><i style="width:${x.pct.toFixed(1)}%;background:${x.cor}"></i></div><span>${pct1(x.pct)}</span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td></td>
-          </tr>`; }).join('') : ''}`).join('')}`;
+          </tr>`).join('')}`; })() : ''}`).join('')}`;
         }).join('') : `<tr><td colspan="${mostraPrev ? 18 : 16}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
         <tfoot><tr class="orc-foot"><td class="orc-c1">Total de ${NOME[t].toLowerCase()}</td>${MESES.map((m, i) => `<td class="num" data-fm="${i}"></td>`).join('')}
           <td class="num orc-tot" data-ft></td><td class="orc-share">100%</td>${mostraPrev ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
@@ -6027,6 +6044,12 @@ async function renderOrcamento() {
     const sel = CSS.escape(tr.dataset.grp);
     tr.closest('tbody').querySelectorAll(`tr.orc-cc[data-grp="${sel}"], tr.orc-subrow[data-grp="${sel}"]`).forEach(x => x.classList.toggle('orc-oculta', fechar));
   };
+  c.querySelectorAll('[data-orc-subtg]').forEach(b => b.onclick = () => {
+    const fecha = b.getAttribute('aria-expanded') === 'true';
+    sessionStorage.setItem('orc-sub-aberto', fecha ? '0' : '1');
+    c.querySelectorAll('[data-orc-subtg]').forEach(x => { x.setAttribute('aria-expanded', String(!fecha)); x.textContent = fecha ? '▸' : '▾'; });
+    c.querySelectorAll('tr.orc-subrow').forEach(tr => tr.classList.toggle('orc-sub-fechada', fecha));
+  });
   c.querySelectorAll('[data-tg]').forEach(g => g.onclick = () => { const tr = g.closest('tr'); colapsar(tr, !tr.classList.contains('orc-fechada')); });
   $('#orc-expandir').onclick = () => c.querySelectorAll('tr.orc-cat[data-grp]').forEach(tr => { if (tr.querySelector('[data-tg]')) colapsar(tr, false); });
   $('#orc-recolher').onclick = () => c.querySelectorAll('tr.orc-cat[data-grp]').forEach(tr => { if (tr.querySelector('[data-tg]')) colapsar(tr, true); });

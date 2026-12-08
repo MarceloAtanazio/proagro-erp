@@ -2230,3 +2230,23 @@ tr.ovr-sub-oculta { display: none; }
 .ovr-tg { border: 0; background: transparent; cursor: pointer; padding: 0 6px 0 0; margin-left: -4px; font-size: 13px; color: var(--muted); }
 .ovr-tg:hover { color: var(--ink); }
 html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
+
+/* Orçamento: leitura do detalhamento (barra de composição, cores, sub-linhas) */
+.orc-grid td.orc-sublabel { padding-left: 46px !important; position: relative; }
+.orc-grid tr.orc-subrow td { font-size: 12.5px; color: var(--ink-2); background: color-mix(in srgb, var(--verde-500, #2e7d32) 3%, var(--card, #fff)); }
+.orc-grid tr.orc-subrow td.orc-c1 { background: color-mix(in srgb, var(--verde-500, #2e7d32) 3%, var(--card, #fff)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--verde-500, #2e7d32) 55%, transparent), 1px 0 0 var(--line, #ddd); }
+.orc-grid tr.orc-subrow:hover td { background: color-mix(in srgb, var(--verde-500, #2e7d32) 8%, var(--card, #fff)); }
+.orc-grid tr.orc-subrow .orc-tot { color: var(--ink, inherit); }
+.orc-grid td.orc-zero { opacity: .35; }
+.orc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+.orc-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; color: var(--verde-700, #1b5e20); background: color-mix(in srgb, var(--verde-500, #2e7d32) 14%, transparent); vertical-align: middle; }
+.orc-grid .orc-tg-sub { border: 0; background: transparent; cursor: pointer; padding: 0 6px 0 0; margin-left: -4px; font-size: 13px; color: var(--muted); }
+.orc-subtit { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.orc-comp { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--muted, #888) 18%, transparent); }
+.orc-comp i { display: block; height: 100%; min-width: 2px; }
+.orc-comp i + i { box-shadow: -1px 0 0 var(--card, #fff); }
+.orc-comp-leg { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+.orc-comp-leg span { white-space: nowrap; }
+.orc-comp-leg b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.orc-comp-leg em { font-style: normal; font-weight: 700; color: var(--ink, inherit); margin-left: 2px; }
+.orc-grid tr.orc-sub-fechada { display: none; }
