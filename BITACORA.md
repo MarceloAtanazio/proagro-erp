@@ -116,3 +116,10 @@
 - Decisão: não comprime PDFs (RH é o maior grupo, 170 MB; falta saber quanto é PDF vs foto); anexos antigos não foram recomprimidos.
 - Arquivos: public/anexo-compressao.js, public/app.js, public/index.html, scripts/2026-12-08_servidor_teste_compressao.js.
 - Pendente: medir PDF vs imagem no banco; decidir recompressão dos antigos e compressão de PDF.
+
+## 2026-12-08 — Compressão de PDF no envio de anexos
+- Solicitante: Marcelo Argolo. Objetivo: estender a compressão aos PDFs novos.
+- Ações: public/anexo-compressao.js passou a tratar application/pdf (≥300 KB, ≤40 páginas, sem assinatura digital /ByteRange): rasteriza cada página (pdf.js, 1600 px, JPEG 0,65), remonta com jsPDF e só substitui se ficar ≤55% do original; erro ou ganho pequeno → original intacto. PDF de texto/vetor não passa na regra e segue como está.
+- Teste (navegador, página isolada): PDF escaneado sintético de 3 páginas 3,5 MB → 0,59 MB em ~1 s; PDF de texto pequeno intacto. Não testado ainda com upload real no ERP.
+- Decisão/risco: o PDF comprimido perde o texto selecionável (vira imagem); por isso o limiar de 55% e a exclusão de PDFs assinados. Anexos antigos não são recomprimidos.
+- Arquivos: public/anexo-compressao.js, scripts/2026-12-08_servidor_teste_compressao.js (agora carrega jsPDF).

@@ -4,7 +4,10 @@
  * POST /api/attachments/:tipo/:id. Se for foto (JPEG/PNG/WebP), reduz para no
  * máximo 1600 px no lado maior e regrava em JPEG (qualidade 0,72). Só usa o
  * resultado se ficar menor que o original; qualquer falha envia o original.
- * PDFs e demais arquivos não são alterados aqui. */
+ * PDFs ≥ 300 KB: cada página é rasterizada (1600 px, JPEG 0,65) e remontada;
+ * só substitui se o resultado ficar ≤ 55% do original (PDF de texto/vetor quase
+ * nunca passa nessa regra e segue intacto). Não mexe em PDF com assinatura
+ * digital (/ByteRange), com mais de 40 páginas, ou em caso de erro. */
 (function () {
   const MAX_LADO = 1600, QUALIDADE = 0.72, MIN_BYTES = 150 * 1024;
   const IMG = ['image/jpeg', 'image/png', 'image/webp'];
@@ -29,8 +32,46 @@
     fr.readAsDataURL(blob);
   });
 
+  const PDF_MIN = 300 * 1024, PDF_MAX_PAG = 40, PDF_PX = 1600, PDF_Q = 0.65;
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', PDFJS_W = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const carregados = {};
+  const script = url => carregados[url] || (carregados[url] = new Promise((ok, err) => { const e = document.createElement('script'); e.src = url; e.onload = ok; e.onerror = () => err(new Error('leitor de PDF indisponível')); document.head.appendChild(e); }));
+  async function pdfjs() {
+    await script(PDFJS);
+    if (!window.pdfjsWorker) await script(PDFJS_W);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_W;
+    return window.pdfjsLib;
+  }
+  async function comprimirPdf(body) {
+    const bin = atob(body.data);
+    if (bin.length < PDF_MIN || bin.includes('/ByteRange')) return body;
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (!window.jspdf || !window.jspdf.jsPDF) return body;
+    const lib = await pdfjs();
+    const pdf = await lib.getDocument({ data: bytes }).promise;
+    if (pdf.numPages > PDF_MAX_PAG) return body;
+    const { jsPDF } = window.jspdf; let doc = null;
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const pg = await pdf.getPage(n), v1 = pg.getViewport({ scale: 1 });
+      const f = Math.min(2, PDF_PX / Math.max(v1.width, v1.height)), vp = pg.getViewport({ scale: f });
+      const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+      await pg.render({ canvasContext: cx, viewport: vp }).promise;
+      const img = cv.toDataURL('image/jpeg', PDF_Q), w = v1.width, h = v1.height;
+      if (!doc) doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'l' : 'p', compress: true }); else doc.addPage([w, h], w > h ? 'l' : 'p');
+      doc.addImage(img, 'JPEG', 0, 0, w, h, undefined, 'FAST');
+    }
+    if (!doc) return body;
+    const out = doc.output('blob');
+    if (out.size > bin.length * 0.55) return body;
+    return { ...body, mime_type: 'application/pdf', data: await paraB64(out) };
+  }
+
   window.comprimirAnexoBody = async function (path, body) {
     try {
+      if (body && body.data && String(body.mime_type || '').toLowerCase() === 'application/pdf'
+          && /^\/api\/attachments\/[a-z_]+\/[^/]+$/i.test(path.split('?')[0])) return await comprimirPdf(body);
       if (!body || !body.data || !IMG.includes(String(body.mime_type || '').toLowerCase())) return body;
       if (!/^\/api\/attachments\/[a-z_]+\/[^/]+$/i.test(path.split('?')[0])) return body;
       const original = paraBlob(body.data, body.mime_type);
