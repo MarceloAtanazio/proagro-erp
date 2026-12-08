@@ -79,3 +79,11 @@
 - Ação: no SQL Editor do projeto proagro-erp (produção) executado supabase/migrations/2026-12-08-viaticos-despesa-flash-pdf.sql (ALTER TABLE ... ADD COLUMN IF NOT EXISTS flash_exp_id/flash_status e índice único parcial). Resultado: "Success"; conferência posterior: 2 colunas existem.
 - Leitura (somente consulta): painel mostra Database size 453/500 MB (plano Free); pg_database_size 417 MB; erp_attachments = 1098 anexos, 382 MB (tabela 394 MB, ~94% do banco). Aviso do painel: organização excedeu a cota no ciclo anterior; projetos podem ser restritos a partir de 23/12/2026 se seguir acima da cota.
 - Pendente: decisão do Marcelo sobre anexos (comprimir no upload / migrar para Storage / subir para Pro) — urgente pelo prazo de 23/12; testar o botão do PDF em produção.
+
+## 2026-12-08 — PDF do Flash: guardar só o PDF importado (sem comprovante por despesa)
+- Solicitante: Marcelo Argolo (não anexar gasto a gasto; deixar só o PDF importado para consulta, economizando espaço).
+- Ação: a importação não cria mais anexos por despesa. Ao confirmar, o PDF inteiro é comprimido no navegador (páginas em JPEG; tenta 1400 px/q0,6, depois 1100/0,5 e 900/0,4 até caber em 3 MB; se não der, guarda o original se couber) e gravado UMA vez na solicitação, em novo tipo de anexo 'viatico_prestacao' (mesma trava de escopo da evidência de cotação). Reimportar o mesmo arquivo não guarda de novo (mesmo nome). Botão "📄 PDF do Flash importado" na comprovação abre o anexo, inclusive com a OT finalizada. Coluna da tela de conferência passou a mostrar a página da despesa no PDF.
+- Arquivos: public/via-flash-pdf.js, public/app.js, api/index.js, scripts/2026-12-08_flash_pdf_anexo_unico.js, scripts/2026-12-08_harness_flash_pdf.js.
+- Teste: página de teste com API simulada: 8 lançadas + 1 vinculada + 1 único anexo de ~1 MB (PDF original 1,6 MB). Não testado dentro do ERP real nem a visualização pelo botão.
+- Observação: o PDF comprimido vira imagem (perde o texto selecionável) e o ganho de espaço vs. comprovante por despesa é pequeno em MB; o ganho está em ser 1 arquivo por OT e na visão completa.
+- Pendente: decisão sobre anexos no Supabase (453/500 MB; prazo 23/12).

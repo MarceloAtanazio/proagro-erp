@@ -8026,6 +8026,7 @@ async function viewSolicitacao(id) {
     </div>
     <div class="field">${fld('de-desc', 'Descrição (opcional)', 'text', '')}</div>` : ''}
 
+    <div style="margin-top:10px"><button class="btn sm" id="via-prestacao-pdf" type="button" title="PDF de prestação de contas do Flash que foi importado nesta comprovação">📄 PDF do Flash importado</button></div>
     ${!finalizada && !somenteLeitura && despesas.length && typeof viaComprovantesPasta === 'function' ? '<div style="margin-top:10px"><button class="btn sm" id="via-pasta-btn" type="button" title="Escolha a pasta com os comprovantes: o sistema lê cada um, sugere a despesa de cada e abre uma tela para conferir">📁 Anexar comprovantes da pasta</button></div>' : ''}
     <div class="table-wrap" style="margin-top:10px"><table>
       <thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th class="actions">Ações</th></tr></thead>
@@ -8263,6 +8264,7 @@ async function viewSolicitacao(id) {
   document.querySelectorAll('[data-deldesp]').forEach(b => b.onclick = () => confirmDelete('esta despesa', `/api/viaticos/despesas/${b.dataset.deldesp}`, () => viewSolicitacao(id)));
   document.querySelectorAll('[data-fampdf]').forEach(b => b.onclick = () => { const m = familia.find(x => x.id == b.dataset.fampdf); if (m) viaBaixarPdfSolicitacao(m); });
   document.querySelectorAll('[data-att]').forEach(b => b.onclick = () => openAttachments('viatico', b.dataset.att, DESP_CAT_LABEL[despesas.find(d => d.id == b.dataset.att)?.categoria] || 'Comprovante'));
+  const btnPrestacao = $('#via-prestacao-pdf'); if (btnPrestacao) btnPrestacao.onclick = () => openAttachments('viatico_prestacao', s.id, 'PDF do Flash importado');
   const btnPasta = $('#via-pasta-btn'); if (btnPasta) btnPasta.onclick = () => viaComprovantesPasta(s, despesas, () => viewSolicitacao(id));
   document.querySelectorAll('[data-aprovar]').forEach(b => b.onclick = async () => {
     try { await api(`/api/viaticos/solicitacoes/${id}/excesso-status`, { method: 'POST', body: { chave: b.dataset.aprovar, status: 'aprovado' } }); toast('Excesso aprovado.'); viewSolicitacao(id); }
@@ -17055,7 +17057,7 @@ const KIND_ICON = { boleto: '🧾', nota_fiscal: '📄', comprovante: '✅', con
 const fmtSize = b => b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 const pageForType = t => ({ payable: 'pagar', receivable: 'receber', viatico: 'viaticos',
   colab_cnh: 'viaticos', colab_veiculo: 'viaticos', colab_seguro: 'viaticos', contrato: 'contratos',
-  envio_termo: 'suprimentos', rc_orcamento: 'suprimentos', termo_lote: 'suprimentos', viatico_cotacao: 'viaticos', viatico_km: 'viaticos' }[t] || 'receber');
+  envio_termo: 'suprimentos', rc_orcamento: 'suprimentos', termo_lote: 'suprimentos', viatico_cotacao: 'viaticos', viatico_prestacao: 'viaticos', viatico_km: 'viaticos' }[t] || 'receber');
 
 // ---- Fila de aprovação de quilometragem ----
 //

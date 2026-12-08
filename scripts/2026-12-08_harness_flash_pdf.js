@@ -25,7 +25,7 @@ async function api(url, o = {}) {
   window.__chamadas.push({ url, metodo: o.method || 'GET', tamanhoB64: o.body && o.body.data ? o.body.data.length : 0, corpo: o.body && o.body.data ? { ...o.body, data: '...' } : o.body });
   if (/\\/despesas$/.test(url) && !o.method) return [{ id: 7, data: '2026-12-03', valor: 48.29, descricao: 'já lançada pelo Excel', flash_exp_id: null }];
   if (/despesas$/.test(url) && o.method === 'POST') return { ok: true, id: ++seq };
-  if (/attachments\\/viatico\\/7$/.test(url) && !o.method) return [];
+  if (/attachments\\/viatico_prestacao\\/1$/.test(url) && !o.method) return [];
   return { ok: true };
 }
 </script>

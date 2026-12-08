@@ -114,15 +114,15 @@
     return { pdf, resultado: flashPdfLer(paginas) };
   }
   // Renderiza as páginas de comprovante de uma despesa e junta num único PDF comprimido (JPEG ~1400 px, qualidade 0,6).
-  async function pdfDosComprovantes(pdf, numeros) {
+  async function pdfDosComprovantes(pdf, numeros, maxPx, qualidade) {
     const { jsPDF } = window.jspdf; let doc = null;
     for (const n of numeros) {
       const pg = await pdf.getPage(n), v1 = pg.getViewport({ scale: 1 });
-      const f = Math.min(2, 1400 / Math.max(v1.width, v1.height)), vp = pg.getViewport({ scale: f });
+      const f = Math.min(2, (maxPx || 1400) / Math.max(v1.width, v1.height)), vp = pg.getViewport({ scale: f });
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
       await pg.render({ canvasContext: cx, viewport: vp }).promise;
-      const img = cv.toDataURL('image/jpeg', 0.6), w = v1.width * 0.75, h = v1.height * 0.75; // pt
+      const img = cv.toDataURL('image/jpeg', qualidade || 0.6), w = v1.width * 0.75, h = v1.height * 0.75; // pt
       if (!doc) doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'l' : 'p', compress: true }); else doc.addPage([w, h], w > h ? 'l' : 'p');
       doc.addImage(img, 'JPEG', 0, 0, w, h, undefined, 'FAST');
     }
@@ -153,14 +153,14 @@
         ${mostraAv.length ? `<div class="alert-item warn" style="margin:8px 0">⚠️ ${mostraAv.join('<br>⚠️ ')}</div>` : ''}
         <div class="table-wrap"><table class="tbl-flash tbl-fpdf">
           <colgroup><col class="c-id"><col class="c-dt"><col><col class="c-vl"><col class="c-ct"><col class="c-st"><col class="c-cp"><col class="c-im"></colgroup>
-          <thead><tr><th>ID Flash</th><th>Data</th><th>Estabelecimento</th><th class="num">Valor</th><th>Categoria</th><th>Status Flash</th><th class="num">Compr.</th><th class="c-inc">Importar</th></tr></thead>
+          <thead><tr><th>ID Flash</th><th>Data</th><th>Estabelecimento</th><th class="num">Valor</th><th>Categoria</th><th>Status Flash</th><th class="num">Pág. no PDF</th><th class="c-inc">Importar</th></tr></thead>
           <tbody>${linhas.map((l, i) => `<tr>
             <td>${E(l.id)}</td><td>${brDate(l.data)}</td>
             <td>${E(l.estabelecimento)}${l.comentario ? `<small class="fl-aviso" style="color:var(--muted)">${E(l.comentario)}</small>` : ''}${l.situacao ? `<small class="fl-aviso">${E(l.situacao)}</small>` : ''}</td>
             <td class="num">${MONEY(l.valor)}</td>
             <td><select class="fl-cat fp-cat" data-i="${i}"${l.categoria ? '' : ' data-pendente'}><option value="">— Escolha —</option>${Object.entries(DESP_CAT_LABEL).map(([v, t]) => `<option value="${v}" ${l.categoria === v ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
             <td>${E(l.status)}${l.status === 'Finalizada' ? ' → aprovada' : l.status === 'Reprovada' ? ' → desconto' : ''}</td>
-            <td class="num">${l.paginas.length ? l.paginas.length + ' pág.' : '—'}</td>
+            <td class="num">${l.paginas.length > 1 ? l.paginas[0] + '–' + l.paginas[l.paginas.length - 1] : l.paginas[0] || '—'}</td>
             <td class="c-inc"><input type="checkbox" class="fp-inc" data-i="${i}" ${l.incluir ? 'checked' : ''}${l.status === 'Cancelada' ? ' disabled' : ''}></td></tr>`).join('')}</tbody>
         </table></div>
         <div style="font-size:12.5px; color:var(--muted); margin-top:8px">Finalizadas viram despesas aprovadas; Reprovadas entram como pendência a descontar na próxima OT; Abertas e Canceladas ficam de fora (Abertas ainda dependem de aprovação no Flash).</div>
@@ -183,7 +183,7 @@
       const aprov = sel.filter(l => l.status === 'Finalizada'), repr = sel.filter(l => l.status === 'Reprovada');
       if (aprov.some(l => !l.categoria)) { liberar(); return toast('Escolha a categoria das despesas marcadas antes de importar.'); }
       if (!sel.length) { liberar(); return toast('Nada selecionado para importar.'); }
-      let novas = 0, vinculadas = 0, jaTinham = 0, anexos = 0, bytes = 0, bytesOrig = 0; const erros = [];
+      let novas = 0, vinculadas = 0, jaTinham = 0, anexos = 0, bytes = 0, anexoJa = false; const erros = [];
       for (let i = 0; i < aprov.length; i++) {
         const l = aprov[i]; btn.textContent = `Importando ${i + 1} de ${aprov.length}…`;
         try {
@@ -193,17 +193,6 @@
             const resp = await api(`/api/viaticos/solicitacoes/${s.id}/despesas`, { method: 'POST', body: { categoria: l.categoria, data: l.data, valor: l.valor, descricao: l.estabelecimento + (l.comentario ? ' — ' + l.comentario : ''), flash_exp_id: l.id, flash_status: l.status } });
             if (resp && resp.duplicada) { jaTinham++; continue; }
             id = resp.id; novas++;
-          }
-          if (l.paginas.length) {
-            let ja = []; if (existente) { try { ja = await api(`/api/attachments/viatico/${id}`); } catch { ja = []; } }
-            if (!ja.some(a => a.kind === 'comprovante')) {
-              prog(`${l.id}: comprimindo ${l.paginas.length} página(s) de comprovante…`);
-              const blob = await pdfDosComprovantes(pdf, l.paginas);
-              if (blob && blob.size <= 3 * 1024 * 1024) {
-                await api(`/api/attachments/viatico/${id}`, { method: 'POST', body: { file_name: `${l.id}.pdf`, mime_type: 'application/pdf', kind: 'comprovante', data: await b64(blob) } });
-                anexos++; bytes += blob.size;
-              } else erros.push(`${l.id}: comprovante acima de 3 MB depois de comprimir`);
-            }
           }
         } catch (e) {
           // Banco sem a migração: todas falhariam do mesmo jeito; para na 1ª e explica, em vez de 9 erros iguais.
@@ -218,11 +207,29 @@
           if (resp && resp.duplicada) regJa++; else reg++;
         } catch (e) { erros.push(`${l.id}: ${e.message}`); }
       }
+      // O PDF importado fica guardado UMA vez, na solicitação (comprimido), em vez de um comprovante por despesa: economiza espaço e dá a visão completa.
+      if (novas || vinculadas || reg) {
+        try {
+          const nomeAnexo = (arq.name || 'prestacao-flash.pdf').replace(/[^\w .()\-À-ÿ]/g, '_');
+          const ja = await api(`/api/attachments/viatico_prestacao/${s.id}`);
+          if (ja.some(a => a.file_name === nomeAnexo)) anexoJa = true;
+          else {
+            prog('Comprimindo o PDF importado para guardar…');
+            let blob = null;
+            const todas = Array.from({ length: pdf.numPages }, (_, k) => k + 1);
+            for (const [max, q] of [[1400, 0.6], [1100, 0.5], [900, 0.4]]) { blob = await pdfDosComprovantes(pdf, todas, max, q); if (blob && blob.size <= 3 * 1024 * 1024) break; blob = null; }
+            if (!blob && arq.size <= 3 * 1024 * 1024) blob = arq; // não deu para comprimir abaixo de 3 MB: guarda o original se couber
+            if (blob) { await api(`/api/attachments/viatico_prestacao/${s.id}`, { method: 'POST', body: { file_name: nomeAnexo, mime_type: 'application/pdf', kind: 'comprovante', data: await b64(blob) } }); anexos = 1; bytes = blob.size; }
+            else erros.push('o PDF ficou acima de 3 MB mesmo comprimido e não foi guardado');
+          }
+        } catch (e) { erros.push('PDF não guardado: ' + e.message); }
+      }
       const p = [];
       if (novas) p.push(`${novas} despesa(s) importada(s) como aprovada(s)`);
       if (vinculadas) p.push(`${vinculadas} já lançada(s) vinculada(s) ao Flash`);
       if (jaTinham) p.push(`${jaTinham} já importada(s) antes`);
-      if (anexos) p.push(`${anexos} comprovante(s) anexado(s) (${KB(bytes)})`);
+      if (anexos) p.push(`PDF importado guardado para consulta (${KB(bytes)})`);
+      if (anexoJa) p.push('PDF já estava guardado');
       if (reg) p.push(`${reg} reprovada(s) registrada(s) para desconto`);
       if (regJa) p.push(`${regJa} reprovada(s) já registrada(s)`);
       if (erros.length) p.push(`${erros.length} com erro (${erros.join('; ')})`);
