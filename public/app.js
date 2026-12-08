@@ -436,7 +436,7 @@ const ESCRITA_SOMENTE_LEITURA = {
   fornecedores: ['#btn-new', '[data-edit]', '[data-del]'],
   contratos: ['#ct-new', '[data-gerar]', '[data-edit]', '[data-status]', '[data-del]'],
   conciliacao: ['#btn-manual', '#btn-import', '[data-rec]', '[data-unrec]', '[data-confirm]', '[data-del]'],
-  orcamento: ['[data-addcat]', '[data-addcc]', '[data-delcat]', '[data-fill]', '[data-orc-reaj]', '[data-delline]', '[data-addcatcc]', '[data-delcc]', '[data-bp-edit]', '#btn-save', '#orc-dirty-save', '#orc-copiar', 'input[data-month]']
+  orcamento: ['[data-orc-sub]', '[data-addcat]', '[data-addcc]', '[data-delcat]', '[data-fill]', '[data-orc-reaj]', '[data-delline]', '[data-addcatcc]', '[data-delcc]', '[data-bp-edit]', '#btn-save', '#orc-dirty-save', '#orc-copiar', 'input[data-month]']
 };
 let roObservador = null;
 function bloquearEscritaSomenteLeitura(hash) {
@@ -5687,6 +5687,16 @@ async function renderOrcamento() {
   // usuário puder ler) entra como linha de apoio no cartão.
   let bp = { vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null };
   try { bp = await api('/api/budgets/' + year + '/bp'); } catch (e) { /* sem acesso: segue sem o BP */ }
+  // Detalhamento (sub-categorias) de linhas como Viáticos: subs['Categoria\u0001centro'] = { 'Sub': [12 meses] }.
+  const ORC_DETALHA = ['Viáticos'];
+  const subs = {};
+  try {
+    (await api('/api/budgets/' + year + '/subs')).forEach(r => {
+      const k = r.category + '\u0001' + (r.cost_center || '');
+      subs[k] = subs[k] || {}; subs[k][r.sub] = subs[k][r.sub] || Array(12).fill(0); subs[k][r.sub][r.month - 1] = Number(r.amount) || 0;
+    });
+  } catch (e) { /* sem detalhamento disponível */ }
+  const subDe = (cat, cc) => subs[cat + '\u0001' + (cc || '')] || null;
   let realAno = null;
   try {
     if (year <= new Date().getFullYear()) {
@@ -5769,17 +5779,27 @@ async function renderOrcamento() {
           </tr>
           ${filhos.map(fl => `
           <tr class="orc-cc" data-grp="${esc(k)}" data-cat="${esc(fl.cat)}" data-cc="${esc(fl.cc)}">
-            <td class="orc-c1 orc-cclabel">${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}</td>
-            ${st[t][fl.cat][fl.cc].map((v, i) => `<td class="num orc-cel"><input data-month="${i + 1}" inputmode="decimal" autocomplete="off" value="${fmtIn(v)}" placeholder="0" aria-label="${esc(fl.cat)} ${esc(ccLabel(fl.cc))} ${MESES[i]}"></td>`).join('')}
+            <td class="orc-c1 orc-cclabel">${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}${t === 'despesa' && subDe(fl.cat, fl.cc) ? ` <small class="orc-detn">detalhado em ${Object.keys(subDe(fl.cat, fl.cc)).length} item(ns)</small>` : ''}</td>
+            ${st[t][fl.cat][fl.cc].map((v, i) => `<td class="num orc-cel"><input data-month="${i + 1}" inputmode="decimal" autocomplete="off" ${t === 'despesa' && subDe(fl.cat, fl.cc) ? 'readonly title="Valor vem do detalhamento; use Detalhar para alterar"' : ''} value="${fmtIn(v)}" placeholder="0" aria-label="${esc(fl.cat)} ${esc(ccLabel(fl.cc))} ${MESES[i]}"></td>`).join('')}
             <td class="num orc-tot" data-rt></td>
             <td class="orc-share"><span data-rshare></span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td class="actions">
-              <button class="btn sm" data-fill title="Replicar o valor de Jan para todos os meses">→12</button>
-              <button class="btn sm" data-orc-reaj title="Aplicar um reajuste percentual nesta linha">%</button>
+              ${t === 'despesa' && ORC_DETALHA.includes(fl.cat) ? `<button class="btn sm" data-orc-sub title="Detalhar esta linha em sub-categorias (alimentação, hospedagem, combustível...)">Detalhar</button>` : ''}
+              ${t === 'despesa' && subDe(fl.cat, fl.cc) ? '' : `<button class="btn sm" data-fill title="Replicar o valor de Jan para todos os meses">→12</button>
+              <button class="btn sm" data-orc-reaj title="Aplicar um reajuste percentual nesta linha">%</button>`}
               <button class="btn sm danger-ghost" data-delline title="Remover esta linha">×</button>
             </td>
-          </tr>`).join('')}`;
+          </tr>
+          ${t === 'despesa' && subDe(fl.cat, fl.cc) ? Object.keys(subDe(fl.cat, fl.cc)).map(nm => { const vs = subDe(fl.cat, fl.cc)[nm]; return `
+          <tr class="orc-subrow" data-grp="${esc(k)}">
+            <td class="orc-c1 orc-sublabel">↳ ${esc(nm)}</td>
+            ${vs.map(v => `<td class="num orc-subcel">${fmtN(v)}</td>`).join('')}
+            <td class="num orc-tot">${brl(soma(vs))}</td>
+            <td class="orc-share"></td>
+            ${mostraPrev ? '<td></td><td></td>' : ''}
+            <td></td>
+          </tr>`; }).join('') : ''}`).join('')}`;
         }).join('') : `<tr><td colspan="${mostraPrev ? 18 : 16}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
         <tfoot><tr class="orc-foot"><td class="orc-c1">Total de ${NOME[t].toLowerCase()}</td>${MESES.map((m, i) => `<td class="num" data-fm="${i}"></td>`).join('')}
           <td class="num orc-tot" data-ft></td><td class="orc-share">100%</td>${mostraPrev ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
@@ -6005,7 +6025,7 @@ async function renderOrcamento() {
     tr.classList.toggle('orc-fechada', fechar);
     const g = tr.querySelector('[data-tg]'); if (g) { g.textContent = fechar ? '▸' : '▾'; g.setAttribute('aria-expanded', String(!fechar)); }
     const sel = CSS.escape(tr.dataset.grp);
-    tr.closest('tbody').querySelectorAll(`tr.orc-cc[data-grp="${sel}"]`).forEach(x => x.classList.toggle('orc-oculta', fechar));
+    tr.closest('tbody').querySelectorAll(`tr.orc-cc[data-grp="${sel}"], tr.orc-subrow[data-grp="${sel}"]`).forEach(x => x.classList.toggle('orc-oculta', fechar));
   };
   c.querySelectorAll('[data-tg]').forEach(g => g.onclick = () => { const tr = g.closest('tr'); colapsar(tr, !tr.classList.contains('orc-fechada')); });
   $('#orc-expandir').onclick = () => c.querySelectorAll('tr.orc-cat[data-grp]').forEach(tr => { if (tr.querySelector('[data-tg]')) colapsar(tr, false); });
@@ -6027,6 +6047,10 @@ async function renderOrcamento() {
         let algum = false;
         linhas.forEach(l => { const ok = gOk || (l.dataset.cat + ' ' + ccLabel(l.dataset.cc)).toLowerCase().includes(q); l.classList.toggle('orc-filtrada', !ok); if (ok) algum = true; });
         cr.classList.toggle('orc-filtrada', !(gOk || algum));
+      });
+      tb.querySelectorAll('tr.orc-subrow').forEach(sr => {
+        let p = sr.previousElementSibling; while (p && !p.classList.contains('orc-cc')) p = p.previousElementSibling;
+        sr.classList.toggle('orc-filtrada', !!(p && p.classList.contains('orc-filtrada')));
       });
     });
   };
@@ -6111,6 +6135,69 @@ async function renderOrcamento() {
             st[t][cat][cc] = st[t][cat][cc].map(v => Math.round(v * (1 + p / 100) * 100) / 100);
             preenche(); recalc(); closeModal();
          }}]);
+    };
+    const detBtn = tr.querySelector('[data-orc-sub]');
+    if (detBtn) detBtn.onclick = async () => {
+      try { await salvarSePreciso(); } catch (e) { return toast(e.message); }
+      const atual = subDe(cat, cc);
+      let linhasD = atual ? Object.keys(atual).map(nm => ({ sub: nm, v: atual[nm].slice() })) : [];
+      const livres = () => Object.values(DESP_CAT_LABEL).filter(x => !linhasD.some(l => l.sub.toLowerCase() === x.toLowerCase()));
+      const totD = () => { const m = Array(12).fill(0); linhasD.forEach(l => l.v.forEach((x, i) => { m[i] += x; })); return m; };
+      const desenhaD = () => {
+        const tm = totD();
+        $('#sd-box').innerHTML = `
+          <div class="orc-scroll"><table class="orc-grid orc-sd">
+            <thead><tr><th class="orc-c1">Sub-categoria</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}<th class="num orc-tot">Total</th><th></th></tr></thead>
+            <tbody>${linhasD.length ? linhasD.map((l, li) => `
+              <tr data-li="${li}"><td class="orc-c1"><input class="sd-nome" value="${esc(l.sub)}" maxlength="60" aria-label="Nome da sub-categoria"></td>
+                ${l.v.map((v, i) => `<td class="num orc-cel"><input data-sdm="${i}" inputmode="decimal" autocomplete="off" value="${fmtIn(v)}" placeholder="0" aria-label="${esc(l.sub)} ${MESES[i]}"></td>`).join('')}
+                <td class="num orc-tot" data-sdt>${brl(soma(l.v))}</td>
+                <td class="actions"><button class="btn sm" data-sdfill title="Replicar o valor de Jan para todos os meses">→12</button><button class="btn sm danger-ghost" data-sddel title="Remover esta sub-categoria">×</button></td></tr>`).join('')
+              : `<tr><td colspan="15"><div class="empty">Nenhuma sub-categoria ainda. Use "+ Sub-categoria" para começar.</div></td></tr>`}</tbody>
+            <tfoot><tr class="orc-foot"><td class="orc-c1">Total da linha</td>${tm.map((v, i) => `<td class="num" data-sdft="${i}">${fmtN(v)}</td>`).join('')}<td class="num orc-tot" data-sdftt>${brl(soma(tm))}</td><td></td></tr></tfoot>
+          </table></div>
+          <div style="display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap">
+            <select id="sd-add">${livres().map(x => `<option>${esc(x)}</option>`).join('')}<option value="__outra">Outra (digitar o nome)…</option></select>
+            <button class="btn sm" id="sd-add-btn" type="button">+ Sub-categoria</button>
+          </div>`;
+        const box = $('#sd-box');
+        const refaz = () => { const tt = totD(); box.querySelectorAll('[data-sdft]').forEach(td => { td.textContent = fmtN(tt[Number(td.dataset.sdft)]); }); box.querySelector('[data-sdftt]').textContent = brl(soma(tt)); };
+        box.querySelectorAll('tbody tr[data-li]').forEach(r => {
+          const l = linhasD[Number(r.dataset.li)];
+          r.querySelector('.sd-nome').oninput = e => { l.sub = e.target.value; };
+          r.querySelectorAll('[data-sdm]').forEach(inp => {
+            inp.oninput = () => { l.v[Number(inp.dataset.sdm)] = num(inp.value); r.querySelector('[data-sdt]').textContent = brl(soma(l.v)); refaz(); };
+            inp.onfocus = () => setTimeout(() => inp.select(), 0);
+            inp.onblur = () => { inp.value = fmtIn(l.v[Number(inp.dataset.sdm)]); };
+          });
+          r.querySelector('[data-sdfill]').onclick = () => { l.v = Array(12).fill(l.v[0]); desenhaD(); };
+          r.querySelector('[data-sddel]').onclick = () => { linhasD.splice(Number(r.dataset.li), 1); desenhaD(); };
+        });
+        $('#sd-add-btn').onclick = () => {
+          let nome = $('#sd-add').value;
+          if (nome === '__outra') { nome = (prompt('Nome da nova sub-categoria:') || '').trim(); if (!nome) return; }
+          if (!nome) return;
+          if (linhasD.some(l => l.sub.toLowerCase() === nome.toLowerCase())) return toast('Essa sub-categoria já está na lista.');
+          linhasD.push({ sub: nome, v: Array(12).fill(0) }); desenhaD();
+        };
+      };
+      const salvaD = async lista => {
+        await api('/api/budgets/' + year + '/subs', { method: 'POST', body: { category: cat, cost_center: cc, subs: lista.map(l => ({ sub: l.sub.trim(), valores: l.v })) } });
+        closeModal(); renderOrcamento();
+      };
+      openModal(`Detalhar ${cat} — ${ccLabel(cc)} (${year})`, `
+        <p class="hint">Distribua o orçamento de <strong>${esc(cat)}</strong> em sub-categorias, mês a mês. O total da linha passa a ser a <strong>soma</strong> delas (substitui o valor digitado hoje) e segue valendo nos totais e comparativos do orçamento.</p>
+        <div id="sd-box"></div>`,
+        [{ label: 'Cancelar', onClick: closeModal },
+         ...(atual ? [{ label: 'Remover detalhamento', onClick: async () => {
+            if (!confirm('Remover o detalhamento? O total mensal da linha continua como está e volta a ser editável direto.')) return;
+            try { await salvaD([]); } catch (e) { modalError(e.message); } } }] : []),
+         { label: 'Salvar detalhamento', cls: 'primary', onClick: async () => {
+            if (!linhasD.length) return modalError('Adicione ao menos uma sub-categoria (ou use Cancelar).');
+            if (linhasD.some(l => !l.sub.trim())) return modalError('Toda sub-categoria precisa de um nome.');
+            try { await salvaD(linhasD); } catch (e) { modalError(e.message); }
+         } }], { xwide: true });
+      desenhaD();
     };
     const del = tr.querySelector('[data-delline]');
     if (del) del.onclick = async () => {

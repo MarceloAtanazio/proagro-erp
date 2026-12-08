@@ -123,3 +123,10 @@
 - Teste (navegador, página isolada): PDF escaneado sintético de 3 páginas 3,5 MB → 0,59 MB em ~1 s; PDF de texto pequeno intacto. Não testado ainda com upload real no ERP.
 - Decisão/risco: o PDF comprimido perde o texto selecionável (vira imagem); por isso o limiar de 55% e a exclusão de PDFs assinados. Anexos antigos não são recomprimidos.
 - Arquivos: public/anexo-compressao.js, scripts/2026-12-08_servidor_teste_compressao.js (agora carrega jsPDF).
+
+## 2026-12-08 — Orçamento Anual: detalhamento de Viáticos em sub-categorias
+- Solicitante: Marcelo Argolo. Objetivo: dentro de Viáticos (centro Operação a Campo) orçar alimentação, hospedagem, combustível etc. (sub-categoria da sub-categoria), só para Viáticos.
+- Decisão: o total mensal da linha continua em erp_budgets (= soma das sub-categorias), então KPIs, Orçado x Realizado e exportações não mudam; o detalhe fica na nova tabela erp_budget_subs. Linha detalhada fica somente leitura (→12 e % somem); botão "Detalhar" abre grade sub-categoria × 12 meses (sugestões = categorias do módulo Viáticos + nome livre). Habilitado por lista (ORC_DETALHA / ORC_DETALHAVEIS = ['Viáticos']), fácil de estender. Apagar linha/categoria leva o detalhe junto.
+- Arquivos: api/index.js (GET/POST /api/budgets/:year/subs; tolerante à tabela ausente), public/app.js, public/styles.css, public/tema-orcamento.css, supabase/migrations/2026-12-08-orcamento-subcategorias.sql; scripts/2026-12-08_orcamento_subcategorias_api.js, _front.js, _mock_orcamento_subcategorias.js.
+- Teste: mock local (sem banco): detalhou Viáticos em 3 sub-categorias, soma 6.000/mês → 72.000 no ano, linhas-filhas aparecem, recolher/expandir as leva junto, célula da linha fica somente leitura. Não testado ainda com o banco real.
+- Pendente: aplicar a migração em produção; (opcional) comparar cada sub-categoria com o realizado de viáticos por categoria.
