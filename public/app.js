@@ -5756,13 +5756,6 @@ async function renderOrcamento() {
   const grpOrd = t => grpKeys(t).sort((a, b) => soma(grpMeses(t, b)) - soma(grpMeses(t, a)) || grpTxt(a).localeCompare(grpTxt(b)));
 
   // ---------- leitura da grade: texto explicativo, perfil (mini-gráfico) e marcadores de mudança ----------
-  const sparkSVG = (vals, cor) => {
-    const mx = Math.max(0, ...vals); if (!mx) return '<span class="orc-spark-nd">—</span>';
-    return '<svg viewBox="0 0 72 22" class="orc-spark-svg" aria-hidden="true"' + (cor ? ' style="color:' + cor + '"' : '') + '>' + vals.map((v, i) => {
-      const h = v > 0 ? Math.max(2, v / mx * 20) : 0;
-      return v > 0 ? '<rect x="' + (i * 6).toFixed(1) + '" y="' + (22 - h).toFixed(1) + '" width="4.5" height="' + h.toFixed(1) + '" rx="1"><title>' + MESES[i] + ': ' + brl(v) + '</title></rect>' : '<rect x="' + (i * 6).toFixed(1) + '" y="20.5" width="4.5" height="1.5" rx=".7" class="z"/>';
-    }).join('') + '</svg>';
-  };
   const setHTML = (el, h) => { if (el && el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };
   const rs = v => 'R$ ' + fmtN(v);
   const leituraLinha = v => {
@@ -5806,7 +5799,7 @@ async function renderOrcamento() {
       </div>
       <div class="orc-scroll"><table class="orc-grid" data-type="${t}">
         <thead><tr><th class="orc-c1">${grupo === 'cat' ? 'Categoria / Centro de custo' : 'Centro de custo / Categoria'}</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}
-          <th class="num orc-tot">Total ${year}</th><th class="orc-spark-h" title="Formato do ano: cada barra é um mês">Perfil</th><th class="orc-share-h">% do total</th>${mostraPrev ? `<th class="num">${titulosPrev}</th><th class="num">Orçado vs ${year - 1}</th>` : ''}<th class="orc-ac-h"></th></tr></thead>
+          <th class="num orc-tot">Total ${year}</th><th class="orc-share-h">% do total</th>${mostraPrev ? `<th class="num">${titulosPrev}</th><th class="num">Orçado vs ${year - 1}</th>` : ''}<th class="orc-ac-h"></th></tr></thead>
         <tbody>${grps.length ? grps.map(k => {
           const filhos = grpFilhos(t, k);
           return `
@@ -5814,7 +5807,6 @@ async function renderOrcamento() {
             <td class="orc-c1"><button type="button" class="orc-tg" data-tg aria-expanded="true" title="Recolher / expandir">▾</button><strong>${esc(grpTxt(k))}</strong><small data-cnote>${filhos.length} linha(s)</small></td>
             ${MESES.map((m, i) => `<td class="num orc-cm" data-cm="${i}"></td>`).join('')}
             <td class="num orc-tot" data-ct></td>
-            <td class="orc-spark" data-cspark></td>
             <td class="orc-share"><div class="orc-bar"><i data-cbar></i></div><span data-cshare></span></td>
             ${mostraPrev ? `<td class="num orc-prev" data-cprev></td><td class="num" data-cdelta></td>` : ''}
             <td class="actions">
@@ -5830,7 +5822,6 @@ async function renderOrcamento() {
             <td class="orc-c1 orc-cclabel">${t === 'despesa' && subDe(fl.cat, fl.cc) ? `<button type="button" class="orc-tg orc-tg-sub" data-orc-subtg aria-expanded="${subAberto}" title="Recolher / expandir as sub-categorias">${subAberto ? '▾' : '▸'}</button>` : ''}${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}${t === 'despesa' && subDe(fl.cat, fl.cc) ? ` <span class="orc-chip" title="Linha detalhada em sub-categorias">${Object.keys(subDe(fl.cat, fl.cc)).length} itens</span>` : ''}<small class="orc-note" data-note></small></td>
             ${st[t][fl.cat][fl.cc].map((v, i) => `<td class="num orc-cel"><input data-month="${i + 1}" inputmode="decimal" autocomplete="off" ${t === 'despesa' && subDe(fl.cat, fl.cc) ? 'readonly title="Valor vem do detalhamento; use Detalhar para alterar"' : ''} value="${fmtIn(v)}" placeholder="0" aria-label="${esc(fl.cat)} ${esc(ccLabel(fl.cc))} ${MESES[i]}"></td>`).join('')}
             <td class="num orc-tot" data-rt></td>
-            <td class="orc-spark" data-rspark></td>
             <td class="orc-share"><span data-rshare></span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td class="actions">
@@ -5843,7 +5834,7 @@ async function renderOrcamento() {
           ${t === 'despesa' && subDe(fl.cat, fl.cc) ? (() => { const L = subLista(fl.cat, fl.cc), so = esc(fl.cat + '\u0001' + fl.cc), cls = 'orc-subrow' + (subAberto ? '' : ' orc-sub-fechada'); return `
           <tr class="${cls} orc-subcomp" data-grp="${esc(k)}" data-subof="${so}">
             <td class="orc-c1 orc-sublabel"><span class="orc-subtit">Composição</span></td>
-            <td colspan="${mostraPrev ? 18 : 16}">
+            <td colspan="${mostraPrev ? 17 : 15}">
               <div class="orc-comp" role="img" aria-label="Composição de ${esc(fl.cat)} por sub-categoria">${L.map(x => `<i style="width:${x.pct.toFixed(2)}%;background:${x.cor}" title="${esc(x.nm)}: ${pct1(x.pct)}"></i>`).join('')}</div>
               <div class="orc-comp-leg">${L.map(x => `<span><b style="background:${x.cor}"></b>${esc(x.nm)} <em>${pct1(x.pct)}</em></span>`).join('')}</div>
             </td>
@@ -5853,14 +5844,13 @@ async function renderOrcamento() {
             <td class="orc-c1 orc-sublabel"><i class="orc-dot" style="background:${x.cor}"></i>${esc(x.nm)}</td>
             ${x.vs.map(v => `<td class="num orc-subcel${v ? '' : ' orc-zero'}">${fmtN(v)}</td>`).join('')}
             <td class="num orc-tot">${brl(x.tot)}</td>
-            <td class="orc-spark">${sparkSVG(x.vs, x.cor)}</td>
             <td class="orc-share"><div class="orc-bar"><i style="width:${x.pct.toFixed(1)}%;background:${x.cor}"></i></div><span>${pct1(x.pct)}</span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td></td>
           </tr>`).join('')}`; })() : ''}`).join('')}`;
-        }).join('') : `<tr><td colspan="${mostraPrev ? 19 : 17}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
+        }).join('') : `<tr><td colspan="${mostraPrev ? 18 : 16}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
         <tfoot><tr class="orc-foot"><td class="orc-c1">Total de ${NOME[t].toLowerCase()}</td>${MESES.map((m, i) => `<td class="num" data-fm="${i}"></td>`).join('')}
-          <td class="num orc-tot" data-ft></td><td class="orc-spark" data-fspark></td><td class="orc-share">100%</td>${mostraPrev ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
+          <td class="num orc-tot" data-ft></td><td class="orc-share">100%</td>${mostraPrev ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
       </table></div>
     </section>`;
   };
@@ -5936,7 +5926,6 @@ async function renderOrcamento() {
         const cm = grpMeses(t, k), ct = soma(cm);
         cr.querySelectorAll('[data-cm]').forEach(td => txt(td, fmtN(cm[Number(td.dataset.cm)])));
         txt(cr.querySelector('[data-ct]'), brl(ct));
-        setHTML(cr.querySelector('[data-cspark]'), sparkSVG(cm));
         { const nl2 = grpFilhos(t, k).length, pk = Math.max(...cm); txt(cr.querySelector('[data-cnote]'), nl2 + ' linha(s)' + (ct && pk > 0 ? ' · pico ' + MESES[cm.indexOf(pk)] : '')); }
         const sh = totalT ? ct / totalT * 100 : 0;
         txt(cr.querySelector('[data-cshare]'), totalT ? pct1(sh) : '—');
@@ -5950,7 +5939,6 @@ async function renderOrcamento() {
           const v = st[t][tr.dataset.cat][tr.dataset.cc], s = soma(v);
           txt(tr.querySelector('[data-rt]'), brl(s));
           txt(tr.querySelector('[data-rshare]'), ct ? pct1(s / ct * 100) : '—');
-          setHTML(tr.querySelector('[data-rspark]'), sparkSVG(v));
           txt(tr.querySelector('[data-note]'), leituraLinha(v));
           const vmx = Math.max(0, ...v);
           tr.querySelectorAll('td.orc-cel').forEach((td, i) => {
@@ -5965,7 +5953,6 @@ async function renderOrcamento() {
       });
       tabela.querySelectorAll('[data-fm]').forEach(td => txt(td, fmtN(mT[Number(td.dataset.fm)])));
       txt(tabela.querySelector('[data-ft]'), brl(totalT));
-      setHTML(tabela.querySelector('[data-fspark]'), sparkSVG(mT));
       if (mostraPrev) {
         const pvT = soma(Object.values(prev[t]));
         txt(tabela.querySelector('[data-fprev]'), pvT ? brl(pvT) : '—');

@@ -173,7 +173,6 @@
 .orc-grid .orc-c1 { min-width: 262px; max-width: 262px; }
 .orc-grid td.orc-cclabel { padding-top: 7px; padding-bottom: 7px; }
 .orc-grid small.orc-note { display: block; margin-top: 2px; font-size: 11px; line-height: 1.3; font-weight: 400; color: var(--muted, #888); white-space: normal; }
-.orc-grid .orc-spark, .orc-grid .orc-spark-h { width: 84px; min-width: 84px; text-align: center; }
 .orc-spark-svg { width: 72px; height: 22px; display: block; margin: 0 auto; color: var(--verde-500, #2e7d32); }
 .orc-spark-svg rect { fill: currentColor; opacity: .8; } .orc-spark-svg rect.z { opacity: .25; }
 .orc-grid[data-type="despesa"] .orc-spark-svg { color: #f9a825; } .orc-grid[data-type="receita"] .orc-spark-svg { color: #2e7d32; }
@@ -184,3 +183,7 @@
 .orc-grid td.orc-mv-up::after, .orc-grid td.orc-mv-dn::after { content: ''; position: absolute; top: 4px; right: 4px; border: 4px solid transparent; pointer-events: none; }
 .orc-grid td.orc-mv-up::after { border-bottom-color: #2e7d32; border-top-width: 0; } .orc-grid td.orc-mv-dn::after { border-top-color: #e53935; border-bottom-width: 0; }
 .orc-grid[data-type="despesa"] td.orc-mv-up::after { border-bottom-color: #e53935; } .orc-grid[data-type="despesa"] td.orc-mv-dn::after { border-top-color: #2e7d32; }
+
+/* Orçamento: células de mês sem corte e cabeçalho de grupo legível */
+.orc-grid th.num, .orc-grid td.num { min-width: 86px; }
+.orc-grid tr.orc-cat td.orc-c1 small { display: block; margin-top: 1px; white-space: normal; font-weight: 400; font-size: 11px; color: var(--muted, #888); }

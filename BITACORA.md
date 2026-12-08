@@ -174,3 +174,9 @@
 - Ações na grade: leitura em texto sob cada linha ("Fixo · R$ 10.000/mês", "4× de R$ 5.000 · Mar, Jun, Set, Dez", "Pontual · só em Mai", "Média ... · pico em Mai", "oscila de ... a ..."), recalculada ao digitar; nova coluna "Perfil" (mini-gráfico dos 12 meses) em linhas, grupos, sub-linhas e total; mapa de calor nas células (mais forte = maior valor da linha); marcador ▲▼ nas células que mudam ≥5% vs mês anterior (vermelho = piora em despesa, verde = melhora; invertido em receita) com explicação no tooltip; cabeçalho do grupo mostra o mês de pico; coluna do nome mais larga (262 px).
 - Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_tabela_legivel.js.
 - Teste (mock, visual Novo, 1900 px): notas, sparklines (20), calor e marcadores aparecem; ao digitar 9.000 em Mai de Tecnologia a leitura mudou para "Média R$ 2.417/mês · pico em Mai" e a célula ganhou o marcador "Começa em Mai". Não testado com dados reais de 2027.
+
+## 2026-12-08 — Orçamento Anual: coluna Perfil removida e ajustes finos
+- Solicitante: Marcelo Argolo. Objetivo: tirar o mini-gráfico "Perfil" (não agradou) e otimizar a tabela sem mudar muito o que já existe.
+- Ações: removida a coluna Perfil (cabeçalho, linhas, grupos, sub-linhas de Viáticos e total); células de mês com largura mínima de 86 px (números como 1.008.000 estavam cortados); texto do cabeçalho de grupo ("N linha(s) · pico Mês") passa a quebrar linha em vez de truncar. Mantidos: leitura em texto, calor, ▲▼.
+- Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_remove_perfil.js.
+- Pendente: validação visual no ERP real (só conferido o código/sintaxe, não a tela).
