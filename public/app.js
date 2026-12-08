@@ -5733,7 +5733,7 @@ async function renderOrcamento() {
   const pct1 = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   const sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '');
   const catsOrd = t => Object.keys(st[t]).sort((a, b) => soma(catMeses(t, b)) - soma(catMeses(t, a)) || a.localeCompare(b));
-  const aba = ['exec', 'despesa', 'receita', 'resultado'].includes(sessionStorage.getItem('orc-aba')) ? sessionStorage.getItem('orc-aba') : 'exec';
+  const aba = ['despesa', 'receita', 'resultado'].includes(sessionStorage.getItem('orc-aba')) ? sessionStorage.getItem('orc-aba') : 'despesa';
   const NOME = { despesa: 'Despesas', receita: 'Receitas' };
   const titulosPrev = `Realizado ${year - 1}`;
 
@@ -5755,6 +5755,44 @@ async function renderOrcamento() {
     : Object.keys(st[t]).filter(cat => st[t][cat][k]).sort((a, b) => a.localeCompare(b)).map(cat => ({ cat, cc: k })));
   const grpOrd = t => grpKeys(t).sort((a, b) => soma(grpMeses(t, b)) - soma(grpMeses(t, a)) || grpTxt(a).localeCompare(grpTxt(b)));
 
+  // ---------- leitura da grade: texto explicativo, perfil (mini-gráfico) e marcadores de mudança ----------
+  const sparkSVG = (vals, cor) => {
+    const mx = Math.max(0, ...vals); if (!mx) return '<span class="orc-spark-nd">—</span>';
+    return '<svg viewBox="0 0 72 22" class="orc-spark-svg" aria-hidden="true"' + (cor ? ' style="color:' + cor + '"' : '') + '>' + vals.map((v, i) => {
+      const h = v > 0 ? Math.max(2, v / mx * 20) : 0;
+      return v > 0 ? '<rect x="' + (i * 6).toFixed(1) + '" y="' + (22 - h).toFixed(1) + '" width="4.5" height="' + h.toFixed(1) + '" rx="1"><title>' + MESES[i] + ': ' + brl(v) + '</title></rect>' : '<rect x="' + (i * 6).toFixed(1) + '" y="20.5" width="4.5" height="1.5" rx=".7" class="z"/>';
+    }).join('') + '</svg>';
+  };
+  const setHTML = (el, h) => { if (el && el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };
+  const rs = v => 'R$ ' + fmtN(v);
+  const leituraLinha = v => {
+    const nz = v.map((x, i) => ({ x, i })).filter(a => a.x > 0.004);
+    if (!nz.length) return 'Sem valor orçado';
+    const mx = Math.max(...v), mn = Math.min(...nz.map(a => a.x)), avg = soma(v) / 12;
+    if (nz.length === 1) return 'Pontual · só em ' + MESES[nz[0].i] + ' (' + rs(nz[0].x) + ')';
+    if (nz.length <= 6 && mx - mn < mx * 0.005) return nz.length + '× de ' + rs(mx) + ' · ' + nz.map(a => MESES[a.i]).join(', ');
+    if (nz.length === 12 && mx - mn < mx * 0.005) return 'Fixo · ' + rs(mx) + '/mês';
+    const med = nz.map(a => a.x).sort((a, b) => a - b)[Math.floor(nz.length / 2)], iMx = v.indexOf(mx);
+    const partes = ['Média ' + rs(avg) + '/mês'];
+    if (mx >= med * 1.8 && nz.length > 2) partes.push('pico em ' + MESES[iMx] + ' (' + rs(mx) + ')');
+    else {
+      const passos = [];
+      for (let i = 1; i < 12; i++) { const p = v[i - 1], x = v[i]; if (p > 0 && x > 0 && Math.abs(x / p - 1) >= 0.03) passos.push((x > p ? '+' : '−') + pct1(Math.abs((x / p - 1) * 100)) + ' em ' + MESES[i]); }
+      if (passos.length > 3) partes.push('oscila de ' + rs(mn) + ' a ' + rs(mx));
+      else if (passos.length) partes.push(passos.join(' · '));
+      if (nz.length < 12) partes.push(nz.length + ' mês(es) com valor');
+    }
+    return partes.join(' · ');
+  };
+  // mudança de um mês para o outro (null = sem destaque)
+  const mudanca = (v, i) => {
+    if (i === 0) return null; const p = v[i - 1], x = v[i];
+    if (p <= 0.004 && x > 0.004) return { dir: 'up', txt: 'Começa em ' + MESES[i] + ': ' + brl(x) };
+    if (p > 0.004 && x <= 0.004) return { dir: 'down', txt: 'Zera em ' + MESES[i] + ' (era ' + brl(p) + ')' };
+    if (p > 0.004) { const d = (x / p - 1) * 100; if (Math.abs(d) >= 5) return { dir: d > 0 ? 'up' : 'down', txt: (d > 0 ? 'Sobe ' : 'Cai ') + pct1(Math.abs(d)) + ' vs ' + MESES[i - 1] + ' (' + (d > 0 ? '+' : '−') + brl(Math.abs(x - p)) + ')' }; }
+    return null;
+  };
+
   const painel = t => {
     const grps = grpOrd(t);
     const nLinhas = grps.reduce((q, k) => q + grpFilhos(t, k).length, 0);
@@ -5768,14 +5806,15 @@ async function renderOrcamento() {
       </div>
       <div class="orc-scroll"><table class="orc-grid" data-type="${t}">
         <thead><tr><th class="orc-c1">${grupo === 'cat' ? 'Categoria / Centro de custo' : 'Centro de custo / Categoria'}</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}
-          <th class="num orc-tot">Total ${year}</th><th class="orc-share-h">% do total</th>${mostraPrev ? `<th class="num">${titulosPrev}</th><th class="num">Orçado vs ${year - 1}</th>` : ''}<th class="orc-ac-h"></th></tr></thead>
+          <th class="num orc-tot">Total ${year}</th><th class="orc-spark-h" title="Formato do ano: cada barra é um mês">Perfil</th><th class="orc-share-h">% do total</th>${mostraPrev ? `<th class="num">${titulosPrev}</th><th class="num">Orçado vs ${year - 1}</th>` : ''}<th class="orc-ac-h"></th></tr></thead>
         <tbody>${grps.length ? grps.map(k => {
           const filhos = grpFilhos(t, k);
           return `
           <tr class="orc-cat" data-grp="${esc(k)}" ${grupo === 'cat' ? `data-gcat="${esc(k)}"` : `data-gcc="${esc(k)}"`}>
-            <td class="orc-c1"><button type="button" class="orc-tg" data-tg aria-expanded="true" title="Recolher / expandir">▾</button><strong>${esc(grpTxt(k))}</strong><small>${filhos.length} linha(s)</small></td>
+            <td class="orc-c1"><button type="button" class="orc-tg" data-tg aria-expanded="true" title="Recolher / expandir">▾</button><strong>${esc(grpTxt(k))}</strong><small data-cnote>${filhos.length} linha(s)</small></td>
             ${MESES.map((m, i) => `<td class="num orc-cm" data-cm="${i}"></td>`).join('')}
             <td class="num orc-tot" data-ct></td>
+            <td class="orc-spark" data-cspark></td>
             <td class="orc-share"><div class="orc-bar"><i data-cbar></i></div><span data-cshare></span></td>
             ${mostraPrev ? `<td class="num orc-prev" data-cprev></td><td class="num" data-cdelta></td>` : ''}
             <td class="actions">
@@ -5788,9 +5827,10 @@ async function renderOrcamento() {
           </tr>
           ${filhos.map(fl => `
           <tr class="orc-cc" data-grp="${esc(k)}" data-cat="${esc(fl.cat)}" data-cc="${esc(fl.cc)}">
-            <td class="orc-c1 orc-cclabel">${t === 'despesa' && subDe(fl.cat, fl.cc) ? `<button type="button" class="orc-tg orc-tg-sub" data-orc-subtg aria-expanded="${subAberto}" title="Recolher / expandir as sub-categorias">${subAberto ? '▾' : '▸'}</button>` : ''}${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}${t === 'despesa' && subDe(fl.cat, fl.cc) ? ` <span class="orc-chip" title="Linha detalhada em sub-categorias">${Object.keys(subDe(fl.cat, fl.cc)).length} itens</span>` : ''}</td>
+            <td class="orc-c1 orc-cclabel">${t === 'despesa' && subDe(fl.cat, fl.cc) ? `<button type="button" class="orc-tg orc-tg-sub" data-orc-subtg aria-expanded="${subAberto}" title="Recolher / expandir as sub-categorias">${subAberto ? '▾' : '▸'}</button>` : ''}${esc(grupo === 'cat' ? ccLabel(fl.cc) : fl.cat)}${t === 'despesa' && subDe(fl.cat, fl.cc) ? ` <span class="orc-chip" title="Linha detalhada em sub-categorias">${Object.keys(subDe(fl.cat, fl.cc)).length} itens</span>` : ''}<small class="orc-note" data-note></small></td>
             ${st[t][fl.cat][fl.cc].map((v, i) => `<td class="num orc-cel"><input data-month="${i + 1}" inputmode="decimal" autocomplete="off" ${t === 'despesa' && subDe(fl.cat, fl.cc) ? 'readonly title="Valor vem do detalhamento; use Detalhar para alterar"' : ''} value="${fmtIn(v)}" placeholder="0" aria-label="${esc(fl.cat)} ${esc(ccLabel(fl.cc))} ${MESES[i]}"></td>`).join('')}
             <td class="num orc-tot" data-rt></td>
+            <td class="orc-spark" data-rspark></td>
             <td class="orc-share"><span data-rshare></span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td class="actions">
@@ -5803,7 +5843,7 @@ async function renderOrcamento() {
           ${t === 'despesa' && subDe(fl.cat, fl.cc) ? (() => { const L = subLista(fl.cat, fl.cc), so = esc(fl.cat + '\u0001' + fl.cc), cls = 'orc-subrow' + (subAberto ? '' : ' orc-sub-fechada'); return `
           <tr class="${cls} orc-subcomp" data-grp="${esc(k)}" data-subof="${so}">
             <td class="orc-c1 orc-sublabel"><span class="orc-subtit">Composição</span></td>
-            <td colspan="${mostraPrev ? 17 : 15}">
+            <td colspan="${mostraPrev ? 18 : 16}">
               <div class="orc-comp" role="img" aria-label="Composição de ${esc(fl.cat)} por sub-categoria">${L.map(x => `<i style="width:${x.pct.toFixed(2)}%;background:${x.cor}" title="${esc(x.nm)}: ${pct1(x.pct)}"></i>`).join('')}</div>
               <div class="orc-comp-leg">${L.map(x => `<span><b style="background:${x.cor}"></b>${esc(x.nm)} <em>${pct1(x.pct)}</em></span>`).join('')}</div>
             </td>
@@ -5813,13 +5853,14 @@ async function renderOrcamento() {
             <td class="orc-c1 orc-sublabel"><i class="orc-dot" style="background:${x.cor}"></i>${esc(x.nm)}</td>
             ${x.vs.map(v => `<td class="num orc-subcel${v ? '' : ' orc-zero'}">${fmtN(v)}</td>`).join('')}
             <td class="num orc-tot">${brl(x.tot)}</td>
+            <td class="orc-spark">${sparkSVG(x.vs, x.cor)}</td>
             <td class="orc-share"><div class="orc-bar"><i style="width:${x.pct.toFixed(1)}%;background:${x.cor}"></i></div><span>${pct1(x.pct)}</span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
             <td></td>
           </tr>`).join('')}`; })() : ''}`).join('')}`;
-        }).join('') : `<tr><td colspan="${mostraPrev ? 18 : 16}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
+        }).join('') : `<tr><td colspan="${mostraPrev ? 19 : 17}"><div class="empty">Nenhuma categoria orçada. Clique em "+ Adicionar categoria" ou em "Copiar de ${year - 1}…".</div></td></tr>`}</tbody>
         <tfoot><tr class="orc-foot"><td class="orc-c1">Total de ${NOME[t].toLowerCase()}</td>${MESES.map((m, i) => `<td class="num" data-fm="${i}"></td>`).join('')}
-          <td class="num orc-tot" data-ft></td><td class="orc-share">100%</td>${mostraPrev ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
+          <td class="num orc-tot" data-ft></td><td class="orc-spark" data-fspark></td><td class="orc-share">100%</td>${mostraPrev ? `<td class="num orc-prev" data-fprev></td><td class="num" data-fdelta></td>` : ''}<td></td></tr></tfoot>
       </table></div>
     </section>`;
   };
@@ -5846,13 +5887,11 @@ async function renderOrcamento() {
     <div class="orc-leitura" id="orc-leitura"></div>
 
     <div class="orc-abas" role="group" aria-label="Seção do orçamento">
-      <button type="button" data-aba="exec" aria-pressed="${aba === 'exec'}">Visão executiva</button>
       <button type="button" data-aba="despesa" aria-pressed="${aba === 'despesa'}">Despesas <span class="orc-n" data-n="despesa"></span></button>
       <button type="button" data-aba="receita" aria-pressed="${aba === 'receita'}">Receitas <span class="orc-n" data-n="receita"></span></button>
       <button type="button" data-aba="resultado" aria-pressed="${aba === 'resultado'}">Resultado mês a mês</button>
     </div>
 
-    <section class="orc-painel" data-painel="exec" ${aba === 'exec' ? '' : 'hidden'}><div id="orc-exec"></div></section>
     ${painel('despesa')}
     ${painel('receita')}
     <section class="orc-painel" data-painel="resultado" ${aba === 'resultado' ? '' : 'hidden'}><div id="orc-resultado"></div></section>
@@ -5885,112 +5924,6 @@ async function renderOrcamento() {
     return n;
   };
 
-  // ---------- Visão executiva ----------
-  const orcExecHTML = x => {
-    const { R, D, res, ac, tR, tD, tRes } = x;
-    if (!tD && !tR) return '<div class="empty">Ainda não há valores orçados em ' + year + '. Preencha as abas Despesas e Receitas ou use "Copiar de ' + (year - 1) + '…".</div>';
-    const cats = catsOrd('despesa').map(k => ({ k, v: soma(catMeses('despesa', k)) })).filter(a => a.v > 0);
-    const ccMap = {}; Object.keys(st.despesa).forEach(cat => Object.keys(st.despesa[cat]).forEach(cc => { ccMap[cc] = (ccMap[cc] || 0) + soma(st.despesa[cat][cc]); }));
-    const ccs = Object.entries(ccMap).map(([k, v]) => ({ k: ccLabel(k), v })).filter(a => a.v > 0).sort((a, b) => b.v - a.v);
-    const pvD = prev.ok ? soma(Object.values(prev.despesa)) : 0;
-    const top = cats[0];
-    const fmtV = v => brl(v);
-    const sgn = v => (v < 0 ? '−' : '+');
-
-    // manchete
-    const manchete = 'Em <b>' + year + '</b> o plano prevê gastar <b>' + fmtV(tD) + '</b> (' + fmtV(tD / 12) + ' por mês) para uma receita de <b>' + fmtV(tR) + '</b>: ' +
-      (tRes >= 0 ? 'sobra de <b class="orc-bom">' : 'déficit de <b class="orc-ruim">') + fmtV(Math.abs(tRes)) + '</b>' + (tR ? ' (margem ' + pct1(tRes / tR * 100) + ')' : '') + '. ' +
-      (top && tD ? '<b>' + esc(top.k) + '</b> sozinha pesa ' + pct1(top.v / tD * 100) + ' das despesas. ' : '') +
-      (pvD ? 'O gasto planejado ' + (tD >= pvD ? 'cresce' : 'cai') + ' <b class="' + (tD >= pvD ? 'orc-ruim' : 'orc-bom') + '">' + pct1(Math.abs((tD / pvD - 1) * 100)) + '</b> sobre o realizado de ' + (year - 1) + ' (' + fmtV(pvD) + ').' : '');
-
-    // gráfico mensal
-    const W = 960, H = 260, pl = 6, pr = 6, pt = 22, pb = 34, gw = (W - pl - pr) / 12, maxV = Math.max(1, ...R, ...D);
-    const y = v => pt + (H - pt - pb) * (1 - v / maxV);
-    const lo = Math.min(0, ...ac), hi = Math.max(0, ...ac), ya = v => pt + (H - pt - pb) * (1 - (v - lo) / ((hi - lo) || 1));
-    const iPico = D.indexOf(Math.max(...D));
-    const barras = MESES.map((m, i) => {
-      const x0 = pl + i * gw, bw = gw * 0.3, xr = x0 + gw * 0.17, xd = xr + bw + 3;
-      return '<g><title>' + m + ': receitas ' + fmtV(R[i]) + ' · despesas ' + fmtV(D[i]) + ' · resultado ' + fmtV(res[i]) + '</title>' +
-        '<rect x="' + xr.toFixed(1) + '" y="' + y(R[i]).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, H - pb - y(R[i])).toFixed(1) + '" rx="3" class="ex-r"/>' +
-        '<rect x="' + xd.toFixed(1) + '" y="' + y(D[i]).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(0, H - pb - y(D[i])).toFixed(1) + '" rx="3" class="ex-d' + (i === iPico && tD ? ' pico' : '') + '"/>' +
-        '<text x="' + (x0 + gw / 2).toFixed(1) + '" y="' + (H - pb + 16) + '" class="ex-m">' + m + '</text>' +
-        '<text x="' + (x0 + gw / 2).toFixed(1) + '" y="' + (H - pb + 29) + '" class="ex-rs ' + (res[i] < -0.004 ? 'neg' : 'pos') + '">' + (Math.abs(res[i]) < 0.5 ? '—' : sgn(res[i]) + brlK(Math.abs(res[i]))) + '</text></g>';
-    }).join('');
-    const pontos = ac.map((v, i) => (pl + i * gw + gw / 2).toFixed(1) + ',' + ya(v).toFixed(1)).join(' ');
-    const zero = lo < 0 ? '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + ya(0).toFixed(1) + '" y2="' + ya(0).toFixed(1) + '" class="ex-zero"/>' : '';
-    const grafico = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="orc-ex-svg" role="img" aria-label="Receitas, despesas e resultado acumulado mês a mês">' +
-      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + (H - pb) + '" y2="' + (H - pb) + '" class="ex-base"/>' + barras + zero +
-      '<polyline points="' + pontos + '" class="ex-ac"/>' + ac.map((v, i) => '<circle cx="' + (pl + i * gw + gw / 2).toFixed(1) + '" cy="' + ya(v).toFixed(1) + '" r="3" class="ex-acp"><title>Resultado acumulado até ' + MESES[i] + ': ' + fmtV(v) + '</title></circle>').join('') +
-      (tD ? '<text x="' + (pl + iPico * gw + gw / 2).toFixed(1) + '" y="' + Math.max(12, y(D[iPico]) - 6).toFixed(1) + '" class="ex-pico">pico</text>' : '') + '</svg>';
-
-    // rankings
-    const ranking = (lista, total, comDelta) => {
-      const maxSh = Math.max(1, ...lista.map(a => a.v / (total || 1) * 100));
-      let cum = 0, marcou = false;
-      return lista.map(a => {
-        const sh = total ? a.v / total * 100 : 0; cum += sh;
-        const pv = comDelta ? prev.despesa[a.k] || 0 : 0, d = pv > 0 ? (a.v / pv - 1) * 100 : null;
-        const badge = !comDelta || !prev.ok ? '' : d == null ? '<span class="orc-ex-d novo" title="Sem realizado em ' + (year - 1) + '">novo</span>' : '<span class="orc-ex-d ' + (d > 0.05 ? 'up' : d < -0.05 ? 'down' : '') + '" title="vs realizado ' + (year - 1) + ': ' + fmtV(pv) + '">' + (Math.abs(d) < 0.05 ? '=' : sgn(d) + pct1(Math.abs(d))) + '</span>';
-        const marca = !marcou && cum >= 80 ? (marcou = true, '<div class="orc-ex-p80">80% do gasto está nas linhas acima</div>') : '';
-        return '<div class="orc-ex-row"><span class="orc-ex-n" title="' + esc(a.k) + '">' + esc(a.k) + '</span><span class="orc-ex-b"><i style="width:' + (sh / maxSh * 100).toFixed(1) + '%"></i></span><b>' + fmtV(a.v) + '</b><em>' + pct1(sh) + '</em>' + badge + '</div>' + marca;
-      }).join('');
-    };
-    const catTop = cats.slice(0, 8), catResto = cats.slice(8);
-    const listaCats = catResto.length ? catTop.concat([{ k: 'Demais ' + catResto.length + ' categorias', v: soma(catResto.map(a => a.v)) }]) : catTop;
-
-    // crescimento vs ano anterior
-    let mov = '';
-    if (prev.ok) {
-      const ks = [...new Set([...Object.keys(prev.despesa), ...cats.map(a => a.k)])];
-      const L = ks.map(k => { const p = prev.despesa[k] || 0, v = (cats.find(a => a.k === k) || { v: 0 }).v; return { k, p, v, dif: v - p }; }).filter(a => Math.abs(a.dif) > 0.5).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 8);
-      const mx = Math.max(1, ...L.map(a => Math.abs(a.dif)));
-      mov = L.length ? L.map(a => '<div class="orc-ex-mv"><span class="orc-ex-n" title="' + esc(a.k) + '">' + esc(a.k) + '</span><span class="orc-ex-dv"><u></u>' +
-        '<i class="' + (a.dif > 0 ? 'up' : 'down') + '" style="' + (a.dif > 0 ? 'left:50%;' : 'right:50%;') + 'width:' + (Math.abs(a.dif) / mx * 50).toFixed(1) + '%"></i></span>' +
-        '<b class="' + (a.dif > 0 ? 'orc-ruim' : 'orc-bom') + '">' + sgn(a.dif) + fmtV(Math.abs(a.dif)) + '</b><small>' + (a.p ? fmtV(a.p) : '—') + ' → ' + (a.v ? fmtV(a.v) : '—') + '</small></div>').join('')
-        : '<div class="orc-ex-vazio">Sem variações em relação ao realizado de ' + (year - 1) + '.</div>';
-    }
-
-    // Viáticos por sub-categoria
-    let viat = '';
-    const vs = {}; Object.keys(subs).filter(k => k.startsWith('Viáticos\u0001')).forEach(k => Object.entries(subs[k]).forEach(([nm, v]) => { vs[nm] = (vs[nm] || 0) + soma(v); }));
-    const vl = Object.entries(vs).map(([nm, v]) => ({ nm, v })).filter(a => a.v > 0).sort((a, b) => b.v - a.v), vt = soma(vl.map(a => a.v));
-    if (vt) viat = '<section class="orc-ex-card"><h4>Viáticos por sub-categoria <small>' + fmtV(vt) + '</small></h4><div class="orc-comp">' + vl.map((a, i) => '<i style="width:' + (a.v / vt * 100).toFixed(2) + '%;background:' + ORC_CORES[i % ORC_CORES.length] + '" title="' + esc(a.nm) + ': ' + pct1(a.v / vt * 100) + '"></i>').join('') + '</div>' +
-      '<div class="orc-comp-leg">' + vl.map((a, i) => '<span><b style="background:' + ORC_CORES[i % ORC_CORES.length] + '"></b>' + esc(a.nm) + ' <em>' + pct1(a.v / vt * 100) + '</em> · ' + fmtV(a.v) + '</span>').join('') + '</div></section>';
-
-    // pontos de atenção
-    const at = [];
-    if (x.estadoBP === 'late' || x.estadoBP === 'warn') at.push(['late', 'Despesas em ' + pct1(x.pctBP) + ' do Business Plan, ' + (x.estadoBP === 'late' ? 'acima' : 'até 10% acima') + ' da meta de ' + pct1(x.meta) + ' (excesso de ' + fmtV(Math.abs(x.folga)) + ').']);
-    else if (x.estadoBP === '') at.push(['info', 'Business Plan não informado: sem ele não dá para medir as despesas contra a meta.']);
-    const neg = MESES.filter((m, i) => res[i] < -0.004);
-    if (neg.length) at.push(['late', neg.length + ' mês(es) com resultado negativo: ' + neg.join(', ') + '.']);
-    for (let i = 1, n = 0; i < 12 && n < 3; i++) {
-      if (D[i] > D[i - 1] * 1.25 && D[i] - D[i - 1] > tD * 0.04) {
-        const dif = cats.map(a => ({ k: a.k, d: catMeses('despesa', a.k)[i] - catMeses('despesa', a.k)[i - 1] })).sort((a, b) => b.d - a.d)[0];
-        at.push(['warn', 'Em ' + MESES[i] + ' as despesas sobem ' + (D[i - 1] ? pct1((D[i] / D[i - 1] - 1) * 100) : '—') + ' sobre ' + MESES[i - 1] + ' (+' + fmtV(D[i] - D[i - 1]) + ')' + (dif && dif.d > 0 ? ', principalmente por ' + esc(dif.k) + '.' : '.')]); n++;
-      }
-    }
-    if (prev.ok) {
-      cats.filter(a => prev.despesa[a.k] > 0 && a.v / prev.despesa[a.k] > 1.3 && a.v - prev.despesa[a.k] > 10000).slice(0, 3)
-        .forEach(a => at.push(['warn', esc(a.k) + ' cresce ' + pct1((a.v / prev.despesa[a.k] - 1) * 100) + ' sobre ' + (year - 1) + ' (+' + fmtV(a.v - prev.despesa[a.k]) + ').']));
-      const semOrc = Object.keys(prev.despesa).filter(k => prev.despesa[k] > 0 && !st.despesa[k]);
-      if (semOrc.length) at.push(['warn', 'Teve gasto em ' + (year - 1) + ' e não está orçada: ' + semOrc.slice(0, 4).map(esc).join(', ') + (semOrc.length > 4 ? ' e mais ' + (semOrc.length - 4) : '') + '.']);
-    }
-    if (top && tD && top.v / tD > 0.5) at.push(['info', 'Concentração: ' + esc(top.k) + ' representa ' + pct1(top.v / tD * 100) + ' do orçamento de despesas; pequenas variações nela mexem no total.']);
-    const vazias = ['despesa', 'receita'].reduce((q, t) => q + Object.keys(st[t]).reduce((z, k) => z + Object.values(st[t][k]).filter(v => !soma(v)).length, 0), 0);
-    if (vazias) at.push(['info', vazias + ' linha(s) sem nenhum valor orçado.']);
-    const atencao = at.length ? at.map(([t, m]) => '<li class="' + t + '"><i></i><span>' + m + '</span></li>').join('') : '<li class="ok"><i></i><span>Nenhum ponto de atenção: o plano está equilibrado nos critérios acompanhados.</span></li>';
-
-    return '<div class="orc-ex-manchete">' + manchete + '</div>' +
-      '<section class="orc-ex-card orc-ex-wide"><h4>Mês a mês <small><span class="lg r"></span>receitas <span class="lg d"></span>despesas <span class="lg a"></span>resultado acumulado</small></h4>' + grafico + '<p class="orc-ex-nota">Abaixo de cada mês: resultado do mês (receitas − despesas). A linha mostra o resultado acumulado no ano.</p></section>' +
-      '<div class="orc-ex-grid">' +
-      '<section class="orc-ex-card"><h4>Para onde vai o orçamento <small>por centro de custo</small></h4>' + ranking(ccs, tD, false) + '</section>' +
-      '<section class="orc-ex-card"><h4>Maiores categorias <small>' + (prev.ok ? 'com variação vs ' + (year - 1) : 'do orçamento de despesas') + '</small></h4>' + ranking(listaCats, tD, true) + '</section>' +
-      (prev.ok ? '<section class="orc-ex-card"><h4>Quem mais mudou <small>realizado ' + (year - 1) + ' → orçado ' + year + '</small></h4>' + mov + '</section>' : '') +
-      '<section class="orc-ex-card"><h4>Pontos de atenção</h4><ul class="orc-ex-at">' + atencao + '</ul></section>' +
-      '</div>' + viat;
-  };
-  const brlK = v => { const a = Math.abs(v); return a >= 1e6 ? (a / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi' : a >= 1e3 ? Math.round(a / 1e3).toLocaleString('pt-BR') + ' mil' : Math.round(a).toLocaleString('pt-BR'); };
-
   function recalc() {
     const tot = {};
     ['despesa', 'receita'].forEach(t => {
@@ -6003,6 +5936,8 @@ async function renderOrcamento() {
         const cm = grpMeses(t, k), ct = soma(cm);
         cr.querySelectorAll('[data-cm]').forEach(td => txt(td, fmtN(cm[Number(td.dataset.cm)])));
         txt(cr.querySelector('[data-ct]'), brl(ct));
+        setHTML(cr.querySelector('[data-cspark]'), sparkSVG(cm));
+        { const nl2 = grpFilhos(t, k).length, pk = Math.max(...cm); txt(cr.querySelector('[data-cnote]'), nl2 + ' linha(s)' + (ct && pk > 0 ? ' · pico ' + MESES[cm.indexOf(pk)] : '')); }
         const sh = totalT ? ct / totalT * 100 : 0;
         txt(cr.querySelector('[data-cshare]'), totalT ? pct1(sh) : '—');
         const barra = cr.querySelector('[data-cbar]'); if (barra) barra.style.width = Math.min(100, sh).toFixed(1) + '%';
@@ -6015,14 +5950,22 @@ async function renderOrcamento() {
           const v = st[t][tr.dataset.cat][tr.dataset.cc], s = soma(v);
           txt(tr.querySelector('[data-rt]'), brl(s));
           txt(tr.querySelector('[data-rshare]'), ct ? pct1(s / ct * 100) : '—');
+          setHTML(tr.querySelector('[data-rspark]'), sparkSVG(v));
+          txt(tr.querySelector('[data-note]'), leituraLinha(v));
+          const vmx = Math.max(0, ...v);
           tr.querySelectorAll('td.orc-cel').forEach((td, i) => {
             const b = base[t] && base[t][tr.dataset.cat] && base[t][tr.dataset.cat][tr.dataset.cc] ? base[t][tr.dataset.cat][tr.dataset.cc][i] : 0;
             td.classList.toggle('orc-alt', Math.abs(v[i] - b) > 0.004);
+            td.style.setProperty('--h', vmx ? (v[i] / vmx).toFixed(2) : '0');
+            const mu = mudanca(v, i);
+            td.classList.toggle('orc-mv-up', !!mu && mu.dir === 'up'); td.classList.toggle('orc-mv-dn', !!mu && mu.dir === 'down');
+            if (mu) td.title = mu.txt; else td.removeAttribute('title');
           });
         });
       });
       tabela.querySelectorAll('[data-fm]').forEach(td => txt(td, fmtN(mT[Number(td.dataset.fm)])));
       txt(tabela.querySelector('[data-ft]'), brl(totalT));
+      setHTML(tabela.querySelector('[data-fspark]'), sparkSVG(mT));
       if (mostraPrev) {
         const pvT = soma(Object.values(prev[t]));
         txt(tabela.querySelector('[data-fprev]'), pvT ? brl(pvT) : '—');
@@ -6107,8 +6050,6 @@ async function renderOrcamento() {
           <tr><td class="orc-c1">Resultado acumulado</td>${ac.map(v => `<td class="num ${v < -0.004 ? 'orc-ruim' : ''}">${v ? (v < 0 ? '−' : '') + fmtN(Math.abs(v)) : '—'}</td>`).join('')}<td class="num orc-tot"></td></tr>
           <tr><td class="orc-c1">Margem (resultado ÷ receitas)</td>${res.map((v, i) => `<td class="num">${R[i] ? pct1(v / R[i] * 100) : '—'}</td>`).join('')}<td class="num orc-tot">${tR ? pct1(tRes / tR * 100) : '—'}</td></tr>
         </tbody></table></div>`;
-
-    c.querySelector('#orc-exec').innerHTML = orcExecHTML({ R, D, res, ac, tR, tD, tRes, pctBP, meta, estadoBP, folga });
 
     // ---- barra de alterações não salvas ----
     const n = sujos();

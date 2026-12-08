@@ -168,3 +168,9 @@
 - Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_visao_executiva.js.
 - Teste (mock local, visual Novo, 1700 px): 6 blocos renderizados, números conferem com as abas; erro de console visto é de RH (rhChecarAniversarios) por limitação do mock, fora desta mudança.
 - Pendente: validar com os dados reais de 2027; exportações não incluem a nova visão; avaliar levar o mesmo estilo executivo para Orçado x Realizado.
+
+## 2026-12-08 — Orçamento Anual: Visão executiva retirada e tabela mais explicativa
+- Solicitante: Marcelo Argolo. (1) Não precisa da Visão executiva agora (pedirá depois, mais estruturada): removida de public/app.js e CSS (estado restaurado ao do commit anterior a cfcc994; o script scripts/2026-12-08_orcamento_visao_executiva.js fica guardado para reuso). (2) Pediu melhorar a tabela de Despesas e Receitas, com "muito número sem explicação".
+- Ações na grade: leitura em texto sob cada linha ("Fixo · R$ 10.000/mês", "4× de R$ 5.000 · Mar, Jun, Set, Dez", "Pontual · só em Mai", "Média ... · pico em Mai", "oscila de ... a ..."), recalculada ao digitar; nova coluna "Perfil" (mini-gráfico dos 12 meses) em linhas, grupos, sub-linhas e total; mapa de calor nas células (mais forte = maior valor da linha); marcador ▲▼ nas células que mudam ≥5% vs mês anterior (vermelho = piora em despesa, verde = melhora; invertido em receita) com explicação no tooltip; cabeçalho do grupo mostra o mês de pico; coluna do nome mais larga (262 px).
+- Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_tabela_legivel.js.
+- Teste (mock, visual Novo, 1900 px): notas, sparklines (20), calor e marcadores aparecem; ao digitar 9.000 em Mai de Tecnologia a leitura mudou para "Média R$ 2.417/mês · pico em Mai" e a célula ganhou o marcador "Começa em Mai". Não testado com dados reais de 2027.
