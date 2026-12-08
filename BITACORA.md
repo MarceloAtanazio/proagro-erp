@@ -135,3 +135,8 @@
 - Solicitante: Marcelo Argolo (autorizou expressamente rodar a migração). Ação: executada no SQL Editor do Supabase de produção (via Chrome, sem credenciais do banco no ambiente) a criação da tabela vazia erp_budget_subs (supabase/migrations/2026-12-08-orcamento-subcategorias.sql). Na janela de aviso do Supabase escolhi "Run and enable RLS", como nas migrações recentes (rh-movimentacoes, viaticos-reprovadas-flash).
 - Conferência: SELECT retornou 0 linhas e relrowsecurity = true. Detalhamento de Viáticos no Orçamento liberado.
 - Pendente: teste com gravação real pelo Marcelo; comparativo por sub-categoria com o realizado (opcional).
+
+## 2026-12-08 — Modal "Detalhar" do Orçamento mais largo
+- Solicitante: Marcelo Argolo (captura mostrava JAN–MAI cortados e rolagem lateral). Ação: modal passa a até 1560 px (97% da tela), tabela com layout fixo (nome 210 px, 12 meses iguais, total 128, ações 118), campos ocupando a célula inteira.
+- Teste (mock local, janela 1900 px): sem rolagem lateral (scrollWidth = clientWidth), os 12 meses, total e botões →12/× visíveis.
+- Arquivos: public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_subcategorias_largura.js.
