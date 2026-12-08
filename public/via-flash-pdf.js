@@ -235,6 +235,15 @@
       try {
         const out = await lerArquivo(f, t => { box.innerHTML = `<div class="empty">${E(t)}</div>`; });
         pdf = out.pdf; lido = out.resultado;
+        // Trava: só sobe o PDF do colaborador e da OT desta comprovação. O nome vem de DENTRO do PDF; a OT só existe no nome do arquivo.
+        const bloqueios = [];
+        const toks = x => SEM(x).split(' ').filter(Boolean), a = toks(lido.cabecalho.colaborador), b = toks(s.colaborador_name);
+        if (!a.length) bloqueios.push('Não consegui ler o nome do colaborador dentro do PDF.');
+        else if (!(a.every(t => b.includes(t)) || b.every(t => a.includes(t)))) bloqueios.push(`O PDF é de "${lido.cabecalho.colaborador}", mas esta comprovação é de "${s.colaborador_name}".`);
+        const otArq = (typeof parseFlashFilename === 'function' ? parseFlashFilename(f.name).ot : null), otSol = String(s.ordem_trabalho || '').match(/\d+/);
+        if (!otArq) bloqueios.push('O nome do arquivo não traz o número da OT (ex.: "Nome - OT 203.pdf"). Renomeie o arquivo para poder importar.');
+        else if (!otSol || Number(otArq) !== Number(otSol[0])) bloqueios.push(`O arquivo é da OT ${otArq}, mas esta comprovação é da OT ${s.ordem_trabalho || '(sem número)'}.`);
+        if (bloqueios.length) { pdf = null; lido = null; linhas = []; box.innerHTML = `<div class="alert-item late" style="margin:12px 0">🚫 ${bloqueios.map(E).join('<br>🚫 ')}<br><br>Importação bloqueada: o PDF precisa ser do mesmo colaborador e da mesma OT.</div>`; return toast(bloqueios[0]); }
         if (!lido.despesas.length) throw new Error('Não encontrei despesas neste PDF. Confira se é o PDF "Prestação de conta" do Flash.');
         lote = await flashHashArquivo(f);
         // O que já está lançado: mesmo ID do Flash (não duplica) ou mesma data e valor sem ID (vincula, em vez de lançar de novo).

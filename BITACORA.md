@@ -60,3 +60,9 @@
 - Testes: leitor validado com o PDF da OT 203 (9 despesas, R$ 1.302,46, nome/CPF/período) via pdftotext e via pdf.js real; fluxo completo no navegador com API simulada (8 lançadas + 1 vinculada, 9 comprovantes, ~1 MB no total vs. 1,6 MB do PDF). Não testado com gravação real em produção nem com PDF de status Reprovada/Aberta/Cancelada (sem amostra).
 - Problemas: o texto do pdf.js vem agrupado diferente do pdftotext (nome e estabelecimento em linhas separadas): parser ajustado para os dois formatos.
 - Pendente: aplicar a migração no Supabase (conector indisponível; rodar o SQL no SQL Editor) antes de usar o botão; testar com PDF real em produção e com amostra que tenha Reprovada; decisão sobre armazenamento de anexos no Supabase segue aberta.
+
+## 2026-12-08 — Importação do PDF do Flash: trava por colaborador e OT
+- Solicitante: Marcelo Argolo (só permitir subir o PDF do colaborador e da OT da comprovação).
+- Ação: ao escolher o PDF, o nome lido dentro do PDF deve bater com o colaborador (todas as palavras de um nome contidas no outro) e o nº da OT no nome do arquivo deve ser igual ao da solicitação; senão a tela bloqueia e explica. Arquivo sem OT no nome também é bloqueado (o PDF não traz a OT no conteúdo).
+- Arquivo: public/via-flash-pdf.js. Teste: apenas sintaxe; lógica simples, sem teste no navegador.
+- Pendente: aplicar a migração do Supabase (ver entrada anterior).
