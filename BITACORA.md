@@ -101,3 +101,10 @@
 - Observação: a contagem do dia (207 anexos/87,7 MB) era um pouco maior que a do backup (201): 6 anexos haviam sido removidos entre as leituras; a exclusão foi por ID, então nada fora do backup foi apagado.
 - Arquivos: scripts/2026-12-08_backup_comprovantes_viaticos.js, scripts/2026-12-08_excluir_anexos_despesas_viaticos.sql, scripts/2026-12-08_verifica_zip_backup_comprovantes.ps1. Execução via navegador porque não há conector/credenciais do banco no ambiente.
 - Pendente: Marcelo guardar o ZIP em local seguro (pasta C:\zv, cópia extraída por mim, pode ser apagada); decidir o restante (RH 170 MB, odômetro 41 MB etc.: Storage/Pro/compressão); prazo do aviso do Supabase: 23/12/2026.
+
+## 2026-12-08 — Análise geral de armazenamento (somente leitura)
+- Solicitante: Marcelo Argolo. Objetivo: diagnóstico de como está o armazenamento após a exclusão dos comprovantes de viáticos.
+- Ações: consulta de leitura no SQL Editor do Supabase (nada alterado). Resultado: banco 324 MB de 500 MB; erp_attachments 301,1 MB (93%); erp_viaticos_solicitacoes 4,5 MB; outros schemas 1,7 MB. Anexos por origem: rh_doc 305 arq/170,2 MB; viatico_km 94/41,3; payable 437/57,3 (comprovante 25,2, aprovacao 15,2, boleto 13,2, nota 2,0, outro 1,7); rh_admissao_doc 18/10,6; colab_seguro 13/10,2; colab_cnh 13/3,4; colab_veiculo 16/1,2; contrato 1/0,5. Crescimento mensal: jul 5,0; ago 13,0; set 19,0; out 152,3; nov 92,7; dez (parcial) 12,7 MB.
+- Observação: faixa do Supabase continua avisando excesso de cota no ciclo anterior, com restrição a partir de 23/12/2026; Storage (1 GB no plano Free) ainda 0% usado.
+- Arquivo: scripts/2026-12-08_analise_armazenamento.sql. Execução via navegador (sem credenciais do banco no ambiente).
+- Pendente: decisão do Marcelo (Pro, compressão no upload, migrar anexos para Storage, deduplicar).
