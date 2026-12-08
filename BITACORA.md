@@ -108,3 +108,11 @@
 - Observação: faixa do Supabase continua avisando excesso de cota no ciclo anterior, com restrição a partir de 23/12/2026; Storage (1 GB no plano Free) ainda 0% usado.
 - Arquivo: scripts/2026-12-08_analise_armazenamento.sql. Execução via navegador (sem credenciais do banco no ambiente).
 - Pendente: decisão do Marcelo (Pro, compressão no upload, migrar anexos para Storage, deduplicar).
+
+## 2026-12-08 — Compressão de fotos no envio de anexos
+- Solicitante: Marcelo Argolo. Objetivo: reduzir o crescimento do banco comprimindo no upload.
+- Ações: novo public/anexo-compressao.js (fotos JPEG/PNG/WebP ≥150 KB: máx. 1600 px, JPEG q0,72; só usa se ficar ≥10% menor; falha → envia original; PDFs intactos); api() em public/app.js chama o compressor em todo POST /api/attachments/:tipo/:id (cobre RH, odômetro, contas a pagar, CNH/seguro, comprovantes); public/index.html carrega o script antes do app.js.
+- Teste (navegador, página isolada): foto sintética 4000×3000 de 1,9 MB → 0,2 MB, nome .jpg; PDF não alterado; PNG de ruído puro mantido (não compensa). Não testado ainda com upload real no ERP.
+- Decisão: não comprime PDFs (RH é o maior grupo, 170 MB; falta saber quanto é PDF vs foto); anexos antigos não foram recomprimidos.
+- Arquivos: public/anexo-compressao.js, public/app.js, public/index.html, scripts/2026-12-08_servidor_teste_compressao.js.
+- Pendente: medir PDF vs imagem no banco; decidir recompressão dos antigos e compressão de PDF.

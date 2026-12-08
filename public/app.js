@@ -126,11 +126,13 @@ async function api(path, opts = {}) {
     toast('Você tem acesso somente leitura nesta seção.');
     throw new Error('Acesso somente leitura nesta seção.');
   }
+  let corpo = opts.body;
+  if (method === 'POST' && corpo && corpo.data && window.comprimirAnexoBody) corpo = await window.comprimirAnexoBody(path, corpo);
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
     credentials: 'same-origin',
     ...init,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
+    body: corpo ? JSON.stringify(corpo) : undefined
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.includes('/auth/')) { showLogin(); throw new Error('Sessão expirada'); }
