@@ -8014,6 +8014,7 @@ async function viewSolicitacao(id) {
     ${!finalizada && !somenteLeitura ? `
     <div style="margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap">
       <button class="btn" id="btn-import-flash" type="button">📥 Importar lançamentos do Flash (Excel)</button>
+      ${typeof viaFlashPdfModal === 'function' ? '<button class="btn primary" id="btn-import-flash-pdf" type="button" title="Lê o PDF de prestação de contas do Flash: despesas, status (Finalizada = aprovada) e comprovantes comprimidos">📄 Importar prestação (PDF do Flash)</button>' : ''}
       ${despesas.length ? `<button class="btn danger-ghost" id="btn-limpar-desp" type="button" title="Apaga todos os lançamentos desta comprovação, para importar de novo do zero">🗑 Limpar os ${despesas.length} lançamento(s)</button>` : ''}
     </div>
     <div class="field-row" style="align-items:flex-end">
@@ -8029,7 +8030,7 @@ async function viewSolicitacao(id) {
     <div class="table-wrap" style="margin-top:10px"><table>
       <thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th class="actions">Ações</th></tr></thead>
       <tbody>${despesas.map(d => `<tr>
-        <td>${brDate(d.data)}</td><td>${DESP_CAT_LABEL[d.categoria]}</td><td>${esc(d.descricao || '—')}</td>
+        <td>${brDate(d.data)}</td><td>${DESP_CAT_LABEL[d.categoria]}</td><td>${esc(d.descricao || '—')}${d.flash_exp_id ? `<small class="fl-aviso" style="color:var(--muted)">Flash ${esc(d.flash_exp_id)}${d.flash_status === 'Finalizada' ? ' · aprovada' : d.flash_status ? ' · ' + esc(d.flash_status.toLowerCase()) : ''}</small>` : ''}</td>
         <td class="num">${brl(d.valor)}</td>
         <td class="actions">
           <button class="btn sm att-btn" data-att="${d.id}">📎</button>
@@ -8175,6 +8176,7 @@ async function viewSolicitacao(id) {
 
   if (!finalizada && !somenteLeitura) {
     $('#btn-import-flash').onclick = () => importarFlashModal(s);
+    const btnFlashPdf = $('#btn-import-flash-pdf'); if (btnFlashPdf) btnFlashPdf.onclick = () => viaFlashPdfModal(s);
     // Saida para importacao que saiu errada: em vez de apagar linha por linha,
     // zera a comprovacao e permite subir o arquivo de novo. A confirmacao diz
     // quantos lancamentos e quanto valor saem, porque isso mexe no comprovado.

@@ -357,6 +357,7 @@ const AUDIT_MAP = {
   'DELETE /api/viaticos/solicitacoes/:id': req => `Excluiu a solicitação de viático ID ${req.params.id}`,
   'POST /api/viaticos/solicitacoes/:id/despesas': req => `Lançou despesa de viático (${req.body.categoria}, ${fmtBRL(req.body.valor)}) na solicitação ID ${req.params.id}`,
   'PUT /api/viaticos/despesas/:id': req => `Editou a despesa de viático ID ${req.params.id} (${req.body.categoria}, ${fmtBRL(req.body.valor)})`,
+  'PATCH /api/viaticos/despesas/:id/flash': req => `Vinculou a despesa de viático ID ${req.params.id} ao ${req.body.flash_exp_id} do Flash (${req.body.flash_status})`,
   'DELETE /api/viaticos/despesas/:id': req => `Excluiu a despesa de viático ID ${req.params.id}`,
   'DELETE /api/viaticos/solicitacoes/:id/despesas': (req, body) => body && body.removidas
     ? `Limpou as despesas da solicitação de viático ID ${req.params.id}: ${body.removidas} lançamento(s), ${fmtBRL(body.total)}`
@@ -7641,6 +7642,17 @@ app.post('/api/viaticos/solicitacoes/:id/liberar-comprovacao', requireAuth, requ
 }));
 
 // ---- Despesas (itens de comprovação) ----
+// As colunas flash_exp_id/flash_status vêm da migração 2026-12-08-viaticos-despesa-flash-pdf.sql. Enquanto ela não foi aplicada, o
+// lançamento comum segue como sempre e só a importação do PDF do Flash é recusada, com a explicação (consulta cacheada por 1 min).
+let _flashCols = { ok: false, em: 0 };
+async function despesaTemColunasFlash() {
+  if (_flashCols.ok) return true;
+  if (Date.now() - _flashCols.em < 60000) return false;
+  const r = await query(`SELECT COUNT(*)::int AS c FROM information_schema.columns WHERE table_name='erp_viaticos_despesas' AND column_name IN ('flash_exp_id','flash_status')`);
+  _flashCols = { ok: r[0].c === 2, em: Date.now() };
+  return _flashCols.ok;
+}
+const MSG_SEM_COLUNAS_FLASH = 'A importação do PDF do Flash precisa de uma atualização do banco (migração 2026-12-08-viaticos-despesa-flash-pdf.sql). Peça para aplicá-la e tente de novo.';
 app.get('/api/viaticos/solicitacoes/:id/despesas', requireAuth, requireViewAny(['viaticos']), h(async (req, res) => {
   const escopo = await viaticosEscopo(req.user);
   if (escopo) {
@@ -7657,8 +7669,17 @@ app.post('/api/viaticos/solicitacoes/:id/despesas', requireAuth, requireEdit('vi
   if (!isDate(b.data)) return res.status(400).json({ error: 'Data inválida.' });
   const valor = Number(b.valor);
   if (!isFinite(valor) || valor <= 0) return res.status(400).json({ error: 'Valor deve ser maior que zero.' });
-  const ins = await query(`INSERT INTO erp_viaticos_despesas (solicitacao_id, categoria, data, valor, descricao)
-    VALUES ($1,$2,$3,$4,$5) RETURNING id`, [await raizFamilia(req.params.id), b.categoria, b.data, valor, sanitize(b.descricao)]);
+  // Importação do PDF do Flash: o ID da despesa (EXP-xxxx) é único; reenviar o mesmo PDF não duplica (o índice parcial é a garantia).
+  const expId = typeof b.flash_exp_id === 'string' && /^EXP-\d{1,12}$/.test(b.flash_exp_id) ? b.flash_exp_id : null;
+  const fStatus = expId && ['Finalizada', 'Aberta', 'Reprovada', 'Cancelada'].includes(b.flash_status) ? b.flash_status : null;
+  if (expId && !(await despesaTemColunasFlash())) return res.status(409).json({ error: MSG_SEM_COLUNAS_FLASH });
+  const ins = expId
+    ? await query(`INSERT INTO erp_viaticos_despesas (solicitacao_id, categoria, data, valor, descricao, flash_exp_id, flash_status)
+        VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (flash_exp_id) WHERE flash_exp_id IS NOT NULL DO NOTHING RETURNING id`,
+        [await raizFamilia(req.params.id), b.categoria, b.data, valor, sanitize(b.descricao), expId, fStatus])
+    : await query(`INSERT INTO erp_viaticos_despesas (solicitacao_id, categoria, data, valor, descricao)
+        VALUES ($1,$2,$3,$4,$5) RETURNING id`, [await raizFamilia(req.params.id), b.categoria, b.data, valor, sanitize(b.descricao)]);
+  if (!ins.length) return res.json({ ok: true, duplicada: true });
   res.json({ ok: true, id: ins[0].id });
 }));
 
@@ -7670,6 +7691,19 @@ app.put('/api/viaticos/despesas/:id', requireAuth, requireEdit('viaticos'), h(as
   if (!isFinite(valor) || valor <= 0) return res.status(400).json({ error: 'Valor deve ser maior que zero.' });
   await query(`UPDATE erp_viaticos_despesas SET categoria=$1, data=$2, valor=$3, descricao=$4 WHERE id=$5`,
     [b.categoria, b.data, valor, sanitize(b.descricao), req.params.id]);
+  res.json({ ok: true });
+}));
+
+// Vincula uma despesa já lançada (ex.: pelo Excel) ao ID e status do Flash lidos do PDF, sem lançar de novo.
+app.patch('/api/viaticos/despesas/:id/flash', requireAuth, requireEdit('viaticos'), h(async (req, res) => {
+  const b = req.body || {};
+  if (typeof b.flash_exp_id !== 'string' || !/^EXP-\d{1,12}$/.test(b.flash_exp_id)) return res.status(400).json({ error: 'ID do Flash inválido.' });
+  if (!['Finalizada', 'Aberta', 'Reprovada', 'Cancelada'].includes(b.flash_status)) return res.status(400).json({ error: 'Status do Flash inválido.' });
+  if (!(await despesaTemColunasFlash())) return res.status(409).json({ error: MSG_SEM_COLUNAS_FLASH });
+  try {
+    const up = await query('UPDATE erp_viaticos_despesas SET flash_exp_id=$1, flash_status=$2 WHERE id=$3 AND flash_exp_id IS NULL RETURNING id', [b.flash_exp_id, b.flash_status, req.params.id]);
+    if (!up.length) return res.status(409).json({ error: 'A despesa não existe ou já está ligada a um ID do Flash.' });
+  } catch (e) { if (e && e.code === '23505') return res.status(409).json({ error: 'Este ID do Flash já está em outra despesa.' }); throw e; }
   res.json({ ok: true });
 }));
 
