@@ -161,3 +161,10 @@
 - Teste (mock, visual Novo, 1900 px, 7 sub-categorias): 8 sub-linhas (composição + 7), recolhe para 0 e reabre.
 - Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_subcategorias_visual.js.
 - Fora do escopo: exportações do Orçamento (Excel/PDF) não foram alteradas.
+
+## 2026-12-08 — Orçamento Anual: aba "Visão executiva"
+- Solicitante: Marcelo Argolo (queria a página inteira mais executiva e analítica, não só a tabela; o pedido anterior de "melhorar a visualização" era geral, não só de Viáticos).
+- Ação: nova aba "Visão executiva" (primeira e padrão; Despesas/Receitas/Resultado continuam como estavam para edição) com: manchete em texto (gasto, receita, sobra/déficit, margem, categoria dominante, variação vs realizado do ano anterior); gráfico mês a mês (receitas x despesas, pico em vermelho, resultado do mês e linha de resultado acumulado); "Para onde vai o orçamento" por centro de custo; "Maiores categorias" com % e variação vs ano anterior e marca dos 80% (Pareto); "Quem mais mudou" (realizado ano anterior → orçado, barra divergente); "Pontos de atenção" automáticos (BP acima da meta ou não informado, meses negativos, saltos mensais >25%, categorias com +30% vs ano anterior, gasto anterior não orçado, concentração >50%, linhas vazias); composição de Viáticos por sub-categoria. Recalculado a cada digitação, sem novas chamadas de API.
+- Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_visao_executiva.js.
+- Teste (mock local, visual Novo, 1700 px): 6 blocos renderizados, números conferem com as abas; erro de console visto é de RH (rhChecarAniversarios) por limitação do mock, fora desta mudança.
+- Pendente: validar com os dados reais de 2027; exportações não incluem a nova visão; avaliar levar o mesmo estilo executivo para Orçado x Realizado.

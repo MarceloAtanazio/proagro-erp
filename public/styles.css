@@ -2250,3 +2250,40 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .orc-comp-leg b { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .orc-comp-leg em { font-style: normal; font-weight: 700; color: var(--ink, inherit); margin-left: 2px; }
 .orc-grid tr.orc-sub-fechada { display: none; }
+
+/* Orçamento: Visão executiva */
+.orc-ex-manchete { font-size: 15.5px; line-height: 1.6; padding: 18px 22px; margin-bottom: 14px; border-radius: 18px; border: 1px solid var(--line, #ddd); background: linear-gradient(135deg, color-mix(in srgb, var(--verde-500, #2e7d32) 9%, var(--card, #fff)), var(--card, #fff) 70%); color: var(--ink-2, inherit); }
+.orc-ex-manchete b { color: var(--ink, inherit); }
+.orc-ex-card { background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 18px; padding: 18px 20px; min-width: 0; }
+.orc-ex-card h4 { margin: 0 0 12px; font-size: 14px; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.orc-ex-card h4 small { font-weight: 500; font-size: 11.5px; color: var(--muted, #888); }
+.orc-ex-wide { margin-bottom: 14px; }
+.orc-ex-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+@media (max-width: 1000px) { .orc-ex-grid { grid-template-columns: 1fr; } }
+.orc-ex-svg { width: 100%; height: auto; display: block; }
+.orc-ex-svg .ex-r { fill: #2e7d32; } .orc-ex-svg .ex-d { fill: #f9a825; } .orc-ex-svg .ex-d.pico { fill: #e53935; }
+.orc-ex-svg .ex-base { stroke: var(--line, #ccc); } .orc-ex-svg .ex-zero { stroke: var(--muted, #999); stroke-dasharray: 4 4; opacity: .6; }
+.orc-ex-svg .ex-ac { fill: none; stroke: #1e88e5; stroke-width: 2.2; } .orc-ex-svg .ex-acp { fill: #1e88e5; }
+.orc-ex-svg text { font-size: 11px; fill: var(--muted, #888); text-anchor: middle; }
+.orc-ex-svg .ex-m { font-weight: 600; } .orc-ex-svg .ex-rs { font-size: 10px; } .orc-ex-svg .ex-rs.neg { fill: #e53935; } .orc-ex-svg .ex-rs.pos { fill: #2e7d32; }
+.orc-ex-svg .ex-pico { fill: #e53935; font-weight: 700; }
+.orc-ex-nota { margin: 6px 0 0; font-size: 11.5px; color: var(--muted, #888); }
+.lg { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 10px; } .lg.r { background: #2e7d32; } .lg.d { background: #f9a825; } .lg.a { background: #1e88e5; }
+.orc-ex-row { display: grid; grid-template-columns: minmax(90px, 1.3fr) minmax(60px, 1fr) auto 52px auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13px; }
+.orc-ex-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orc-ex-b { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--muted, #888) 16%, transparent); overflow: hidden; }
+.orc-ex-b i { display: block; height: 100%; border-radius: 999px; background: var(--verde-500, #2e7d32); }
+.orc-ex-row b { font-variant-numeric: tabular-nums; text-align: right; } .orc-ex-row em { font-style: normal; color: var(--muted, #888); text-align: right; font-variant-numeric: tabular-nums; }
+.orc-ex-d { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--muted, #888) 14%, transparent); min-width: 54px; text-align: center; }
+.orc-ex-d.up { color: #c62828; background: color-mix(in srgb, #e53935 12%, transparent); } .orc-ex-d.down { color: #2e7d32; background: color-mix(in srgb, #2e7d32 12%, transparent); } .orc-ex-d.novo { color: #1e88e5; background: color-mix(in srgb, #1e88e5 12%, transparent); }
+.orc-ex-p80 { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #888); border-top: 1px dashed var(--line, #ccc); margin: 4px 0; padding-top: 4px; }
+.orc-ex-mv { display: grid; grid-template-columns: minmax(90px, 1.1fr) 1.2fr auto; grid-template-areas: "n bar v" "n bar s"; gap: 0 12px; align-items: center; padding: 6px 0; font-size: 13px; }
+.orc-ex-mv .orc-ex-n { grid-area: n; } .orc-ex-mv .orc-ex-dv { grid-area: bar; } .orc-ex-mv b { grid-area: v; text-align: right; font-variant-numeric: tabular-nums; } .orc-ex-mv small { grid-area: s; text-align: right; color: var(--muted, #888); font-size: 11px; }
+.orc-ex-dv { position: relative; height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--muted, #888) 12%, transparent); }
+.orc-ex-dv u { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted, #888); opacity: .6; }
+.orc-ex-dv i { position: absolute; top: 0; bottom: 0; border-radius: 999px; } .orc-ex-dv i.up { background: #e53935; } .orc-ex-dv i.down { background: #2e7d32; }
+.orc-ex-at { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.orc-ex-at li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--muted, #888) 8%, transparent); }
+.orc-ex-at li i { flex: none; width: 9px; height: 9px; border-radius: 50%; margin-top: 5px; background: var(--muted, #888); }
+.orc-ex-at li.late i { background: #e53935; } .orc-ex-at li.warn i { background: #f9a825; } .orc-ex-at li.ok i { background: #2e7d32; } .orc-ex-at li.info i { background: #1e88e5; }
+.orc-ex-vazio { font-size: 13px; color: var(--muted, #888); }
