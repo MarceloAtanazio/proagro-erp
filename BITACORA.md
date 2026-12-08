@@ -45,3 +45,9 @@
 - Arquivos: api/index.js, public/app.js, scripts/2026-12-07_pagar_comprovante_compartilhado.js. Sem migração.
 - Teste local com API simulada: alternância das caixas por tipo, candidatos corretos, contagem de selecionados. Não testado com gravação real em produção.
 - Pendente: conferir com um comprovante real; a coluna "Aprov." da tabela segue só da aprovação (não há coluna de comprovante).
+
+## 2026-12-08 — Análise: PDF de prestação de contas do Flash como substituto do Excel (OT 203)
+- Solicitante: Marcelo Argolo (o Excel do Flash perdeu a coluna "Prestação de Contas"; validar se o PDF da prestação serve de substituto e se dá para comprimir na importação).
+- Análise (somente leitura; nenhum arquivo do projeto alterado): PDF de 15 páginas, 1,6 MB, com texto pesquisável. Pág. 1: cabeçalho (período, colaborador, CPF, cargo), totais por status (Abertas/Finalizadas/Reprovadas/Canceladas) e resumo por categoria; depois, uma página por despesa (ID EXP-xxxx, data, estabelecimento, valor, categoria, etiqueta, projeto, centro de custos, STATUS, comentário) seguida, quando existe, de página(s) do comprovante (imagem, ou NFS-e em PDF). Conferência feita: as 9 despesas somam R$ 1.302,46 = total de Finalizadas, e as categorias batem com o resumo. Só 5 das 9 despesas têm comprovante anexado no PDF. O campo "Aprovado por" veio vazio no texto extraído.
+- Conclusão: serve como substituto e traz mais que o Excel (status por despesa, ID único, comentário, comprovantes); riscos: layout pode mudar (Flash em mudança), anexos ligados à despesa só pela ordem das páginas, "Aprovado por" sem nome. Ver resposta ao solicitante para recomendação e próximos passos.
+- Pendente: decisão do Marcelo para construir a importação por PDF (precisa de migração para guardar o ID EXP e o status Flash por despesa).
