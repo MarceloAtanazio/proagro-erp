@@ -188,3 +188,10 @@
 - Arquivos: public/via-flash-pdf.js; scripts/2026-12-09_flash_pdf_id_tolerante.js, scripts/2026-12-09_teste_flash_id_variantes.js.
 - Testes: PDF da OT 203 continua OK (9 despesas, soma confere); 2 variantes sintéticas OK.
 - Pendente: reimportar o PDF da OT 211 após o deploy; se ainda falhar, obter o PDF para ajustar.
+
+## 2026-12-09 — Importação PDF do Flash: duas despesas na mesma página (causa real do EXP-1499)
+- Solicitante: Marcelo Argolo. Com o PDF real da OT 211 (Luiz Suzuki): a pág. 4 traz EXP-1506 e EXP-1499 juntas; o leitor lia só uma despesa por página. Resumo do PDF R$ 975,31 x lido 961,71 (diferença = 13,60 do EXP-1499).
+- Ação: cada página é dividida em blocos iniciados por "ID da despesa"; cada bloco vira uma despesa. As duas ficam com a mesma página como comprovante.
+- Arquivos: public/via-flash-pdf.js; scripts/2026-12-09_flash_pdf_duas_por_pagina.js.
+- Teste: OT 211 = 20 despesas, R$ 975,31, validação OK; OT 203 segue OK; variantes sintéticas OK.
+- Pendente: reimportar a OT 211 após o deploy; o comprovante anexado às duas despesas da pág. 4 será a mesma página (contém os dois recibos).

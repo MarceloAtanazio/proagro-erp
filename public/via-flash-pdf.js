@@ -30,7 +30,14 @@
     if (mPer) cab.periodo = [mPer[1], mPer[2]];
     const despesas = [];
     let atual = null;
-    paginas.forEach((linhas, idx) => {
+    // uma página pode trazer mais de uma despesa: cada "ID da despesa" abre um bloco
+    const unidades = [];
+    paginas.forEach((l, idx) => {
+      const ix = []; l.forEach((x, i) => { if (/ID da despesa/i.test(x)) ix.push(i); });
+      if (ix.length < 2) unidades.push({ linhas: l, idx });
+      else ix.forEach((a, k) => unidades.push({ linhas: l.slice(a, k + 1 < ix.length ? ix[k + 1] : undefined), idx }));
+    });
+    unidades.forEach(({ linhas, idx }) => {
       const txt = linhas.join('\n');
       let mId = txt.match(/^\s*(EXP-\d+)\s+(\d{2})\/(\d{2})\/(\d{4})\s*(.*?)\s*R\$\s*([\d.]+,\d{2})/m);
       // plano B: ID, data e valor em linhas/colunas separadas (estabelecimento longo, quebra de linha, texto depois do valor…)
