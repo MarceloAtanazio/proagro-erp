@@ -180,3 +180,11 @@
 - Ações: removida a coluna Perfil (cabeçalho, linhas, grupos, sub-linhas de Viáticos e total); células de mês com largura mínima de 86 px (números como 1.008.000 estavam cortados); texto do cabeçalho de grupo ("N linha(s) · pico Mês") passa a quebrar linha em vez de truncar. Mantidos: leitura em texto, calor, ▲▼.
 - Arquivos: public/app.js, public/styles.css, public/tema-orcamento.css, scripts/2026-12-08_orcamento_remove_perfil.js.
 - Pendente: validação visual no ERP real (só conferido o código/sintaxe, não a tela).
+
+## 2026-12-09 — Importação PDF do Flash: EXP-1499 (OT 211) não reconhecida
+- Solicitante: Marcelo Argolo. Problema: PDF da OT 211 (importado por outra pessoa; não disponível localmente) tem a despesa EXP-1499 e o sistema não a reconhecia.
+- Diagnóstico: sem o PDF, por leitura do código. A leitura exigia "EXP-… data estabelecimento R$ valor" numa única linha terminando no valor; qualquer texto depois do valor (ex.: status) ou ID/data/valor em linhas separadas fazia a página ser ignorada e tratada em silêncio como comprovante da despesa anterior. Causa exata NÃO confirmada com o arquivo real.
+- Ações: removida a exigência de fim de linha; plano B que busca ID, data e valor separadamente na página; aviso explícito "Página N parece ser de uma despesa, mas não consegui ler" quando mesmo assim falhar.
+- Arquivos: public/via-flash-pdf.js; scripts/2026-12-09_flash_pdf_id_tolerante.js, scripts/2026-12-09_teste_flash_id_variantes.js.
+- Testes: PDF da OT 203 continua OK (9 despesas, soma confere); 2 variantes sintéticas OK.
+- Pendente: reimportar o PDF da OT 211 após o deploy; se ainda falhar, obter o PDF para ajustar.
