@@ -273,3 +273,6 @@
 - Ações: topo com altura fixa (40 px), área central esticada, destaques (Atingimento e % sobre as vendas) com mesma altura/posição, barras e rodapés com mesma altura (40 px) nos dois cartões.
 - Arquivos: public/tema-orcamento.css, scripts/2026-12-10_cartoes_alinhados.css.
 - Teste: mock local a 1700 px; medido por JS: cartões, topos, destaques, barras e rodapés com topo/base idênticos (diferença 0 px). Não testado em outras larguras.
+
+## 2026-12-10 — Decisão: Endossadas ficam fora das vendas realizadas
+- Solicitante: Marcelo Argolo. Após conferir, confirmou que as propostas "Endossada" (3, R$ 599.773,91, incl. apólice 539) NÃO entram no realizado. Regra vigente mantida (Aprovada + Suscrito; Prêmio total). Nenhuma alteração de código.
