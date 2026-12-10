@@ -1,0 +1,4 @@
+
+/* botão "+ Adicionar categoria" fixo: não deixa o contêiner de altura zero achatar o botão */
+.orc-add-fixo { align-items: flex-start; }
+.orc-add-fixo .btn { flex: none; height: auto; min-height: 34px; padding: 8px 16px; font-size: 13px; line-height: 1.2; white-space: nowrap; }

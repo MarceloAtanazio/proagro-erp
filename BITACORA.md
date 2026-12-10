@@ -286,3 +286,8 @@
 - Solicitante: Marcelo Argolo. O botão saiu do cabeçalho do painel e foi para um contêiner sticky de altura zero (top 84 px, abaixo da barra superior), que o mantém visível enquanto o painel está na tela; o cabeçalho ganhou padding à direita para o texto não ficar sob o botão.
 - Arquivos: public/app.js, public/tema-orcamento.css, scripts/2026-12-10_orcamento_botao_cat_fixo.js (+ .css).
 - Teste: mock local a 1700 px; após rolar 700 px o botão passou de 763 px para 112 px do topo. Visto só no visual Novo; no Clássico o botão passa a ter o mesmo comportamento (CSS do tema Novo não se aplica, então fica no lugar normal do painel).
+
+## 2026-12-10 — Botão "+ Adicionar categoria" fixo: corrige achatamento
+- Solicitante: Marcelo Argolo (botão ficou achatado ao rolar). Causa: contêiner sticky de altura zero encolhia o botão (flex). Correção: align-items flex-start, flex none, altura mínima 34 px e padding normal.
+- Arquivos: public/tema-orcamento.css, scripts/2026-12-10_orcamento_botao_cat_tamanho.css.
+- Teste: mock local; botão fixo com 167x36 px ao rolar.
