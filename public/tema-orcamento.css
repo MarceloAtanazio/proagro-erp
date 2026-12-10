@@ -238,3 +238,12 @@
 .orc-vend-c small.orc-vend-x { margin-top: 2px; }
 .orc-vend-ating { align-self: stretch; justify-content: center; }
 .orc-vend-ating .orc-vend-v { font-size: clamp(24px, 3.9cqi, 38px); }
+
+/* cartão "Despesas realizadas sobre as vendas": 3 colunas (% / despesas / folga até o teto) no mesmo padrão do cartão de vendas */
+.orc-dsp-grid { margin-top: 12px; }
+.orc-dsp-pct .orc-vend-v { font-size: clamp(24px, 3.9cqi, 38px); }
+.orc-bp-pct.late .orc-dsp-pct .orc-vend-v { color: var(--danger, #b23a2f); }
+.orc-bp-pct.ok .orc-dsp-pct .orc-vend-v { color: var(--verde-700, #1b5e20); }
+.orc-bp-pct.warn .orc-dsp-pct .orc-vend-v { color: var(--warn, #b7791f); }
+.orc-bp-pct .orc-m { margin-top: 14px; }
+.orc-bp-pct { container-type: inline-size; }

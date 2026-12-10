@@ -251,3 +251,9 @@
 - Ações: segunda linha de apoio em cada coluna — Previsto: "Falta realizar R$ …" (ou "BP superado em" se passar de 100%); Realizado: "Ticket médio R$ … / apólice" (usa o nº de apólices importado); legenda do Atingimento encurtada ("do BP já realizado"); conteúdo das 3 colunas centralizado na vertical; número do Atingimento um pouco menor (até 38 px).
 - Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_vendas_cartao_organico.js (+ .css).
 - Teste: mock local a 1700 px, uma linha em cada legenda e colunas com alturas parecidas.
+
+## 2026-12-10 — Cartão "Despesas realizadas sobre as vendas" reorganizado
+- Solicitante: Marcelo Argolo (muito espaço vago no cartão ao lado do de vendas).
+- Ações: mesmo padrão do cartão de vendas, em 3 colunas — "% sobre as vendas" (cor pelo estado: verde/âmbar/vermelho, com a meta), "Despesas realizadas" (valor e período) e "Ainda cabem na meta" ou "Acima do teto" (valor e teto da meta) — mais a barra e um rodapé com "Orçado do ano: x% do BP" (e base/projeção quando aplicável). Sem vendas informadas mantém a mensagem anterior.
+- Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_despesas_cartao_aplicar.js (+ _bloco.txt e .css).
+- Teste: mock local a 1700 px, estados "dentro da meta" e "acima da meta".

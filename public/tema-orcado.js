@@ -173,10 +173,26 @@
       </article>
       <article class="orc-bpc orc-bp-pct ${estado}">
         <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas realizadas sobre ${temReal ? 'as vendas realizadas' : 'o BP'} · ${periodo}</span><span class="orc-st ${estado}">${rot}</span></div>
-        <div class="orc-bp-val">${pReal == null ? '—' : pct2(pReal)}<small>meta: até ${pct2(meta)}</small></div>
+        ${pReal == null ? `<div class="orc-bp-val">—<small>meta: até ${pct2(meta)}</small></div>` : `<div class="orc-vend-grid orc-dsp-grid">
+          <div class="orc-vend-c orc-dsp-pct">
+            <span class="orc-vend-r">% sobre ${temReal ? 'as vendas' : 'o BP'}</span>
+            <b class="orc-vend-v">${pct2(pReal)}</b>
+            <small>meta: até <b>${pct2(meta)}</b></small>
+          </div>
+          <div class="orc-vend-c">
+            <span class="orc-vend-r">Despesas realizadas</span>
+            <b class="orc-vend-v">${brl(tReal)}</b>
+            <small>${periodo}</small>
+          </div>
+          <div class="orc-vend-c ${disp >= 0 ? 'pos' : 'neg'}">
+            <span class="orc-vend-r">${disp >= 0 ? 'Ainda cabem na meta' : 'Acima do teto'}</span>
+            <b class="orc-vend-v">${brl(Math.abs(disp))}</b>
+            <small>teto da meta: <b>${brl(teto)}</b></small>
+          </div>
+        </div>`}
         <div class="orc-m" aria-hidden="true"><i style="width:${fill.toFixed(1)}%"></i>${fillProj ? `<em style="left:${fill.toFixed(1)}%;width:${fillProj.toFixed(1)}%"></em>` : ''}<u style="left:66.67%" title="Meta"></u></div>
         <div class="orc-kpi-det">${pReal == null ? 'Sem vendas informadas, não há como calcular o percentual.'
-          : `Realizado ${brl(tReal)} · <b class="${disp >= 0 ? 'orc-bom' : 'orc-ruim'}">${disp >= 0 ? 'ainda cabem ' : 'acima do teto em '}${brl(Math.abs(disp))}</b> até o teto da meta${temReal ? '' : `<br>Base: previsão do BP (informe as vendas realizadas para o cálculo real)`}${pOrc != null ? `<br>Orçado do ano: <b>${pct2(pOrc)}</b> do BP` : ''}${pProj != null && mesesDec < 12 ? ` · Projeção do ano pelo ritmo atual: <b class="${pProj <= meta ? 'orc-bom' : 'orc-ruim'}">${pct2(pProj)}</b> (${brl(proj)})` : ''}`}</div>
+          : `${pOrc != null ? `Orçado do ano: <b>${pct2(pOrc)}</b> do BP` : ''}${temReal ? '' : `${pOrc != null ? ' · ' : ''}Base: previsão do BP (informe as vendas realizadas para o cálculo real)`}${pProj != null && mesesDec < 12 ? ` · Projeção do ano pelo ritmo atual: <b class="${pProj <= meta ? 'orc-bom' : 'orc-ruim'}">${pct2(pProj)}</b> (${brl(proj)})` : ''}`}</div>
       </article>`;
     $$('[data-ovr-vend]', alvo).forEach(b => clique(b, () => vendasModal(O, bp, sec, tReal, orcAno)));
     $$('[data-ovr-meses]', alvo).forEach(b => clique(b, () => mesesModal(O, bp)));
