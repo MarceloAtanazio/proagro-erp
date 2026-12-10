@@ -1,0 +1,4 @@
+
+/* despesas: o bloco do % é a primeira coluna */
+.orc-dsp .orc-dsp-pct { margin-left: 0; margin-right: 10px; }
+.orc-dsp .orc-dsp-pct + .orc-vend-c { border-left: 0; padding-left: 8px; }

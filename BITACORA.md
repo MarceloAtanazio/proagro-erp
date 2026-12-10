@@ -262,3 +262,8 @@
 - Solicitante: Marcelo Argolo. (1) "% sobre as vendas" agora é um bloco de destaque com fundo claro na cor do estado (vermelho/âmbar/verde), na última coluna, igual ao "Atingimento do BP". (2) Os dois cartões viram colunas flex: o conteúdo central ocupa a altura e a barra e o rodapé ficam no fundo, alinhados entre os cartões.
 - Arquivos: public/tema-orcado.js (coluna do % movida e classe orc-dsp), public/tema-orcamento.css, scripts/2026-12-10_despesas_cartao_destaque.js (+ .css).
 - Teste: mock local a 1700 px, estado "acima da meta" (vermelho). Estados verde/âmbar usam a mesma variável de cor do cartão (--ac), não vistos nesta rodada.
+
+## 2026-12-10 — Cartão de despesas: "% sobre as vendas" como primeiro KPI
+- Solicitante: Marcelo Argolo. O bloco de destaque do % volta à primeira coluna (Despesas realizadas e Ainda cabem/Acima do teto vêm depois); ajustes de margem/borda para não duplicar o divisor.
+- Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_despesas_pct_primeiro.js (+ .css).
+- Teste: mock local a 1700 px, estado verde (dentro da meta); o vermelho já havia sido visto na rodada anterior.
