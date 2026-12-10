@@ -195,3 +195,10 @@
 - Arquivos: public/via-flash-pdf.js; scripts/2026-12-09_flash_pdf_duas_por_pagina.js.
 - Teste: OT 211 = 20 despesas, R$ 975,31, validação OK; OT 203 segue OK; variantes sintéticas OK.
 - Pendente: reimportar a OT 211 após o deploy; o comprovante anexado às duas despesas da pág. 4 será a mesma página (contém os dois recibos).
+
+## 2026-12-10 — Orçado x Realizado: vendas realizadas digitadas à mão
+- Solicitante: Marcelo Argolo. Problema: o quadro "Despesas realizadas sobre o BP" usava as vendas PREVISTAS do BP; sem integração com vendas, o resultado real ficava errado.
+- Ações: botão "Informar vendas realizadas / Atualizar vendas" no cartão (modal com acumulado do ano e data da posição). Com o valor informado: o percentual passa a usar as vendas realizadas (sem projeção, pois ambos são acumulados), o teto da meta (8%) vira % das vendas realizadas, e o cartão mostra o Resultado (vendas − despesas) e a margem, mais o % atingido do BP. Salvar vazio volta a usar a previsão do BP. Antes de informar, tudo segue como antes.
+- Arquivos: api/index.js (GET bp devolve vendas_realizadas/_ate com fallback se faltar a migração; novo PUT /api/budgets/:year/bp/vendas-realizadas; rótulo de auditoria), public/tema-orcado.js, supabase/migrations/2026-12-10-vendas-realizadas.sql (2 colunas NULL em erp_budget_bp), scripts/2026-12-10_vendas_realizadas_bp.js, scripts/2026-12-10_mock_vendas_patch.js.
+- Teste: mock local (visual Novo): informar 28.000.000 → 8,74% das vendas, resultado 25.554.100, teto 2.240.000.
+- Pendente: aplicar a migração no Supabase (sem ela, salvar dá erro 409 explicando); Relatórios Gerenciais (DRE) ainda usa o BP previsto; visual Clássico de Orçado x Realizado não tem esse cartão.

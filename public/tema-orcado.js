@@ -125,37 +125,61 @@
     const alvo = $('#ovr-bp', sec); if (!alvo || typeof api !== 'function') return;
     let bp; try { bp = await api('/api/budgets/' + O.year + '/bp'); } catch (e) { return; }
     if (!document.body.contains(alvo)) return;   // a tela já foi redesenhada enquanto o BP carregava
-    const vendas = Number(bp.vendas_previstas) || 0, meta = Number(bp.meta_pct) || 0;
+    const prev = Number(bp.vendas_previstas) || 0, meta = Number(bp.meta_pct) || 0;
+    const real = bp.vendas_realizadas == null ? null : Number(bp.vendas_realizadas), temReal = real != null && isFinite(real) && real > 0;
+    const vendas = temReal ? real : prev;   // base do percentual: o realizado, quando informado; senão a previsão do BP
     const hoje = new Date(), cur = hoje.getFullYear();
     const mesesDec = O.year < cur ? 12 : O.year === cur ? hoje.getMonth() + 1 : 0;
-    const proj = mesesDec === 12 ? tReal : mesesDec > 0 ? tReal / mesesDec * 12 : null;
+    const proj = temReal ? null : mesesDec === 12 ? tReal : mesesDec > 0 ? tReal / mesesDec * 12 : null;   // com vendas realizadas (acumulado) não se projeta
     const pct2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
     const irOrcamento = () => { try { sessionStorage.setItem('orc-year', String(O.year)); } catch (e) { /* segue */ } location.hash = 'orcamento'; };
     const teto = vendas ? vendas * meta / 100 : null;
-    const pOrc = vendas ? orcAno / vendas * 100 : null, pReal = vendas ? tReal / vendas * 100 : null, pProj = vendas && proj != null ? proj / vendas * 100 : null;
+    const pOrc = prev ? orcAno / prev * 100 : null, pReal = vendas ? tReal / vendas * 100 : null, pProj = vendas && proj != null ? proj / vendas * 100 : null;
     const ref = pProj != null ? pProj : pReal;   // o status olha o ano inteiro (projeção) quando ele ainda está em curso
     const estado = ref == null ? '' : ref <= meta ? 'ok' : ref <= meta * 1.1 ? 'warn' : 'late';
-    const rot = { ok: 'dentro da meta', warn: 'até 10% acima da meta', late: 'acima da meta', '': 'BP não informado' }[estado];
+    const rot = { ok: 'dentro da meta', warn: 'até 10% acima da meta', late: 'acima da meta', '': 'vendas não informadas' }[estado];
     const periodo = O.scope === 'ytd' ? 'Jan–' + MESES[O.maxM - 1] : 'ano completo';
+    const brData = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
     const escala = 150, fill = pReal == null || !meta ? 0 : Math.min(escala, pReal / meta * 100) / escala * 100;
     const fillProj = pProj == null || pReal == null || !meta ? 0 : Math.max(0, Math.min(escala, pProj / meta * 100) / escala * 100 - fill);
     const disp = teto == null ? null : teto - tReal;
+    const resultado = temReal ? real - tReal : null, margem = temReal ? resultado / real * 100 : null;
     alvo.hidden = false;
     alvo.innerHTML = `
       <article class="orc-bpc">
-        <div class="orc-bp-top"><span class="orc-kpi-rot">Vendas previstas no Business Plan · ${O.year}</span>
-          <button class="btn sm" data-ovr-bp type="button">${vendas ? 'Editar no Orçamento' : 'Informar BP'}</button></div>
+        <div class="orc-bp-top"><span class="orc-kpi-rot">${temReal ? 'Vendas realizadas · até ' + (brData(bp.vendas_realizadas_ate) || 'hoje') : 'Vendas previstas no Business Plan · ' + O.year}</span>
+          <span><button class="btn sm primary" data-ovr-vend type="button">${temReal ? 'Atualizar vendas' : 'Informar vendas realizadas'}</button> <button class="btn sm" data-ovr-bp type="button" title="Abre o Orçamento Anual para editar o BP">Editar BP</button></span></div>
         <div class="orc-bp-val">${vendas ? brl(vendas) : '<span class="orc-bp-vazio">Não informado</span>'}</div>
-        <div class="orc-kpi-det">${vendas ? `Meta: despesas de até <b>${pct2(meta)}</b> do BP = <b>${brl(teto)}</b>` : 'Informe as vendas previstas do BP (em Orçamento Anual) para medir as despesas contra a meta.'}${bp.observacao ? `<br>${E(bp.observacao)}` : ''}</div>
+        <div class="orc-kpi-det">${temReal ? `Resultado (vendas − despesas): <b class="${resultado >= 0 ? 'orc-bom' : 'orc-ruim'}">${brl(resultado)}</b> · ${pct2(margem)} das vendas${prev ? `<br>Previsto no BP (ano): <b>${brl(prev)}</b> · ${pct2(real / prev * 100)} atingido` : ''}<br>` : ''}${vendas ? `Meta: despesas de até <b>${pct2(meta)}</b> das vendas ${temReal ? 'realizadas' : 'previstas'} = <b>${brl(teto)}</b>` : 'Informe as vendas realizadas (ou o BP em Orçamento Anual) para medir as despesas contra a meta.'}${bp.observacao ? `<br>${E(bp.observacao)}` : ''}</div>
       </article>
       <article class="orc-bpc orc-bp-pct ${estado}">
-        <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas realizadas sobre o BP · ${periodo}</span><span class="orc-st ${estado}">${rot}</span></div>
+        <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas realizadas sobre ${temReal ? 'as vendas realizadas' : 'o BP'} · ${periodo}</span><span class="orc-st ${estado}">${rot}</span></div>
         <div class="orc-bp-val">${pReal == null ? '—' : pct2(pReal)}<small>meta: até ${pct2(meta)}</small></div>
         <div class="orc-m" aria-hidden="true"><i style="width:${fill.toFixed(1)}%"></i>${fillProj ? `<em style="left:${fill.toFixed(1)}%;width:${fillProj.toFixed(1)}%"></em>` : ''}<u style="left:66.67%" title="Meta"></u></div>
-        <div class="orc-kpi-det">${pReal == null ? 'Sem BP informado, não há como calcular o percentual.'
-          : `Realizado ${brl(tReal)} · <b class="${disp >= 0 ? 'orc-bom' : 'orc-ruim'}">${disp >= 0 ? 'ainda cabem ' : 'acima do teto em '}${brl(Math.abs(disp))}</b> até o teto da meta<br>Orçado do ano: <b>${pct2(pOrc)}</b> do BP${pProj != null && mesesDec < 12 ? ` · Projeção do ano pelo ritmo atual: <b class="${pProj <= meta ? 'orc-bom' : 'orc-ruim'}">${pct2(pProj)}</b> (${brl(proj)})` : ''}`}</div>
+        <div class="orc-kpi-det">${pReal == null ? 'Sem vendas informadas, não há como calcular o percentual.'
+          : `Realizado ${brl(tReal)} · <b class="${disp >= 0 ? 'orc-bom' : 'orc-ruim'}">${disp >= 0 ? 'ainda cabem ' : 'acima do teto em '}${brl(Math.abs(disp))}</b> até o teto da meta${temReal ? '' : `<br>Base: previsão do BP (informe as vendas realizadas para o cálculo real)`}${pOrc != null ? `<br>Orçado do ano: <b>${pct2(pOrc)}</b> do BP` : ''}${pProj != null && mesesDec < 12 ? ` · Projeção do ano pelo ritmo atual: <b class="${pProj <= meta ? 'orc-bom' : 'orc-ruim'}">${pct2(pProj)}</b> (${brl(proj)})` : ''}`}</div>
       </article>`;
+    $$('[data-ovr-vend]', alvo).forEach(b => clique(b, () => vendasModal(O, bp, sec, tReal, orcAno)));
     $$('[data-ovr-bp]', alvo).forEach(b => clique(b, irOrcamento));
+  }
+
+  // Vendas realizadas do ano até o momento (digitadas à mão). Valor vazio volta a usar a previsão do BP.
+  function vendasModal(O, bp, sec, tReal, orcAno) {
+    const d = new Date(), hojeISO = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    openModal('Vendas realizadas ' + O.year, `
+      ${fld('vr-valor', 'Vendas realizadas até o momento (R$)', 'number', bp.vendas_realizadas == null ? '' : bp.vendas_realizadas, 'step="0.01" min="0"')}
+      ${fld('vr-ate', 'Posição em (data)', 'date', bp.vendas_realizadas_ate || hojeISO)}
+      <p class="hint">Informe o <strong>acumulado de vendas do ano</strong> até a data. O percentual de despesas passa a usar este valor no lugar da previsão do BP, e o quadro mostra o resultado (vendas − despesas). Enquanto não houver integração, atualize aqui sempre que tiver o número novo. Salve vazio para voltar a usar a previsão do BP.</p>`,
+      [{ label: 'Cancelar', onClick: closeModal },
+       { label: 'Salvar', cls: 'primary', onClick: async () => {
+          const v = $('#vr-valor').value;
+          if (v !== '' && (!isFinite(Number(v)) || Number(v) < 0)) return modalError('Informe um valor válido.');
+          try {
+            await api('/api/budgets/' + O.year + '/bp/vendas-realizadas', { method: 'PUT', body: { valor: v === '' ? null : Number(v), ate: $('#vr-ate').value } });
+            closeModal(); toast(v === '' ? 'Voltou a usar a previsão do BP.' : 'Vendas realizadas salvas.');
+            bpOvr(O, sec, tReal, orcAno);
+          } catch (e) { modalError(e.message); }
+       } }]);
   }
 
   function mensal(O, a, sec) {

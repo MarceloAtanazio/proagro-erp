@@ -318,6 +318,7 @@ const AUDIT_MAP = {
   'POST /api/bank/:id/unreconcile': req => `Desfez a conciliação da movimentação bancária ID ${req.params.id}`,
   'DELETE /api/bank/:id': req => `Excluiu a movimentação bancária ID ${req.params.id}`,
   'POST /api/budgets/:year': req => `Atualizou o orçamento de ${req.params.year}`,
+  'PUT /api/budgets/:year/bp/vendas-realizadas': req => `Atualizou as vendas realizadas de ${req.params.year} (R$ ${req.body && req.body.valor})`,
   'PUT /api/budgets/:year/bp': req => `Atualizou o Business Plan de ${req.params.year} (vendas previstas R$ ${req.body && req.body.vendas_previstas}, meta de despesas ${req.body && req.body.meta_pct}% do BP)`,
   'DELETE /api/budgets/:year/category': req => `Removeu uma categoria do orçamento de ${req.params.year}`,
   'POST /api/users': req => `Criou o usuário "${req.body.name}" (${req.body.email})`,
@@ -1640,10 +1641,16 @@ app.post('/api/budgets/:year', requireAuth, requireEdit('orcamento'), h(async (r
 // Business Plan do ano: vendas previstas (digitadas à mão) e a meta de despesas em % do BP (padrão 8%).
 app.get('/api/budgets/:year/bp', requireAuth, requireViewAny(['orcamento','orcadoreal']), h(async (req, res) => {
   const year = Number(req.params.year);
-  const r = (await query('SELECT vendas_previstas, meta_pct, observacao, updated_at FROM erp_budget_bp WHERE year = $1', [year]))[0];
+  let r;
+  try { r = (await query('SELECT vendas_previstas, meta_pct, observacao, updated_at, vendas_realizadas, vendas_realizadas_ate FROM erp_budget_bp WHERE year = $1', [year]))[0]; }
+  catch (e) { // banco ainda sem a migração das vendas realizadas: segue só com o BP
+    if (!(e.code === '42703' || /vendas_realizadas/.test(String(e.message || '')))) throw e;
+    r = (await query('SELECT vendas_previstas, meta_pct, observacao, updated_at FROM erp_budget_bp WHERE year = $1', [year]))[0];
+  }
   res.json(r
-    ? { year, vendas_previstas: Number(r.vendas_previstas), meta_pct: Number(r.meta_pct), observacao: r.observacao, updated_at: r.updated_at }
-    : { year, vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null });
+    ? { year, vendas_previstas: Number(r.vendas_previstas), meta_pct: Number(r.meta_pct), observacao: r.observacao, updated_at: r.updated_at,
+        vendas_realizadas: r.vendas_realizadas == null ? null : Number(r.vendas_realizadas), vendas_realizadas_ate: r.vendas_realizadas_ate ? String(r.vendas_realizadas_ate).slice(0, 10) : null }
+    : { year, vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null, vendas_realizadas: null, vendas_realizadas_ate: null });
 }));
 app.put('/api/budgets/:year/bp', requireAuth, requireEdit('orcamento'), h(async (req, res) => {
   const year = Number(req.params.year);
@@ -1655,6 +1662,24 @@ app.put('/api/budgets/:year/bp', requireAuth, requireEdit('orcamento'), h(async 
   await query(`INSERT INTO erp_budget_bp (year, vendas_previstas, meta_pct, observacao, updated_by, updated_at) VALUES ($1,$2,$3,$4,$5, now())
     ON CONFLICT (year) DO UPDATE SET vendas_previstas = excluded.vendas_previstas, meta_pct = excluded.meta_pct, observacao = excluded.observacao,
       updated_by = excluded.updated_by, updated_at = now()`, [year, vendas, meta, obs, req.user.id]);
+  res.json({ ok: true });
+}));
+
+// Vendas realizadas do ano até o momento (digitadas à mão enquanto não há integração com o sistema de vendas). valor vazio/null limpa.
+app.put('/api/budgets/:year/bp/vendas-realizadas', requireAuth, requireEdit('orcamento'), h(async (req, res) => {
+  const year = Number(req.params.year);
+  if (!year || year < 2000 || year > 2100) return res.status(400).json({ error: 'Ano inválido.' });
+  const bruto = req.body.valor, valor = (bruto === null || bruto === undefined || bruto === '') ? null : Number(bruto);
+  if (valor !== null && (!isFinite(valor) || valor < 0)) return res.status(400).json({ error: 'Informe as vendas realizadas (valor maior ou igual a zero).' });
+  const ate = valor === null ? null : (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.ate || '')) ? req.body.ate : new Date().toISOString().slice(0, 10));
+  try {
+    await query(String.raw`INSERT INTO erp_budget_bp (year, vendas_realizadas, vendas_realizadas_ate, updated_by, updated_at) VALUES ($1,$2,$3,$4, now())
+      ON CONFLICT (year) DO UPDATE SET vendas_realizadas = excluded.vendas_realizadas, vendas_realizadas_ate = excluded.vendas_realizadas_ate,
+        updated_by = excluded.updated_by, updated_at = now()`, [year, valor, ate, req.user.id]);
+  } catch (e) {
+    if (e.code === '42703' || /vendas_realizadas/.test(String(e.message || ''))) return res.status(409).json({ error: 'O banco ainda não tem as colunas de vendas realizadas. Rode a migração supabase/migrations/2026-12-10-vendas-realizadas.sql.' });
+    throw e;
+  }
   res.json({ ok: true });
 }));
 
