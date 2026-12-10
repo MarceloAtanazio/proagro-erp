@@ -221,3 +221,10 @@
 - Solicitante: Marcelo Argolo. A coluna "Resultado (vendas − despesas)" foi retirada (a empresa não calcula margem assim e o dado confundia); no lugar, destaque para o % do BP atingido pelas vendas realizadas (ex.: 94,59%).
 - Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_vendas_atingimento_bp.js. Texto do modal ajustado (não cita mais resultado).
 - Teste: mock local a 1700 px (34.960.000 de 36.960.000 = 94,59%).
+
+## 2026-12-10 — Validação da planilha gestao_propostas.xlsx para importar vendas realizadas
+- Solicitante: Marcelo Argolo. Objetivo: validar se dá para obter o "realizado" de vendas importando a planilha (regra: Safra 2026/2026 ou 2026/2027 + Situação Aprovada).
+- Ações (somente leitura, nada gravado): inspeção com SheetJS. 1.647 linhas, aba "Propostas", 61 colunas. Regra proposta = 970 propostas, Prêmio total R$ 34.960.975,71 (pago R$ 27.895.744,85). Todas as 970 têm data de caratula em 2026 (mesma resposta pela regra "emitida em 2026"). ID Proposta é único; ApóliceProagro repete em 19 casos mas são clientes/prêmios diferentes (numeração reaproveitada entre séries), então não se deduplica por apólice.
+- Pontos em aberto: 3 "Endossada" (1 de 505.462,58 emitida em 18/02/2026, safra vazia) e 1 "Suscrito" (94.846,10, abr/2026, safra 2026/2027) ficam fora da regra; definir se entram. Confirmar se o valor é "Prêmio total" ou "pago".
+- Arquivos: scripts/2026-12-10_inspeciona_gestao_propostas.js, _analisa_gestao_propostas.js, _analisa_gestao_propostas_detalhes.js.
+- Próximo passo: aguardar decisões do Marcelo e implementar a importação no botão "Atualizar vendas".
