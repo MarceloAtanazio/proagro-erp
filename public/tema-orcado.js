@@ -143,7 +143,6 @@
     const escala = 150, fill = pReal == null || !meta ? 0 : Math.min(escala, pReal / meta * 100) / escala * 100;
     const fillProj = pProj == null || pReal == null || !meta ? 0 : Math.max(0, Math.min(escala, pProj / meta * 100) / escala * 100 - fill);
     const disp = teto == null ? null : teto - tReal;
-    const resultado = temReal ? real - tReal : null, margem = temReal ? resultado / real * 100 : null;
     const atingido = temReal && prev ? real / prev * 100 : null;
     alvo.hidden = false;
     alvo.innerHTML = `
@@ -159,12 +158,12 @@
           <div class="orc-vend-c orc-vend-real">
             <span class="orc-vend-r">Realizado${temReal ? ' · até ' + (brData(bp.vendas_realizadas_ate) || 'hoje') : ''}</span>
             <b class="orc-vend-v">${temReal ? brl(real) : '<span class="orc-bp-vazio">Informe o valor</span>'}</b>
-            <small>${temReal ? (atingido != null ? pct2(atingido) + ' do BP' : 'acumulado do ano') : 'acumulado do ano até hoje'}</small>
+            <small>${temReal ? 'acumulado do ano' : 'acumulado do ano até hoje'}</small>
           </div>
-          <div class="orc-vend-c ${temReal ? (resultado >= 0 ? 'pos' : 'neg') : ''}">
-            <span class="orc-vend-r">Resultado (vendas − despesas)</span>
-            <b class="orc-vend-v">${temReal ? brl(resultado) : '—'}</b>
-            <small>${temReal ? 'margem de ' + pct2(margem) : 'aparece ao informar as vendas'}</small>
+          <div class="orc-vend-c orc-vend-ating">
+            <span class="orc-vend-r">Atingimento do BP</span>
+            <b class="orc-vend-v">${atingido != null ? pct2(atingido) : '—'}</b>
+            <small>${atingido != null ? 'das vendas previstas já realizadas' : (temReal ? 'informe o BP para comparar' : 'aparece ao informar as vendas')}</small>
           </div>
         </div>
         <div class="orc-vend-bar" title="Vendas realizadas em relação ao previsto no BP"><i style="width:${atingido == null ? 0 : Math.min(100, atingido).toFixed(1)}%"></i></div>
@@ -187,7 +186,7 @@
     openModal('Vendas realizadas ' + O.year, `
       ${fld('vr-valor', 'Vendas realizadas até o momento (R$)', 'number', bp.vendas_realizadas == null ? '' : bp.vendas_realizadas, 'step="0.01" min="0"')}
       ${fld('vr-ate', 'Posição em (data)', 'date', bp.vendas_realizadas_ate || hojeISO)}
-      <p class="hint">Informe o <strong>acumulado de vendas do ano</strong> até a data. O percentual de despesas passa a usar este valor no lugar da previsão do BP, e o quadro mostra o resultado (vendas − despesas). Enquanto não houver integração, atualize aqui sempre que tiver o número novo. Salve vazio para voltar a usar a previsão do BP.</p>`,
+      <p class="hint">Informe o <strong>acumulado de vendas do ano</strong> até a data. O percentual de despesas passa a usar este valor no lugar da previsão do BP, e o quadro mostra quanto do BP já foi atingido. Enquanto não houver integração, atualize aqui sempre que tiver o número novo. Salve vazio para voltar a usar a previsão do BP.</p>`,
       [{ label: 'Cancelar', onClick: closeModal },
        { label: 'Salvar', cls: 'primary', onClick: async () => {
           const v = $('#vr-valor').value;

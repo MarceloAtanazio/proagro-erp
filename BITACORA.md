@@ -216,3 +216,8 @@
 - Verificação: information_schema mostra vendas_realizadas (numeric) e vendas_realizadas_ate (date); as 2 linhas existentes permanecem.
 - Observação: o painel do Supabase continua avisando que a organização excedeu a cota e que os projetos podem ser restritos a partir de 23/12/2026.
 - Pendente: Marcelo testar o salvamento na tela; Relatórios Gerenciais ainda usa o BP previsto.
+
+## 2026-12-10 — Cartão de vendas: "Resultado" trocado por "Atingimento do BP"
+- Solicitante: Marcelo Argolo. A coluna "Resultado (vendas − despesas)" foi retirada (a empresa não calcula margem assim e o dado confundia); no lugar, destaque para o % do BP atingido pelas vendas realizadas (ex.: 94,59%).
+- Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_vendas_atingimento_bp.js. Texto do modal ajustado (não cita mais resultado).
+- Teste: mock local a 1700 px (34.960.000 de 36.960.000 = 94,59%).
