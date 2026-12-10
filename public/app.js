@@ -5791,11 +5791,10 @@ async function renderOrcamento() {
     const nLinhas = grps.reduce((q, k) => q + grpFilhos(t, k).length, 0);
     return `
     <section class="orc-painel" data-painel="${t}" ${aba === t ? '' : 'hidden'}>
+      <div class="orc-add-fixo"><button class="btn sm primary" data-addcat="${t}">+ Adicionar categoria</button></div>
       <div class="orc-painel-cab">
         <h3>${NOME[t]} orçadas</h3>
         <span class="orc-sub">${grps.length} ${grupo === 'cat' ? 'categoria(s)' : 'centro(s) de custo'} · ${nLinhas} linha(s) · digite direto nas células; Enter/↓ desce, Tab avança, e dá para colar do Excel</span>
-        <div class="spacer"></div>
-        <button class="btn sm primary" data-addcat="${t}">+ Adicionar categoria</button>
       </div>
       <div class="orc-scroll"><table class="orc-grid" data-type="${t}">
         <thead><tr><th class="orc-c1">${grupo === 'cat' ? 'Categoria / Centro de custo' : 'Centro de custo / Categoria'}</th>${MESES.map(m => `<th class="num">${m}</th>`).join('')}

@@ -281,3 +281,8 @@
 - Solicitante: Marcelo Argolo. Os cartões do BP em Relatórios Gerenciais agora seguem o desenho de Orçado x Realizado: Vendas (Previsto no BP / Realizado até a data, apólices e ticket médio / Atingimento do BP, barra e teto) e Custos e despesas (% sobre as vendas em destaque / valor / folga ou excesso sobre o teto, barra e rodapé). O % usa as vendas realizadas quando informadas (senão o BP, com projeção como antes); os "Pontos de atenção" herdam a nova base. Botões "Atualizar vendas" (abre Orçado x Realizado) e "Editar BP".
 - Arquivos: public/tema-relatorios.js, scripts/2026-12-10_relatorios_bp_vendas_realizadas.js (+ _bloco.txt).
 - Teste: mock local a 1700 px; cartões alinhados (0 px de diferença). Não há ainda modal de vendas dentro de Relatórios (o botão leva a Orçado x Realizado) nem "Vendas por mês".
+
+## 2026-12-10 — Orçamento Anual: botão "+ Adicionar categoria" fixo na rolagem
+- Solicitante: Marcelo Argolo. O botão saiu do cabeçalho do painel e foi para um contêiner sticky de altura zero (top 84 px, abaixo da barra superior), que o mantém visível enquanto o painel está na tela; o cabeçalho ganhou padding à direita para o texto não ficar sob o botão.
+- Arquivos: public/app.js, public/tema-orcamento.css, scripts/2026-12-10_orcamento_botao_cat_fixo.js (+ .css).
+- Teste: mock local a 1700 px; após rolar 700 px o botão passou de 763 px para 112 px do topo. Visto só no visual Novo; no Clássico o botão passa a ter o mesmo comportamento (CSS do tema Novo não se aplica, então fica no lugar normal do painel).

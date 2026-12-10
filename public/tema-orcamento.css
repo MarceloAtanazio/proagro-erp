@@ -266,3 +266,8 @@
 .orc-vend .orc-vend-ating, .orc-dsp .orc-dsp-pct { align-self: stretch; justify-content: center; margin-top: 0; margin-bottom: 0; }
 .orc-vend .orc-vend-bar, .orc-dsp .orc-m { flex: none; height: 9px; margin: 12px 0 6px; }
 .orc-vend > .orc-kpi-det, .orc-dsp > .orc-kpi-det { flex: none; height: 40px; margin-top: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+/* botão "+ Adicionar categoria": contêiner sticky de altura zero no topo do painel; o botão acompanha a rolagem enquanto o painel está na tela */
+.orc-add-fixo { position: sticky; top: 84px; height: 0; z-index: 8; display: flex; justify-content: flex-end; padding-right: 16px; pointer-events: none; }
+.orc-add-fixo .btn { pointer-events: auto; margin-top: 18px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.orc-painel-cab { padding-right: 190px; }

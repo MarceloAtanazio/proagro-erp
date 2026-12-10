@@ -1,0 +1,5 @@
+
+/* botão "+ Adicionar categoria": contêiner sticky de altura zero no topo do painel; o botão acompanha a rolagem enquanto o painel está na tela */
+.orc-add-fixo { position: sticky; top: 84px; height: 0; z-index: 8; display: flex; justify-content: flex-end; padding-right: 16px; pointer-events: none; }
+.orc-add-fixo .btn { pointer-events: auto; margin-top: 18px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.orc-painel-cab { padding-right: 190px; }
