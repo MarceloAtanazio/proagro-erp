@@ -240,3 +240,8 @@
 - Solicitante: Marcelo Argolo (autorizou). Executado no SQL Editor do Supabase (projeto proagro-erp, via Chrome; ferramenta do Supabase indisponível na sessão) o conteúdo de supabase/migrations/2026-12-10-vendas-realizadas-detalhe.sql (3 ADD COLUMN IF NOT EXISTS em erp_budget_bp).
 - Verificação: information_schema lista vendas_realizadas_meses (jsonb), vendas_realizadas_qtd (integer) e vendas_realizadas_fonte (text); as 2 linhas existentes permanecem.
 - Pendente: Marcelo importar a planilha na tela real e conferir; decisão sobre as Endossadas.
+
+## 2026-12-10 — Cartão de vendas: rótulos e valores maiores
+- Solicitante: Marcelo Argolo (as colunas Previsto/Realizado ficavam com espaço sobrando). Os textos agora acompanham a largura do cartão (container query, unidades cqi) em vez de tamanho fixo: valores a ~22px em 1900 px (antes ~19), rótulos e legendas maiores, Atingimento até 42px.
+- Arquivos: public/tema-orcamento.css, scripts/2026-12-10_vendas_rotulos_maiores.css.
+- Teste: mock local a 1900 e 1500 px, sem estouro das colunas.

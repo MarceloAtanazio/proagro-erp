@@ -221,3 +221,12 @@
 .orc-vi-conf { max-height: 250px; overflow: auto; }
 .orc-vi-conf .orc-vi-t th, .orc-vi-conf .orc-vi-t td { padding: 3px 8px; }
 .orc-vi-conf .orc-vi-t thead th { position: sticky; top: 0; background: var(--card, #fff); }
+
+/* cartão de vendas: textos proporcionais à largura do cartão (preenchem melhor as colunas) */
+.orc-vend { container-type: inline-size; }
+.orc-vend-r { font-size: clamp(11px, 1.45cqi, 13.5px); }
+.orc-vend-v { font-size: clamp(16px, 2.7cqi, 28px); }
+.orc-vend-real .orc-vend-v { font-size: clamp(17px, 2.8cqi, 29px); }
+.orc-vend-c small { font-size: clamp(12px, 1.6cqi, 14.5px); }
+.orc-vend-ating .orc-vend-v { font-size: clamp(24px, 4.2cqi, 42px); }
+.orc-vend .orc-kpi-det { font-size: clamp(12px, 1.5cqi, 14px); }
