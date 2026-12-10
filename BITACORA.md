@@ -209,3 +209,10 @@
 - Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_vendas_cartao_aplicar.js (+ _bloco.txt e .css).
 - Teste: mock local a 1700 px, com e sem vendas informadas; ajustado o tamanho da fonte porque R$ 28.000.000,00 encostava na coluna.
 - Pendente: migração das colunas de vendas realizadas ainda precisa ser aplicada no Supabase (aguarda autorização).
+
+## 2026-12-10 — Migração das vendas realizadas aplicada em produção
+- Solicitante: Marcelo Argolo (autorizou a execução). Motivo: ao salvar vendas realizadas aparecia "O banco ainda não tem as colunas…".
+- Ação: executada no SQL Editor do Supabase (projeto proagro-erp, via Chrome, pois a ferramenta do Supabase não estava disponível na sessão) o conteúdo de supabase/migrations/2026-12-10-vendas-realizadas.sql (2 ALTER TABLE ADD COLUMN IF NOT EXISTS em erp_budget_bp).
+- Verificação: information_schema mostra vendas_realizadas (numeric) e vendas_realizadas_ate (date); as 2 linhas existentes permanecem.
+- Observação: o painel do Supabase continua avisando que a organização excedeu a cota e que os projetos podem ser restritos a partir de 23/12/2026.
+- Pendente: Marcelo testar o salvamento na tela; Relatórios Gerenciais ainda usa o BP previsto.
