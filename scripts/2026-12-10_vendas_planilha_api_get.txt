@@ -1,0 +1,16 @@
+  // tenta com o detalhe das vendas (por mês, qtd, fonte); se o banco ainda não tiver as colunas, recua para as versões antigas
+  const SELS = [
+    'vendas_previstas, meta_pct, observacao, updated_at, vendas_realizadas, vendas_realizadas_ate, vendas_realizadas_meses, vendas_realizadas_qtd, vendas_realizadas_fonte',
+    'vendas_previstas, meta_pct, observacao, updated_at, vendas_realizadas, vendas_realizadas_ate',
+    'vendas_previstas, meta_pct, observacao, updated_at'];
+  let r;
+  for (let i = 0; i < SELS.length; i++) {
+    try { r = (await query('SELECT ' + SELS[i] + ' FROM erp_budget_bp WHERE year = $1', [year]))[0]; break; }
+    catch (e) { if (i === SELS.length - 1 || !(e.code === '42703' || /vendas_realizadas/.test(String(e.message || '')))) throw e; }
+  }
+  res.json(r
+    ? { year, vendas_previstas: Number(r.vendas_previstas), meta_pct: Number(r.meta_pct), observacao: r.observacao, updated_at: r.updated_at,
+        vendas_realizadas: r.vendas_realizadas == null ? null : Number(r.vendas_realizadas), vendas_realizadas_ate: r.vendas_realizadas_ate ? String(r.vendas_realizadas_ate).slice(0, 10) : null,
+        vendas_meses: r.vendas_realizadas_meses || null, vendas_realizadas_qtd: r.vendas_realizadas_qtd == null ? null : Number(r.vendas_realizadas_qtd), vendas_realizadas_fonte: r.vendas_realizadas_fonte || null }
+    : { year, vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null, vendas_realizadas: null, vendas_realizadas_ate: null, vendas_meses: null, vendas_realizadas_qtd: null, vendas_realizadas_fonte: null });
+}));

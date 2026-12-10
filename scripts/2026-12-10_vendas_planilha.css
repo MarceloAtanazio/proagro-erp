@@ -1,0 +1,14 @@
+
+/* Vendas realizadas: importação da planilha e detalhe por mês */
+.orc-vi-conf:empty { display: none; }
+.orc-vi-conf { margin: 4px 0 14px; }
+.orc-vi-t { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.orc-vi-t th, .orc-vi-t td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.orc-vi-t th.num, .orc-vi-t td.num { text-align: right; }
+.orc-vi-t thead th { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.orc-vi-t tfoot td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
+.orc-vm-b { width: 140px; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 16%, transparent); overflow: hidden; }
+.orc-vm-b i { display: block; height: 100%; border-radius: 999px; background: var(--verde-500, #3dae43); }
+.orc-vi-conf { max-height: 250px; overflow: auto; }
+.orc-vi-conf .orc-vi-t th, .orc-vi-conf .orc-vi-t td { padding: 3px 8px; }
+.orc-vi-conf .orc-vi-t thead th { position: sticky; top: 0; background: var(--card, #fff); }

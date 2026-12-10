@@ -1641,16 +1641,21 @@ app.post('/api/budgets/:year', requireAuth, requireEdit('orcamento'), h(async (r
 // Business Plan do ano: vendas previstas (digitadas à mão) e a meta de despesas em % do BP (padrão 8%).
 app.get('/api/budgets/:year/bp', requireAuth, requireViewAny(['orcamento','orcadoreal']), h(async (req, res) => {
   const year = Number(req.params.year);
+  // tenta com o detalhe das vendas (por mês, qtd, fonte); se o banco ainda não tiver as colunas, recua para as versões antigas
+  const SELS = [
+    'vendas_previstas, meta_pct, observacao, updated_at, vendas_realizadas, vendas_realizadas_ate, vendas_realizadas_meses, vendas_realizadas_qtd, vendas_realizadas_fonte',
+    'vendas_previstas, meta_pct, observacao, updated_at, vendas_realizadas, vendas_realizadas_ate',
+    'vendas_previstas, meta_pct, observacao, updated_at'];
   let r;
-  try { r = (await query('SELECT vendas_previstas, meta_pct, observacao, updated_at, vendas_realizadas, vendas_realizadas_ate FROM erp_budget_bp WHERE year = $1', [year]))[0]; }
-  catch (e) { // banco ainda sem a migração das vendas realizadas: segue só com o BP
-    if (!(e.code === '42703' || /vendas_realizadas/.test(String(e.message || '')))) throw e;
-    r = (await query('SELECT vendas_previstas, meta_pct, observacao, updated_at FROM erp_budget_bp WHERE year = $1', [year]))[0];
+  for (let i = 0; i < SELS.length; i++) {
+    try { r = (await query('SELECT ' + SELS[i] + ' FROM erp_budget_bp WHERE year = $1', [year]))[0]; break; }
+    catch (e) { if (i === SELS.length - 1 || !(e.code === '42703' || /vendas_realizadas/.test(String(e.message || '')))) throw e; }
   }
   res.json(r
     ? { year, vendas_previstas: Number(r.vendas_previstas), meta_pct: Number(r.meta_pct), observacao: r.observacao, updated_at: r.updated_at,
-        vendas_realizadas: r.vendas_realizadas == null ? null : Number(r.vendas_realizadas), vendas_realizadas_ate: r.vendas_realizadas_ate ? String(r.vendas_realizadas_ate).slice(0, 10) : null }
-    : { year, vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null, vendas_realizadas: null, vendas_realizadas_ate: null });
+        vendas_realizadas: r.vendas_realizadas == null ? null : Number(r.vendas_realizadas), vendas_realizadas_ate: r.vendas_realizadas_ate ? String(r.vendas_realizadas_ate).slice(0, 10) : null,
+        vendas_meses: r.vendas_realizadas_meses || null, vendas_realizadas_qtd: r.vendas_realizadas_qtd == null ? null : Number(r.vendas_realizadas_qtd), vendas_realizadas_fonte: r.vendas_realizadas_fonte || null }
+    : { year, vendas_previstas: null, meta_pct: 8, observacao: null, updated_at: null, vendas_realizadas: null, vendas_realizadas_ate: null, vendas_meses: null, vendas_realizadas_qtd: null, vendas_realizadas_fonte: null });
 }));
 app.put('/api/budgets/:year/bp', requireAuth, requireEdit('orcamento'), h(async (req, res) => {
   const year = Number(req.params.year);
@@ -1672,17 +1677,36 @@ app.put('/api/budgets/:year/bp/vendas-realizadas', requireAuth, requireEdit('orc
   const bruto = req.body.valor, valor = (bruto === null || bruto === undefined || bruto === '') ? null : Number(bruto);
   if (valor !== null && (!isFinite(valor) || valor < 0)) return res.status(400).json({ error: 'Informe as vendas realizadas (valor maior ou igual a zero).' });
   const ate = valor === null ? null : (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.ate || '')) ? req.body.ate : new Date().toISOString().slice(0, 10));
+  // detalhe opcional (importação da planilha): prêmio e nº de apólices por mês. Salvar à mão (sem detalhe) apaga o detalhe anterior.
+  let meses = null, qtd = null, fonte = null;
+  const m = req.body.meses;
+  if (valor !== null && m && Array.isArray(m.valores) && m.valores.length === 12) {
+    const vs = m.valores.map(Number), qs = (Array.isArray(m.qtds) ? m.qtds : []).slice(0, 12).map(Number);
+    if (vs.some(v => !isFinite(v) || v < 0) || qs.length !== 12 || qs.some(q => !isFinite(q) || q < 0)) return res.status(400).json({ error: 'Detalhe mensal inválido.' });
+    meses = JSON.stringify({ valores: vs.map(v => Math.round(v * 100) / 100), qtds: qs.map(q => Math.round(q)) });
+    qtd = Number.isFinite(Number(req.body.qtd)) ? Math.round(Number(req.body.qtd)) : null;
+    fonte = sanitize(req.body.fonte) || null;
+  }
   try {
-    await query(String.raw`INSERT INTO erp_budget_bp (year, vendas_realizadas, vendas_realizadas_ate, updated_by, updated_at) VALUES ($1,$2,$3,$4, now())
+    await query(`INSERT INTO erp_budget_bp (year, vendas_realizadas, vendas_realizadas_ate, vendas_realizadas_meses, vendas_realizadas_qtd, vendas_realizadas_fonte, updated_by, updated_at)
+      VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7, now())
       ON CONFLICT (year) DO UPDATE SET vendas_realizadas = excluded.vendas_realizadas, vendas_realizadas_ate = excluded.vendas_realizadas_ate,
-        updated_by = excluded.updated_by, updated_at = now()`, [year, valor, ate, req.user.id]);
+        vendas_realizadas_meses = excluded.vendas_realizadas_meses, vendas_realizadas_qtd = excluded.vendas_realizadas_qtd, vendas_realizadas_fonte = excluded.vendas_realizadas_fonte,
+        updated_by = excluded.updated_by, updated_at = now()`, [year, valor, ate, meses, qtd, fonte, req.user.id]);
   } catch (e) {
-    if (e.code === '42703' || /vendas_realizadas/.test(String(e.message || ''))) return res.status(409).json({ error: 'O banco ainda não tem as colunas de vendas realizadas. Rode a migração supabase/migrations/2026-12-10-vendas-realizadas.sql.' });
-    throw e;
+    if (!(e.code === '42703' || /vendas_realizadas/.test(String(e.message || '')))) throw e;
+    // banco sem as colunas do detalhe: o valor total ainda pode ser salvo (só não dá para guardar o mês a mês)
+    if (meses) return res.status(409).json({ error: 'O banco ainda não tem as colunas do detalhe mensal das vendas. Rode a migração supabase/migrations/2026-12-10-vendas-realizadas-detalhe.sql.' });
+    try {
+      await query(`INSERT INTO erp_budget_bp (year, vendas_realizadas, vendas_realizadas_ate, updated_by, updated_at) VALUES ($1,$2,$3,$4, now())
+        ON CONFLICT (year) DO UPDATE SET vendas_realizadas = excluded.vendas_realizadas, vendas_realizadas_ate = excluded.vendas_realizadas_ate, updated_by = excluded.updated_by, updated_at = now()`, [year, valor, ate, req.user.id]);
+    } catch (e2) {
+      if (e2.code === '42703' || /vendas_realizadas/.test(String(e2.message || ''))) return res.status(409).json({ error: 'O banco ainda não tem as colunas de vendas realizadas. Rode a migração supabase/migrations/2026-12-10-vendas-realizadas.sql.' });
+      throw e2;
+    }
   }
   res.json({ ok: true });
 }));
-
 // Detalhamento de uma linha do orçamento em sub-categorias (ex.: Viáticos > Alimentação, Hospedagem...).
 // A linha continua existindo em erp_budgets com o TOTAL de cada mês (a soma das sub-categorias), então
 // Orçado x Realizado, KPIs e exportações seguem iguais; erp_budget_subs guarda só o detalhe.

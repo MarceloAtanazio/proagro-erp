@@ -1,0 +1,36 @@
+app.put('/api/budgets/:year/bp/vendas-realizadas', requireAuth, requireEdit('orcamento'), h(async (req, res) => {
+  const year = Number(req.params.year);
+  if (!year || year < 2000 || year > 2100) return res.status(400).json({ error: 'Ano inválido.' });
+  const bruto = req.body.valor, valor = (bruto === null || bruto === undefined || bruto === '') ? null : Number(bruto);
+  if (valor !== null && (!isFinite(valor) || valor < 0)) return res.status(400).json({ error: 'Informe as vendas realizadas (valor maior ou igual a zero).' });
+  const ate = valor === null ? null : (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.ate || '')) ? req.body.ate : new Date().toISOString().slice(0, 10));
+  // detalhe opcional (importação da planilha): prêmio e nº de apólices por mês. Salvar à mão (sem detalhe) apaga o detalhe anterior.
+  let meses = null, qtd = null, fonte = null;
+  const m = req.body.meses;
+  if (valor !== null && m && Array.isArray(m.valores) && m.valores.length === 12) {
+    const vs = m.valores.map(Number), qs = (Array.isArray(m.qtds) ? m.qtds : []).slice(0, 12).map(Number);
+    if (vs.some(v => !isFinite(v) || v < 0) || qs.length !== 12 || qs.some(q => !isFinite(q) || q < 0)) return res.status(400).json({ error: 'Detalhe mensal inválido.' });
+    meses = JSON.stringify({ valores: vs.map(v => Math.round(v * 100) / 100), qtds: qs.map(q => Math.round(q)) });
+    qtd = Number.isFinite(Number(req.body.qtd)) ? Math.round(Number(req.body.qtd)) : null;
+    fonte = sanitize(req.body.fonte) || null;
+  }
+  try {
+    await query(`INSERT INTO erp_budget_bp (year, vendas_realizadas, vendas_realizadas_ate, vendas_realizadas_meses, vendas_realizadas_qtd, vendas_realizadas_fonte, updated_by, updated_at)
+      VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7, now())
+      ON CONFLICT (year) DO UPDATE SET vendas_realizadas = excluded.vendas_realizadas, vendas_realizadas_ate = excluded.vendas_realizadas_ate,
+        vendas_realizadas_meses = excluded.vendas_realizadas_meses, vendas_realizadas_qtd = excluded.vendas_realizadas_qtd, vendas_realizadas_fonte = excluded.vendas_realizadas_fonte,
+        updated_by = excluded.updated_by, updated_at = now()`, [year, valor, ate, meses, qtd, fonte, req.user.id]);
+  } catch (e) {
+    if (!(e.code === '42703' || /vendas_realizadas/.test(String(e.message || '')))) throw e;
+    // banco sem as colunas do detalhe: o valor total ainda pode ser salvo (só não dá para guardar o mês a mês)
+    if (meses) return res.status(409).json({ error: 'O banco ainda não tem as colunas do detalhe mensal das vendas. Rode a migração supabase/migrations/2026-12-10-vendas-realizadas-detalhe.sql.' });
+    try {
+      await query(`INSERT INTO erp_budget_bp (year, vendas_realizadas, vendas_realizadas_ate, updated_by, updated_at) VALUES ($1,$2,$3,$4, now())
+        ON CONFLICT (year) DO UPDATE SET vendas_realizadas = excluded.vendas_realizadas, vendas_realizadas_ate = excluded.vendas_realizadas_ate, updated_by = excluded.updated_by, updated_at = now()`, [year, valor, ate, req.user.id]);
+    } catch (e2) {
+      if (e2.code === '42703' || /vendas_realizadas/.test(String(e2.message || ''))) return res.status(409).json({ error: 'O banco ainda não tem as colunas de vendas realizadas. Rode a migração supabase/migrations/2026-12-10-vendas-realizadas.sql.' });
+      throw e2;
+    }
+  }
+  res.json({ ok: true });
+}));

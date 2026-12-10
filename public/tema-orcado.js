@@ -158,7 +158,7 @@
           <div class="orc-vend-c orc-vend-real">
             <span class="orc-vend-r">Realizado${temReal ? ' · até ' + (brData(bp.vendas_realizadas_ate) || 'hoje') : ''}</span>
             <b class="orc-vend-v">${temReal ? brl(real) : '<span class="orc-bp-vazio">Informe o valor</span>'}</b>
-            <small>${temReal ? 'acumulado do ano' : 'acumulado do ano até hoje'}</small>
+            <small>${temReal ? (bp.vendas_realizadas_qtd ? bp.vendas_realizadas_qtd + ' apólices emitidas' : 'acumulado do ano') : 'acumulado do ano até hoje'}</small>
           </div>
           <div class="orc-vend-c orc-vend-ating">
             <span class="orc-vend-r">Atingimento do BP</span>
@@ -167,7 +167,7 @@
           </div>
         </div>
         <div class="orc-vend-bar" title="Vendas realizadas em relação ao previsto no BP"><i style="width:${atingido == null ? 0 : Math.min(100, atingido).toFixed(1)}%"></i></div>
-        <div class="orc-kpi-det">${vendas ? `Teto de despesas (${pct2(meta)} das vendas ${temReal ? 'realizadas' : 'previstas'}): <b>${brl(teto)}</b>` : 'Informe o BP (em Orçamento Anual) ou as vendas realizadas para medir as despesas contra a meta.'}${bp.observacao ? ` · ${E(bp.observacao)}` : ''}</div>
+        <div class="orc-kpi-det">${vendas ? `Teto de despesas (${pct2(meta)} das vendas ${temReal ? 'realizadas' : 'previstas'}): <b>${brl(teto)}</b>` : 'Informe o BP (em Orçamento Anual) ou as vendas realizadas para medir as despesas contra a meta.'}${bp.observacao ? ` · ${E(bp.observacao)}` : ''}${temReal && bp.vendas_meses ? ' <button class="btn sm" data-ovr-meses type="button">Vendas por mês</button>' : ''}</div>
       </article>
       <article class="orc-bpc orc-bp-pct ${estado}">
         <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas realizadas sobre ${temReal ? 'as vendas realizadas' : 'o BP'} · ${periodo}</span><span class="orc-st ${estado}">${rot}</span></div>
@@ -177,26 +177,78 @@
           : `Realizado ${brl(tReal)} · <b class="${disp >= 0 ? 'orc-bom' : 'orc-ruim'}">${disp >= 0 ? 'ainda cabem ' : 'acima do teto em '}${brl(Math.abs(disp))}</b> até o teto da meta${temReal ? '' : `<br>Base: previsão do BP (informe as vendas realizadas para o cálculo real)`}${pOrc != null ? `<br>Orçado do ano: <b>${pct2(pOrc)}</b> do BP` : ''}${pProj != null && mesesDec < 12 ? ` · Projeção do ano pelo ritmo atual: <b class="${pProj <= meta ? 'orc-bom' : 'orc-ruim'}">${pct2(pProj)}</b> (${brl(proj)})` : ''}`}</div>
       </article>`;
     $$('[data-ovr-vend]', alvo).forEach(b => clique(b, () => vendasModal(O, bp, sec, tReal, orcAno)));
+    $$('[data-ovr-meses]', alvo).forEach(b => clique(b, () => mesesModal(O, bp)));
     $$('[data-ovr-bp]', alvo).forEach(b => clique(b, irOrcamento));
   }
 
-  // Vendas realizadas do ano até o momento (digitadas à mão). Valor vazio volta a usar a previsão do BP.
+  // Vendas realizadas do ano até o momento: importadas da planilha de gestão de propostas (gestao_propostas.xlsx) ou digitadas à mão.
+  // Valor vazio volta a usar a previsão do BP. Regra da planilha em public/vendas-planilha.js.
+  const brDataIso = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
   function vendasModal(O, bp, sec, tReal, orcAno) {
     const d = new Date(), hojeISO = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    let imp = null;   // leitura da planilha ainda não salva
     openModal('Vendas realizadas ' + O.year, `
+      <div class="field"><label for="vr-file">Importar da planilha de gestão de propostas (.xlsx)</label><input type="file" id="vr-file" accept=".xlsx,.xls"></div>
+      <div id="vr-conf" class="orc-vi-conf"></div>
       ${fld('vr-valor', 'Vendas realizadas até o momento (R$)', 'number', bp.vendas_realizadas == null ? '' : bp.vendas_realizadas, 'step="0.01" min="0"')}
       ${fld('vr-ate', 'Posição em (data)', 'date', bp.vendas_realizadas_ate || hojeISO)}
-      <p class="hint">Informe o <strong>acumulado de vendas do ano</strong> até a data. O percentual de despesas passa a usar este valor no lugar da previsão do BP, e o quadro mostra quanto do BP já foi atingido. Enquanto não houver integração, atualize aqui sempre que tiver o número novo. Salve vazio para voltar a usar a previsão do BP.</p>`,
+      <p class="hint">A planilha conta as propostas da safra <strong>${O.year}/${O.year}</strong> ou <strong>${O.year}/${O.year + 1}</strong> com situação <strong>Aprovada</strong> ou <strong>Suscrito</strong>, pelo <strong>prêmio total</strong> (emitido), e mostra o detalhe mês a mês antes de você salvar. Canceladas e Rejeitadas ficam de fora. Também dá para digitar o acumulado à mão; salvar vazio volta a usar a previsão do BP.</p>`,
       [{ label: 'Cancelar', onClick: closeModal },
        { label: 'Salvar', cls: 'primary', onClick: async () => {
           const v = $('#vr-valor').value;
           if (v !== '' && (!isFinite(Number(v)) || Number(v) < 0)) return modalError('Informe um valor válido.');
+          const comDetalhe = imp && v !== '' && Math.abs(Number(v) - imp.total) < 0.005;
+          const body = { valor: v === '' ? null : Number(v), ate: $('#vr-ate').value };
+          if (comDetalhe) { body.meses = { valores: imp.valores, qtds: imp.qtds }; body.qtd = imp.qtd; body.fonte = 'Planilha de gestão de propostas'; }
           try {
-            await api('/api/budgets/' + O.year + '/bp/vendas-realizadas', { method: 'PUT', body: { valor: v === '' ? null : Number(v), ate: $('#vr-ate').value } });
+            await api('/api/budgets/' + O.year + '/bp/vendas-realizadas', { method: 'PUT', body });
             closeModal(); toast(v === '' ? 'Voltou a usar a previsão do BP.' : 'Vendas realizadas salvas.');
             bpOvr(O, sec, tReal, orcAno);
           } catch (e) { modalError(e.message); }
-       } }]);
+       } }], { wide: true });
+    const mostra = r => {
+      const box = $('#vr-conf'); if (!box) return;
+      const ign = Object.entries(r.ignoradas).map(([k, g]) => E(k) + ': ' + g.qtd + ' (' + brl(g.total) + ')').join(' · ');
+      const linhas = r.valores.map((x, i) => `<tr><td>${MESES[i]}</td><td class="num">${r.qtds[i]}</td><td class="num">${brl(x)}</td></tr>`).join('');
+      box.innerHTML = `<div class="alert-item ok">✅ ${r.qtd} propostas · prêmio total <b>${brl(r.total)}</b>${r.ate ? ' · última emissão em ' + brDataIso(r.ate) : ''}</div>
+        <table class="orc-vi-t"><thead><tr><th>Mês de emissão</th><th class="num">Apólices</th><th class="num">Prêmio total</th></tr></thead><tbody>${linhas}</tbody></table>
+        ${ign ? `<p class="hint">Fora da conta: ${ign}.</p>` : ''}
+        ${r.avisos.length ? `<div class="alert-item warn">⚠️ ${r.avisos.slice(0, 5).map(E).join('<br>⚠️ ')}</div>` : ''}`;
+    };
+    $('#vr-file').onchange = async e => {
+      const f = e.target.files && e.target.files[0], box = $('#vr-conf'); imp = null; box.innerHTML = '';
+      const antigo = $('#modal-body .form-msg'); if (antigo) antigo.remove();
+      if (!f) return;
+      if (typeof XLSX === 'undefined' || typeof window.vendasPlanilhaLer !== 'function') return modalError('O leitor de planilhas não carregou. Recarregue a página (Ctrl+F5) e tente de novo.');
+      box.innerHTML = '<p class="hint">Lendo a planilha…</p>';
+      try {
+        const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+        const linhas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true, defval: '' });
+        const r = window.vendasPlanilhaLer(linhas, O.year);
+        if (!r.ok) { box.innerHTML = ''; return modalError(r.erro); }
+        imp = r; $('#vr-valor').value = r.total; if (r.ate) $('#vr-ate').value = r.ate; mostra(r);
+      } catch (err) { box.innerHTML = ''; modalError('Não consegui ler a planilha: ' + err.message); }
+    };
+    $('#vr-valor').addEventListener('input', () => {
+      if (!imp) return; const v = Number($('#vr-valor').value), box = $('#vr-conf'); if (!box) return;
+      if (Math.abs(v - imp.total) < 0.005) mostra(imp); else box.innerHTML = '<div class="alert-item warn">⚠️ Valor alterado à mão: o detalhe mês a mês da planilha não será salvo.</div>';
+    });
+  }
+
+  // Vendas por mês (da planilha importada): prêmio e nº de apólices por mês de emissão, % do ano e acumulado.
+  function mesesModal(O, bp) {
+    const m = bp.vendas_meses; if (!m || !m.valores) return;
+    const tot = m.valores.reduce((t, x) => t + x, 0), maior = Math.max(1, ...m.valores); let acum = 0;
+    const linhas = m.valores.map((x, i) => {
+      acum += x;
+      return `<tr><td>${MESES[i]}</td><td class="num">${(m.qtds && m.qtds[i]) || 0}</td><td class="num">${brl(x)}</td><td class="num">${tot ? p1(x / tot * 100) : '—'}</td><td class="num">${brl(acum)}</td><td><div class="orc-vm-b"><i style="width:${(x / maior * 100).toFixed(1)}%"></i></div></td></tr>`;
+    }).join('');
+    openModal('Vendas por mês · ' + O.year, `
+      <table class="orc-vi-t orc-vm"><thead><tr><th>Mês de emissão</th><th class="num">Apólices</th><th class="num">Prêmio total</th><th class="num">% do ano</th><th class="num">Acumulado</th><th></th></tr></thead>
+      <tbody>${linhas}</tbody>
+      <tfoot><tr><td>Total</td><td class="num">${(m.qtds || []).reduce((t, q) => t + q, 0)}</td><td class="num">${brl(tot)}</td><td class="num">100%</td><td></td><td></td></tr></tfoot></table>
+      <p class="hint">${bp.vendas_realizadas_fonte ? E(bp.vendas_realizadas_fonte) + ' · ' : ''}posição em ${brDataIso(bp.vendas_realizadas_ate)}. Mês = data de emissão da apólice.</p>`,
+      [{ label: 'Fechar', cls: 'primary', onClick: closeModal }], { wide: true });
   }
 
   function mensal(O, a, sec) {
