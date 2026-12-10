@@ -276,3 +276,8 @@
 
 ## 2026-12-10 — Decisão: Endossadas ficam fora das vendas realizadas
 - Solicitante: Marcelo Argolo. Após conferir, confirmou que as propostas "Endossada" (3, R$ 599.773,91, incl. apólice 539) NÃO entram no realizado. Regra vigente mantida (Aprovada + Suscrito; Prêmio total). Nenhuma alteração de código.
+
+## 2026-12-10 — Relatórios Gerenciais: cartões do BP com vendas realizadas
+- Solicitante: Marcelo Argolo. Os cartões do BP em Relatórios Gerenciais agora seguem o desenho de Orçado x Realizado: Vendas (Previsto no BP / Realizado até a data, apólices e ticket médio / Atingimento do BP, barra e teto) e Custos e despesas (% sobre as vendas em destaque / valor / folga ou excesso sobre o teto, barra e rodapé). O % usa as vendas realizadas quando informadas (senão o BP, com projeção como antes); os "Pontos de atenção" herdam a nova base. Botões "Atualizar vendas" (abre Orçado x Realizado) e "Editar BP".
+- Arquivos: public/tema-relatorios.js, scripts/2026-12-10_relatorios_bp_vendas_realizadas.js (+ _bloco.txt).
+- Teste: mock local a 1700 px; cartões alinhados (0 px de diferença). Não há ainda modal de vendas dentro de Relatórios (o botão leva a Orçado x Realizado) nem "Vendas por mês".
