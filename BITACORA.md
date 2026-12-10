@@ -235,3 +235,8 @@
 - Arquivos: public/vendas-planilha.js (novo), public/tema-orcado.js, public/tema-orcamento.css, public/index.html, api/index.js, supabase/migrations/2026-12-10-vendas-realizadas-detalhe.sql (3 colunas NULL em erp_budget_bp), scripts/2026-12-10_vendas_planilha_aplicar.js (+ _api_get.txt, _api_put.txt, _front.txt, .css), scripts/2026-12-10_verifica_vendas_planilha.js, scripts/2026-12-10_mock_vendas_patch2.js.
 - Testes: Node com a planilha real = 971 propostas, R$ 35.055.821,81 (soma dos meses confere); planilha errada dá erro claro; no navegador (mock local) importar → conferência → salvar → "Vendas por mês" OK.
 - Pendente: aplicar a migração do detalhe no Supabase (aguarda autorização; sem ela o valor total salva, mas importar com detalhe retorna erro 409 explicativo); decidir sobre as 3 Endossadas.
+
+## 2026-12-10 — Migração do detalhe das vendas realizadas aplicada em produção
+- Solicitante: Marcelo Argolo (autorizou). Executado no SQL Editor do Supabase (projeto proagro-erp, via Chrome; ferramenta do Supabase indisponível na sessão) o conteúdo de supabase/migrations/2026-12-10-vendas-realizadas-detalhe.sql (3 ADD COLUMN IF NOT EXISTS em erp_budget_bp).
+- Verificação: information_schema lista vendas_realizadas_meses (jsonb), vendas_realizadas_qtd (integer) e vendas_realizadas_fonte (text); as 2 linhas existentes permanecem.
+- Pendente: Marcelo importar a planilha na tela real e conferir; decisão sobre as Endossadas.
