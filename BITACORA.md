@@ -267,3 +267,9 @@
 - Solicitante: Marcelo Argolo. O bloco de destaque do % volta à primeira coluna (Despesas realizadas e Ainda cabem/Acima do teto vêm depois); ajustes de margem/borda para não duplicar o divisor.
 - Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_despesas_pct_primeiro.js (+ .css).
 - Teste: mock local a 1700 px, estado verde (dentro da meta); o vermelho já havia sido visto na rodada anterior.
+
+## 2026-12-10 — Cartões de vendas e despesas alinhados
+- Solicitante: Marcelo Argolo (caixas e faixa inferior desalinhadas entre os dois cartões).
+- Ações: topo com altura fixa (40 px), área central esticada, destaques (Atingimento e % sobre as vendas) com mesma altura/posição, barras e rodapés com mesma altura (40 px) nos dois cartões.
+- Arquivos: public/tema-orcamento.css, scripts/2026-12-10_cartoes_alinhados.css.
+- Teste: mock local a 1700 px; medido por JS: cartões, topos, destaques, barras e rodapés com topo/base idênticos (diferença 0 px). Não testado em outras larguras.

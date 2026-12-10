@@ -259,3 +259,10 @@
 /* despesas: o bloco do % é a primeira coluna */
 .orc-dsp .orc-dsp-pct { margin-left: 0; margin-right: 10px; }
 .orc-dsp .orc-dsp-pct + .orc-vend-c { border-left: 0; padding-left: 8px; }
+
+/* cartões de vendas e de despesas: mesmas alturas de topo, área central e rodapé -> destaques, barras e rodapés alinhados entre os dois */
+.orc-vend .orc-bp-top, .orc-dsp .orc-bp-top { height: 40px; min-height: 40px; flex-wrap: nowrap; align-items: center; }
+.orc-vend .orc-vend-grid, .orc-dsp .orc-vend-grid { flex: 1; grid-auto-rows: 1fr; align-items: center; align-content: stretch; margin-top: 8px; }
+.orc-vend .orc-vend-ating, .orc-dsp .orc-dsp-pct { align-self: stretch; justify-content: center; margin-top: 0; margin-bottom: 0; }
+.orc-vend .orc-vend-bar, .orc-dsp .orc-m { flex: none; height: 9px; margin: 12px 0 6px; }
+.orc-vend > .orc-kpi-det, .orc-dsp > .orc-kpi-det { flex: none; height: 40px; margin-top: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
