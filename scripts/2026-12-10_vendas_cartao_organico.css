@@ -1,0 +1,8 @@
+
+/* cartão de vendas: colunas centralizadas na vertical e linha extra de apoio */
+.orc-vend-grid { align-items: center; }
+.orc-vend-c { justify-content: center; gap: 4px; }
+.orc-vend-c small b { color: var(--ink, inherit); font-weight: 700; }
+.orc-vend-c small.orc-vend-x { margin-top: 2px; }
+.orc-vend-ating { align-self: stretch; justify-content: center; }
+.orc-vend-ating .orc-vend-v { font-size: clamp(24px, 3.9cqi, 38px); }

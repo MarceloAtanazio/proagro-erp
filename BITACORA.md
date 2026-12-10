@@ -245,3 +245,9 @@
 - Solicitante: Marcelo Argolo (as colunas Previsto/Realizado ficavam com espaço sobrando). Os textos agora acompanham a largura do cartão (container query, unidades cqi) em vez de tamanho fixo: valores a ~22px em 1900 px (antes ~19), rótulos e legendas maiores, Atingimento até 42px.
 - Arquivos: public/tema-orcamento.css, scripts/2026-12-10_vendas_rotulos_maiores.css.
 - Teste: mock local a 1900 e 1500 px, sem estouro das colunas.
+
+## 2026-12-10 — Cartão de vendas: colunas equilibradas
+- Solicitante: Marcelo Argolo (ainda sobrava espaço vazio abaixo dos rótulos de Previsto e Realizado, ao lado do KPI de Atingimento, mais alto).
+- Ações: segunda linha de apoio em cada coluna — Previsto: "Falta realizar R$ …" (ou "BP superado em" se passar de 100%); Realizado: "Ticket médio R$ … / apólice" (usa o nº de apólices importado); legenda do Atingimento encurtada ("do BP já realizado"); conteúdo das 3 colunas centralizado na vertical; número do Atingimento um pouco menor (até 38 px).
+- Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_vendas_cartao_organico.js (+ .css).
+- Teste: mock local a 1700 px, uma linha em cada legenda e colunas com alturas parecidas.

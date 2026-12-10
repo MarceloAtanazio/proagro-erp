@@ -154,16 +154,18 @@
             <span class="orc-vend-r">Previsto no BP</span>
             <b class="orc-vend-v">${prev ? brl(prev) : '<span class="orc-bp-vazio">Não informado</span>'}</b>
             <small>meta de despesas: ${pct2(meta)}</small>
+            ${temReal && prev ? `<small class="orc-vend-x">${real >= prev ? 'BP superado em' : 'Falta realizar'} <b>${brl(Math.abs(prev - real))}</b></small>` : ''}
           </div>
           <div class="orc-vend-c orc-vend-real">
             <span class="orc-vend-r">Realizado${temReal ? ' · até ' + (brData(bp.vendas_realizadas_ate) || 'hoje') : ''}</span>
             <b class="orc-vend-v">${temReal ? brl(real) : '<span class="orc-bp-vazio">Informe o valor</span>'}</b>
             <small>${temReal ? (bp.vendas_realizadas_qtd ? bp.vendas_realizadas_qtd + ' apólices emitidas' : 'acumulado do ano') : 'acumulado do ano até hoje'}</small>
+            ${temReal && bp.vendas_realizadas_qtd ? `<small class="orc-vend-x">Ticket médio <b>${brl(real / bp.vendas_realizadas_qtd)}</b> / apólice</small>` : ''}
           </div>
           <div class="orc-vend-c orc-vend-ating">
             <span class="orc-vend-r">Atingimento do BP</span>
             <b class="orc-vend-v">${atingido != null ? pct2(atingido) : '—'}</b>
-            <small>${atingido != null ? 'das vendas previstas já realizadas' : (temReal ? 'informe o BP para comparar' : 'aparece ao informar as vendas')}</small>
+            <small>${atingido != null ? 'do BP já realizado' : (temReal ? 'informe o BP para comparar' : 'aparece ao informar as vendas')}</small>
           </div>
         </div>
         <div class="orc-vend-bar" title="Vendas realizadas em relação ao previsto no BP"><i style="width:${atingido == null ? 0 : Math.min(100, atingido).toFixed(1)}%"></i></div>
