@@ -144,13 +144,31 @@
     const fillProj = pProj == null || pReal == null || !meta ? 0 : Math.max(0, Math.min(escala, pProj / meta * 100) / escala * 100 - fill);
     const disp = teto == null ? null : teto - tReal;
     const resultado = temReal ? real - tReal : null, margem = temReal ? resultado / real * 100 : null;
+    const atingido = temReal && prev ? real / prev * 100 : null;
     alvo.hidden = false;
     alvo.innerHTML = `
-      <article class="orc-bpc">
-        <div class="orc-bp-top"><span class="orc-kpi-rot">${temReal ? 'Vendas realizadas · até ' + (brData(bp.vendas_realizadas_ate) || 'hoje') : 'Vendas previstas no Business Plan · ' + O.year}</span>
-          <span><button class="btn sm primary" data-ovr-vend type="button">${temReal ? 'Atualizar vendas' : 'Informar vendas realizadas'}</button> <button class="btn sm" data-ovr-bp type="button" title="Abre o Orçamento Anual para editar o BP">Editar BP</button></span></div>
-        <div class="orc-bp-val">${vendas ? brl(vendas) : '<span class="orc-bp-vazio">Não informado</span>'}</div>
-        <div class="orc-kpi-det">${temReal ? `Resultado (vendas − despesas): <b class="${resultado >= 0 ? 'orc-bom' : 'orc-ruim'}">${brl(resultado)}</b> · ${pct2(margem)} das vendas${prev ? `<br>Previsto no BP (ano): <b>${brl(prev)}</b> · ${pct2(real / prev * 100)} atingido` : ''}<br>` : ''}${vendas ? `Meta: despesas de até <b>${pct2(meta)}</b> das vendas ${temReal ? 'realizadas' : 'previstas'} = <b>${brl(teto)}</b>` : 'Informe as vendas realizadas (ou o BP em Orçamento Anual) para medir as despesas contra a meta.'}${bp.observacao ? `<br>${E(bp.observacao)}` : ''}</div>
+      <article class="orc-bpc orc-vend ${temReal ? 'tem' : 'sem'}">
+        <div class="orc-bp-top"><span class="orc-kpi-rot">Vendas · ${O.year}</span>
+          <span class="orc-vend-bt"><button class="btn sm primary" data-ovr-vend type="button">${temReal ? 'Atualizar vendas' : 'Informar vendas realizadas'}</button> <button class="btn sm" data-ovr-bp type="button" title="Abre o Orçamento Anual para editar o BP">Editar BP</button></span></div>
+        <div class="orc-vend-grid">
+          <div class="orc-vend-c">
+            <span class="orc-vend-r">Previsto no BP</span>
+            <b class="orc-vend-v">${prev ? brl(prev) : '<span class="orc-bp-vazio">Não informado</span>'}</b>
+            <small>meta de despesas: ${pct2(meta)}</small>
+          </div>
+          <div class="orc-vend-c orc-vend-real">
+            <span class="orc-vend-r">Realizado${temReal ? ' · até ' + (brData(bp.vendas_realizadas_ate) || 'hoje') : ''}</span>
+            <b class="orc-vend-v">${temReal ? brl(real) : '<span class="orc-bp-vazio">Informe o valor</span>'}</b>
+            <small>${temReal ? (atingido != null ? pct2(atingido) + ' do BP' : 'acumulado do ano') : 'acumulado do ano até hoje'}</small>
+          </div>
+          <div class="orc-vend-c ${temReal ? (resultado >= 0 ? 'pos' : 'neg') : ''}">
+            <span class="orc-vend-r">Resultado (vendas − despesas)</span>
+            <b class="orc-vend-v">${temReal ? brl(resultado) : '—'}</b>
+            <small>${temReal ? 'margem de ' + pct2(margem) : 'aparece ao informar as vendas'}</small>
+          </div>
+        </div>
+        <div class="orc-vend-bar" title="Vendas realizadas em relação ao previsto no BP"><i style="width:${atingido == null ? 0 : Math.min(100, atingido).toFixed(1)}%"></i></div>
+        <div class="orc-kpi-det">${vendas ? `Teto de despesas (${pct2(meta)} das vendas ${temReal ? 'realizadas' : 'previstas'}): <b>${brl(teto)}</b>` : 'Informe o BP (em Orçamento Anual) ou as vendas realizadas para medir as despesas contra a meta.'}${bp.observacao ? ` · ${E(bp.observacao)}` : ''}</div>
       </article>
       <article class="orc-bpc orc-bp-pct ${estado}">
         <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas realizadas sobre ${temReal ? 'as vendas realizadas' : 'o BP'} · ${periodo}</span><span class="orc-st ${estado}">${rot}</span></div>

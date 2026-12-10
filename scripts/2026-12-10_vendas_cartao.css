@@ -1,0 +1,15 @@
+
+/* Orçado x Realizado: cartão de vendas (previsto × realizado × resultado) */
+.orc-vend .orc-vend-bt { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.orc-vend-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 12px; }
+.orc-vend-c { display: flex; flex-direction: column; gap: 3px; padding: 2px 16px; min-width: 0; border-left: 1px solid var(--line); }
+.orc-vend-c:first-child { padding-left: 0; border-left: 0; }
+.orc-vend-r { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.orc-vend-v { font-size: clamp(14px, 1.15vw, 19px); font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.orc-vend-c small { font-size: 12px; color: var(--muted); }
+.orc-vend-real .orc-vend-v { color: var(--verde-700, #1b5e20); font-size: clamp(16px, 1.3vw, 21px); }
+.orc-vend-c.pos .orc-vend-v { color: var(--verde-700, #1b5e20); } .orc-vend-c.neg .orc-vend-v { color: var(--danger, #b23a2f); }
+.orc-vend.sem .orc-vend-real .orc-bp-vazio { font-size: 15px; }
+.orc-vend-bar { height: 8px; border-radius: 999px; margin: 14px 0 2px; background: color-mix(in srgb, var(--muted) 16%, transparent); overflow: hidden; }
+.orc-vend-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--verde-500, #3dae43), var(--verde-700, #1b5e20)); }
+@media (max-width: 1100px) { .orc-vend-grid { grid-template-columns: 1fr; gap: 10px; } .orc-vend-c { padding: 0; border-left: 0; } }

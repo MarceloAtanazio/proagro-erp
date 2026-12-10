@@ -202,3 +202,10 @@
 - Arquivos: api/index.js (GET bp devolve vendas_realizadas/_ate com fallback se faltar a migração; novo PUT /api/budgets/:year/bp/vendas-realizadas; rótulo de auditoria), public/tema-orcado.js, supabase/migrations/2026-12-10-vendas-realizadas.sql (2 colunas NULL em erp_budget_bp), scripts/2026-12-10_vendas_realizadas_bp.js, scripts/2026-12-10_mock_vendas_patch.js.
 - Teste: mock local (visual Novo): informar 28.000.000 → 8,74% das vendas, resultado 25.554.100, teto 2.240.000.
 - Pendente: aplicar a migração no Supabase (sem ela, salvar dá erro 409 explicando); Relatórios Gerenciais (DRE) ainda usa o BP previsto; visual Clássico de Orçado x Realizado não tem esse cartão.
+
+## 2026-12-10 — Orçado x Realizado: cartão de vendas redesenhado
+- Solicitante: Marcelo Argolo ("melhore essa visualização"). O cartão tinha um número solto e muito espaço vazio.
+- Ações: cartão em 3 colunas — Previsto no BP, Realizado (destaque, com a data da posição e % do BP) e Resultado (vendas − despesas, verde/vermelho, com margem) — barra de atingimento do BP e linha com o teto de despesas. Sem vendas informadas, mostra "Informe o valor" e "—" no resultado.
+- Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_vendas_cartao_aplicar.js (+ _bloco.txt e .css).
+- Teste: mock local a 1700 px, com e sem vendas informadas; ajustado o tamanho da fonte porque R$ 28.000.000,00 encostava na coluna.
+- Pendente: migração das colunas de vendas realizadas ainda precisa ser aplicada no Supabase (aguarda autorização).
