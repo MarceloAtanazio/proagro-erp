@@ -171,14 +171,9 @@
         <div class="orc-vend-bar" title="Vendas realizadas em relação ao previsto no BP"><i style="width:${atingido == null ? 0 : Math.min(100, atingido).toFixed(1)}%"></i></div>
         <div class="orc-kpi-det">${vendas ? `Teto de despesas (${pct2(meta)} das vendas ${temReal ? 'realizadas' : 'previstas'}): <b>${brl(teto)}</b>` : 'Informe o BP (em Orçamento Anual) ou as vendas realizadas para medir as despesas contra a meta.'}${bp.observacao ? ` · ${E(bp.observacao)}` : ''}${temReal && bp.vendas_meses ? ' <button class="btn sm" data-ovr-meses type="button">Vendas por mês</button>' : ''}</div>
       </article>
-      <article class="orc-bpc orc-bp-pct ${estado}">
+      <article class="orc-bpc orc-bp-pct orc-dsp ${estado}">
         <div class="orc-bp-top"><span class="orc-kpi-rot">Despesas realizadas sobre ${temReal ? 'as vendas realizadas' : 'o BP'} · ${periodo}</span><span class="orc-st ${estado}">${rot}</span></div>
         ${pReal == null ? `<div class="orc-bp-val">—<small>meta: até ${pct2(meta)}</small></div>` : `<div class="orc-vend-grid orc-dsp-grid">
-          <div class="orc-vend-c orc-dsp-pct">
-            <span class="orc-vend-r">% sobre ${temReal ? 'as vendas' : 'o BP'}</span>
-            <b class="orc-vend-v">${pct2(pReal)}</b>
-            <small>meta: até <b>${pct2(meta)}</b></small>
-          </div>
           <div class="orc-vend-c">
             <span class="orc-vend-r">Despesas realizadas</span>
             <b class="orc-vend-v">${brl(tReal)}</b>
@@ -188,6 +183,11 @@
             <span class="orc-vend-r">${disp >= 0 ? 'Ainda cabem na meta' : 'Acima do teto'}</span>
             <b class="orc-vend-v">${brl(Math.abs(disp))}</b>
             <small>teto da meta: <b>${brl(teto)}</b></small>
+          </div>
+          <div class="orc-vend-c orc-dsp-pct">
+            <span class="orc-vend-r">% sobre ${temReal ? 'as vendas' : 'o BP'}</span>
+            <b class="orc-vend-v">${pct2(pReal)}</b>
+            <small>meta: até <b>${pct2(meta)}</b></small>
           </div>
         </div>`}
         <div class="orc-m" aria-hidden="true"><i style="width:${fill.toFixed(1)}%"></i>${fillProj ? `<em style="left:${fill.toFixed(1)}%;width:${fillProj.toFixed(1)}%"></em>` : ''}<u style="left:66.67%" title="Meta"></u></div>

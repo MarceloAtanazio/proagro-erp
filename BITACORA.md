@@ -257,3 +257,8 @@
 - Ações: mesmo padrão do cartão de vendas, em 3 colunas — "% sobre as vendas" (cor pelo estado: verde/âmbar/vermelho, com a meta), "Despesas realizadas" (valor e período) e "Ainda cabem na meta" ou "Acima do teto" (valor e teto da meta) — mais a barra e um rodapé com "Orçado do ano: x% do BP" (e base/projeção quando aplicável). Sem vendas informadas mantém a mensagem anterior.
 - Arquivos: public/tema-orcado.js, public/tema-orcamento.css, scripts/2026-12-10_despesas_cartao_aplicar.js (+ _bloco.txt e .css).
 - Teste: mock local a 1700 px, estados "dentro da meta" e "acima da meta".
+
+## 2026-12-10 — Cartão de despesas: destaque do % e fim do vão embaixo
+- Solicitante: Marcelo Argolo. (1) "% sobre as vendas" agora é um bloco de destaque com fundo claro na cor do estado (vermelho/âmbar/verde), na última coluna, igual ao "Atingimento do BP". (2) Os dois cartões viram colunas flex: o conteúdo central ocupa a altura e a barra e o rodapé ficam no fundo, alinhados entre os cartões.
+- Arquivos: public/tema-orcado.js (coluna do % movida e classe orc-dsp), public/tema-orcamento.css, scripts/2026-12-10_despesas_cartao_destaque.js (+ .css).
+- Teste: mock local a 1700 px, estado "acima da meta" (vermelho). Estados verde/âmbar usam a mesma variável de cor do cartão (--ac), não vistos nesta rodada.

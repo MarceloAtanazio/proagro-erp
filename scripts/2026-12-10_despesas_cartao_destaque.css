@@ -1,0 +1,8 @@
+
+/* cartões de vendas e de despesas: colunas flex (conteúdo central ocupa a altura, barra e rodapé no fundo) + destaque do % em bloco colorido */
+.orc-vend, .orc-dsp { display: flex; flex-direction: column; }
+.orc-vend .orc-vend-grid, .orc-dsp .orc-vend-grid { flex: 1; align-content: center; }
+.orc-dsp-pct { background: color-mix(in srgb, var(--ac, var(--verde-500)) 11%, var(--card, #fff)); border-radius: 14px; border-left: 0 !important; margin-left: 10px; padding: 8px 16px !important; align-self: stretch; }
+.orc-dsp-pct .orc-vend-r { color: var(--ac, inherit); }
+.orc-dsp .orc-dsp-pct .orc-vend-v { font-size: clamp(24px, 3.9cqi, 38px); }
+.orc-dsp .orc-vend-c:first-child { padding-left: 0; }
