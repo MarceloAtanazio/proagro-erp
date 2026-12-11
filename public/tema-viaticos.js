@@ -120,6 +120,37 @@
     return { modo, labels: ks.map(rot), valores: ks.map(k => Math.round(m.get(k) * 100) / 100), titulo: { dia: 'por dia', semana: 'por semana', mes: 'por mês' }[modo] };
   }
 
+  // ---------- Solicitado × gasto (categoria | colaborador | OT | mês) ----------
+  const SG_DIMS = [['categoria', 'Categoria'], ['colaborador', 'Colaborador'], ['ot', 'OT'], ['mes', 'Mês']];
+  const sgDimAtual = () => { try { const d = sessionStorage.getItem('via-sg'); return SG_DIMS.some(x => x[0] === d) ? d : 'categoria'; } catch (e) { return 'categoria'; } };
+  function sgTabela(sg, dim) {
+    const lista = sg.por[dim], rot = SG_DIMS.find(x => x[0] === dim)[1];
+    const barra = u => (u == null ? '<small>sem previsão</small>' : `<span><i style="width:${Math.min(100, u * 100).toFixed(0)}%"></i></span><small>${pct(u)}</small>`);
+    const dif = v => `<td class="num ${v < 0 ? 'neg' : ''}">${v < 0 ? '−' + brl(-v) : brl(v)}</td>`;
+    const corpo = lista.map((l, i) => `<tr class="sg-pai" data-k="${i}" title="Clique para ver o detalhe"><td><span class="sg-seta">▸</span> <b>${E(l.rotulo)}</b></td><td class="num">${brl(l.solicitado)}</td><td class="num">${brl(l.gasto)}</td>${dif(l.dif)}<td class="nd-pn-prog ${l.uso != null && l.uso > 1 ? 'estouro' : ''}">${barra(l.uso)}</td></tr>`
+      + l.filhos.map(c => `<tr class="sg-filho" data-p="${i}" hidden><td class="sg-nome">${E(c.rotulo)}</td><td class="num">${brl(c.solicitado)}</td><td class="num">${brl(c.gasto)}</td>${dif(c.dif)}<td class="nd-pn-prog ${c.uso != null && c.uso > 1 ? 'estouro' : ''}">${barra(c.uso)}</td></tr>`).join('')).join('');
+    const t = sg.total;
+    return `<div class="nd-pn-rolagem"><table class="nd-pn-tb nd-pn-sgtb"><thead><tr><th>${rot}</th><th class="num">Solicitado</th><th class="num">Gasto</th><th class="num">Diferença</th><th>% usado</th></tr></thead><tbody>${corpo}
+      <tr class="sg-total"><td><b>Total</b></td><td class="num"><b>${brl(t.solicitado)}</b></td><td class="num"><b>${brl(t.gasto)}</b></td>${dif(t.dif)}<td class="nd-pn-prog">${barra(t.uso)}</td></tr></tbody></table></div>`;
+  }
+  function sgCard(sg) {
+    if (!sg || !sg.linhas.length) return '';
+    return `<article class="nd-card nd-pn-largo nd-pn-sg"><div class="nd-card-cab"><h3>Solicitado × gasto</h3><span class="nd-chip">${brl(sg.total.gasto)} de ${brl(sg.total.solicitado)}</span></div>
+      <div class="nd-pn-seg" role="tablist" aria-label="Agrupar por">${SG_DIMS.map(([d, r]) => `<button type="button" role="tab" data-sgdim="${d}" aria-selected="${d === sgDimAtual()}">Por ${r.toLowerCase()}</button>`).join('')}</div>
+      <div id="nd-pn-sg-corpo">${sgTabela(sg, sgDimAtual())}</div>
+      <p class="nd-pn-nota">Solicitado = previsão de cada OT por categoria (OTs canceladas ficam fora); gasto = despesas comprovadas. Diferença = solicitado − gasto: em vermelho, gastou mais do que pediu. Despesa em categoria não prevista aparece com solicitado zero. Reembolso de km não entra. Clique numa linha para abrir o detalhe; o Excel do Fechamento traz uma aba filtrável por OT, pessoa, mês e categoria.</p></article>`;
+  }
+  function sgLiga(p, sg) {
+    const corpo = $('#nd-pn-sg-corpo', p); if (!corpo) return;
+    const liga = () => corpo.querySelectorAll('.sg-pai').forEach(tr => { tr.onclick = () => { const abre = tr.classList.toggle('aberto'); corpo.querySelectorAll('.sg-filho[data-p="' + tr.dataset.k + '"]').forEach(f => { f.hidden = !abre; }); }; });
+    liga();
+    p.querySelectorAll('[data-sgdim]').forEach(b => { b.onclick = () => {
+      try { sessionStorage.setItem('via-sg', b.dataset.sgdim); } catch (e) { /* sem sessionStorage */ }
+      p.querySelectorAll('[data-sgdim]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+      corpo.innerHTML = sgTabela(sg, b.dataset.sgdim); liga();
+    }; });
+  }
+
   async function painelRender() {
     const V = window.ProagroVia, p = $('#nd-via-painel'); if (!V || !p || p.hidden) return;
     const meu = ++token;
@@ -195,6 +226,7 @@
         <article class="nd-card"><div class="nd-card-cab"><h3>Gastos por categoria</h3><span class="nd-chip">${brl(totalCat)}</span></div>
           ${f.porCategoria.length ? `<div class="nd-pn-donut"><div class="nd-pn-donut-cv"><canvas id="nd-pn-cat"></canvas><div class="nd-pn-donut-tx"><small>total</small><b>${compacto(totalCat)}</b><em>${f.porCategoria.length} categoria${f.porCategoria.length > 1 ? 's' : ''}</em></div></div><ul class="nd-pn-leg">${leg}</ul></div>` : '<p class="nd-pn-nota">Nenhuma despesa lançada no filtro.</p>'}</article>
       </div>
+      ${sgCard(f.solGasto)}
       ${tempo ? `<article class="nd-card nd-pn-largo"><div class="nd-card-cab"><h3>Quando se gastou <small>(${tempo.titulo})</small></h3><span class="nd-chip">${tempo.labels.length} ${tempo.modo === 'dia' ? 'dia(s)' : tempo.modo === 'semana' ? 'semana(s)' : 'mês(es)'}</span></div><div class="nd-pn-grafico"><canvas id="nd-pn-tempo"></canvas></div></article>` : ''}
       <article class="nd-card nd-pn-largo"><div class="nd-card-cab"><h3>Ranking por colaborador</h3><span class="nd-chip">${rank.length} colaborador(es)</span></div>
         <div class="nd-pn-rolagem"><table class="nd-pn-tb"><thead><tr><th></th><th>Colaborador</th><th class="num">OTs</th><th class="num">Liberado</th><th class="num">Comprovado</th><th class="num">Devolvido</th><th class="num">A descontar</th><th>Comprovação</th></tr></thead>
@@ -211,6 +243,7 @@
     const ligaRank = () => p.querySelectorAll('#nd-pn-rank tr').forEach(tr => { tr.onclick = () => filtra({ q: tr.dataset.nome, status: '', lista: true }); });
     ligaRank();
     p.querySelectorAll('.nd-pn-prazo tr[data-nome]').forEach(tr => { tr.onclick = () => filtra({ q: tr.dataset.nome, status: '', lista: true }); });
+    sgLiga(p, f.solGasto);
     const mais = $('#nd-pn-mais', p); if (mais) mais.onclick = () => { $('#nd-pn-rank').innerHTML = rank.map(linhaRank).join(''); mais.remove(); ligaRank(); };
     if (f.porCategoria.length) novoGrafico('nd-pn-cat', { type: 'doughnut', data: { labels: catLista.map(c => c.categoria), datasets: [{ data: catLista.map(c => c.total), backgroundColor: catLista.map((_, i) => CORES[i % CORES.length]), borderWidth: 0, hoverOffset: 6 }] },
       options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + c.label + ': ' + brl(c.parsed) + ' (' + pct(c.parsed / (totalCat || 1), 1) + ')' } } } } });

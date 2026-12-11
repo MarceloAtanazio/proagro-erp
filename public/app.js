@@ -2857,7 +2857,7 @@ async function buildViaticosItens(sols) {
     despesas.forEach(d => itens.push({
       colaborador: s.colaborador_name, ot: s.ordem_trabalho || '—', periodo: `${brDate(s.data_inicio)} a ${brDate(s.data_fim)}`,
       status: VIA_STATUS_LABEL[s.status], data: d.data, categoria: DESP_CAT_LABEL[d.categoria] || d.categoria,
-      descricao: d.descricao || '', valor: d.valor
+      descricao: d.descricao || '', valor: d.valor, solId: s.id, catKey: d.categoria
     }));
   });
   return itens;
@@ -3041,6 +3041,65 @@ const viaEhCampo = s => /^campo$/i.test(String(s.colaborador_departamento || '')
 const viaCustoTotal = s => vlr(s.valor_comprovado) + vlr(s.km_reembolso);
 const pendenciaDe = s => (s.pendencia_resolvida ? 0 : vlr(s.valor_pendencia));
 
+// ============================================================
+// SOLICITADO x GASTO por categoria
+// "Solicitado" = a previsão de cada OT por categoria (previsao_por_categoria, recalculada pelo servidor); "gasto" = as despesas
+// comprovadas. A comprovação é única por família (OT de origem + complementares): as despesas moram na OT de origem, então a análise
+// por OT agrupa a família inteira sob a OT de origem. OTs canceladas não entram no solicitado. Reembolso de km fica de fora (não é despesa
+// comprovada). Diferença = solicitado − gasto: negativa = gastou mais do que pediu.
+// ============================================================
+const SG_DIMS = [['categoria', 'Categoria'], ['colaborador', 'Colaborador'], ['ot', 'OT'], ['mes', 'Mês']];
+const sgArred = x => Math.round((Number(x) || 0) * 100) / 100;
+function viaticosSolGastoLinhas(sols, itens) {
+  const raizDe = s => s.familia_raiz_id || s.id;
+  const porId = new Map(sols.map(s => [s.id, s]));
+  const fams = new Map(), mapa = new Map();
+  const infoFam = s => {
+    const id = raizDe(s);
+    if (!fams.has(id) || s.id === id) fams.set(id, { ot: s.ordem_trabalho || ('#' + s.id), colaborador: s.colaborador_name || '—', mes: String(s.data_inicio || '').slice(0, 7) });
+    return id;
+  };
+  const soma = (fam, cat, campo, v) => { const k = fam + '|' + cat, o = mapa.get(k) || { fam, cat, solicitado: 0, gasto: 0 }; o[campo] += v; mapa.set(k, o); };
+  sols.forEach(s => {
+    if (s.status === 'cancelada') return;
+    const fam = infoFam(s);
+    const prev = s.previsao_por_categoria && typeof s.previsao_por_categoria === 'object' ? Object.entries(s.previsao_por_categoria).filter(([, v]) => vlr(v) > 0) : [];
+    if (prev.length) prev.forEach(([c, v]) => soma(fam, c, 'solicitado', vlr(v)));
+    else if (viaTotalSolicitado(s) > 0) soma(fam, 'sem_detalhe', 'solicitado', viaTotalSolicitado(s));
+  });
+  itens.forEach(i => { const s = porId.get(i.solId); if (s) soma(infoFam(s), i.catKey || 'outro', 'gasto', vlr(i.valor)); });
+  return [...mapa.values()].map(o => {
+    const f = fams.get(o.fam);
+    return { fam: o.fam, ot: f.ot, colaborador: f.colaborador, mes: f.mes, cat: o.cat,
+      categoria: o.cat === 'sem_detalhe' ? 'Sem detalhamento' : (DESP_CAT_LABEL[o.cat] || o.cat), solicitado: sgArred(o.solicitado), gasto: sgArred(o.gasto) };
+  });
+}
+function viaticosSolGastoAgrupar(linhas, dim) {
+  const mesRot = m => (m && m.length === 7 ? m.slice(5) + '/' + m.slice(0, 4) : '—');
+  const chave = { categoria: l => l.categoria, colaborador: l => l.colaborador, ot: l => String(l.fam), mes: l => l.mes || '—' }[dim];
+  const rotulo = { categoria: l => l.categoria, colaborador: l => l.colaborador, ot: l => 'OT ' + l.ot + ' — ' + l.colaborador, mes: l => mesRot(l.mes) }[dim];
+  const filho = dim === 'categoria' ? l => l.colaborador : l => l.categoria;
+  const mk = (rot, sol, gas) => ({ rotulo: rot, solicitado: sgArred(sol), gasto: sgArred(gas), dif: sgArred(sol - gas), uso: sol > 0 ? gas / sol : null });
+  const grupos = new Map();
+  linhas.forEach(l => {
+    const k = chave(l), g = grupos.get(k) || { k, rot: rotulo(l), sol: 0, gas: 0, fil: new Map() };
+    g.sol += l.solicitado; g.gas += l.gasto;
+    const f = g.fil.get(filho(l)) || { sol: 0, gas: 0 }; f.sol += l.solicitado; f.gas += l.gasto; g.fil.set(filho(l), f);
+    grupos.set(k, g);
+  });
+  const lista = [...grupos.values()].map(g => ({ chave: g.k, ...mk(g.rot, g.sol, g.gas),
+    filhos: [...g.fil.entries()].map(([r, f]) => mk(r, f.sol, f.gas)).sort((a, b) => Math.max(b.gasto, b.solicitado) - Math.max(a.gasto, a.solicitado)) }));
+  return dim === 'mes' ? lista.sort((a, b) => String(a.chave).localeCompare(String(b.chave)))
+    : lista.sort((a, b) => Math.max(b.gasto, b.solicitado) - Math.max(a.gasto, a.solicitado));
+}
+function viaticosSolGasto(sols, itens) {
+  const linhas = viaticosSolGastoLinhas(sols, itens);
+  const sol = linhas.reduce((a, l) => a + l.solicitado, 0), gas = linhas.reduce((a, l) => a + l.gasto, 0);
+  return { linhas, total: { solicitado: sgArred(sol), gasto: sgArred(gas), dif: sgArred(sol - gas), uso: sol > 0 ? gas / sol : null },
+    por: Object.fromEntries(SG_DIMS.map(([d]) => [d, viaticosSolGastoAgrupar(linhas, d)])) };
+}
+const sgUso = u => (u == null ? '—' : Math.round(u * 100) + '%');
+
 async function buildViaticosFechamento(sols, periodo = {}) {
   const itens = await buildViaticosItens(sols);
 
@@ -3102,7 +3161,7 @@ async function buildViaticosFechamento(sols, periodo = {}) {
     total: linhasMatriz.reduce((a, l) => a + l.total, 0)
   };
 
-  return { sols, itens, kpis, porStatus, porColaborador, porCategoria, matriz, periodo };
+  return { sols, itens, kpis, porStatus, porColaborador, porCategoria, matriz, periodo, solGasto: viaticosSolGasto(sols, itens) };
 }
 
 // Rotulo do periodo que vai no subtitulo dos tres relatorios. Sem filtro de
@@ -3169,6 +3228,23 @@ async function exportViaticosFechamentoPDF(f) {
       footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 },
       columnStyles: { 1: { halign: 'center' }, 2: M, 3: M }
     }));
+
+    // ---- 3b. Solicitado x gasto (categoria, colaborador, OT e mes) ----
+    const sg = f.solGasto, MS = { halign: 'right' };
+    if (sg.linhas.length) {
+      SG_DIMS.forEach(([dim, rot]) => {
+        const lista = sg.por[dim]; if (!lista.length) return;
+        doc.autoTable(relatorioTabelaEstilo(rodape, {
+          startY: secao('Solicitado × gasto por ' + rot.toLowerCase() + (dim === 'mes' ? ' (mês de início da OT)' : '') + (dim === 'categoria' ? ' — diferença = solicitado − gasto' : '')),
+          head: [[rot, 'Solicitado', 'Gasto', 'Diferença', '% usado']],
+          body: lista.map(l => [l.rotulo, brl(l.solicitado), brl(l.gasto), brl(l.dif), sgUso(l.uso)]),
+          foot: [['Total', brl(sg.total.solicitado), brl(sg.total.gasto), brl(sg.total.dif), sgUso(sg.total.uso)]],
+          footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 },
+          columnStyles: { 1: MS, 2: MS, 3: MS, 4: MS },
+          didParseCell: hook => { if (hook.section === 'body' && hook.column.index === 3 && lista[hook.row.index].dif < 0) hook.cell.styles.textColor = REL_VERMELHO; }
+        }));
+      });
+    }
 
     // ---- 4. Quadro colaborador x categoria ----
     // Zero vira vazio de proposito: com onze categorias, uma malha de "R$ 0,00"
@@ -3275,6 +3351,31 @@ async function exportViaticosFechamentoExcel(f) {
     aporteXlTotal(ws3, L, ['Total', k.lancamentos, f.matriz.total, 1], [2], ['left', C, R, R]);
     ws3.getCell(L, 4).numFmt = '0.0%';
 
+    // ---------- Abas: Solicitado x gasto ----------
+    if (f.solGasto.linhas.length) {
+      const sg = f.solGasto, alinhaSG = ['left', R, R, R, R];
+      [['categoria', 'Categoria', 'Solic x Gasto Categoria'], ['colaborador', 'Colaborador', 'Solic x Gasto Pessoa'], ['ot', 'OT', 'Solic x Gasto OT'], ['mes', 'Mês (início da OT)', 'Solic x Gasto Mês']].forEach(([dim, rot, nome]) => {
+        const lista = sg.por[dim], wsx = wb.addWorksheet(nome, { views: [{ showGridLines: false }] });
+        let l = aporteXlCabecalho(wb, wsx, sub, idLogo, [dim === 'ot' ? 46 : 32, 18, 18, 18, 12], 'Solicitado × gasto por ' + rot.replace(' (início da OT)', '').toLowerCase());
+        aporteXlCabecalhoColunas(wsx, l, [rot, 'Solicitado', 'Gasto', 'Diferença (solic. − gasto)', '% usado'], alinhaSG); l++;
+        const ini = l;
+        l = aporteXlCorpo(wsx, l, lista.map(x => [x.rotulo, x.solicitado, x.gasto, x.dif, x.uso]), [1, 2, 3], alinhaSG);
+        lista.forEach((_, i) => { wsx.getCell(ini + i, 5).numFmt = '0%'; });
+        aporteXlTotal(wsx, l, ['Total', sg.total.solicitado, sg.total.gasto, sg.total.dif, sg.total.uso], [1, 2, 3], alinhaSG);
+        wsx.getCell(l, 5).numFmt = '0%';
+      });
+      const wsd = wb.addWorksheet('Solic x Gasto Detalhe', { views: [{ showGridLines: false }] });
+      const alD = ['left', 'left', C, 'left', R, R, R];
+      let ld = aporteXlCabecalho(wb, wsd, sub, idLogo, [12, 30, 11, 22, 16, 16, 16], 'Solicitado × gasto — detalhe por OT e categoria (filtre por qualquer coluna)');
+      aporteXlCabecalhoColunas(wsd, ld, ['OT', 'Colaborador', 'Mês', 'Categoria', 'Solicitado', 'Gasto', 'Diferença'], alD);
+      const cabD = ld; ld++;
+      const detalhe = sg.linhas.slice().sort((a, b) => String(a.ot).localeCompare(String(b.ot), 'pt-BR', { numeric: true }) || a.categoria.localeCompare(b.categoria, 'pt-BR'));
+      ld = aporteXlCorpo(wsd, ld, detalhe.map(x => [x.ot, x.colaborador, x.mes ? x.mes.slice(5) + '/' + x.mes.slice(0, 4) : '—', x.categoria, x.solicitado, x.gasto, sgArred(x.solicitado - x.gasto)]), [4, 5, 6], alD);
+      aporteXlTotal(wsd, ld, ['Total', '', '', '', sg.total.solicitado, sg.total.gasto, sg.total.dif], [4, 5, 6], alD);
+      wsd.views = [{ state: 'frozen', ySplit: cabD, showGridLines: false }];
+      wsd.autoFilter = { from: { row: cabD, column: 1 }, to: { row: ld - 1, column: 7 } };
+    }
+
     // ---------- Aba 4: Pessoa x Categoria ----------
     const ws4 = wb.addWorksheet('Pessoa x Categoria', { views: [{ showGridLines: false }] });
     const largurasM = [30, ...f.matriz.categorias.map(() => 15), 16];
@@ -3351,6 +3452,8 @@ function exportViaticosFechamentoExcelSimples(f) {
   add('Pessoa x Categoria', [['Colaborador', ...f.matriz.categorias, 'Total'],
     ...f.matriz.linhas.map(l => [l.nome, ...l.valores, l.total])],
     f.matriz.categorias.map((_, i) => i + 1).concat([f.matriz.categorias.length + 1]));
+  if (f.solGasto && f.solGasto.linhas.length) add('Solic x Gasto Detalhe', [['OT', 'Colaborador', 'Mês', 'Categoria', 'Solicitado', 'Gasto', 'Diferença'],
+    ...f.solGasto.linhas.map(x => [x.ot, x.colaborador, x.mes, x.categoria, x.solicitado, x.gasto, sgArred(x.solicitado - x.gasto)])], [4, 5, 6]);
   add('Extrato', [['Colaborador', 'OT', 'Período', 'Data', 'Categoria', 'Descrição', 'Valor'],
     ...f.itens.map(i => [i.colaborador, i.ot, i.periodo, i.data, i.categoria, i.descricao, vlr(i.valor)])], [6]);
   XLSX.writeFile(wb, `viaticos_fechamento_${todayISO()}.xlsx`);

@@ -318,3 +318,12 @@
 - Arquivos: api/index.js, public/app.js, public/styles.css, public/index.html, public/ferias-comprovante.js, src/ferias-regras.js, supabase/migrations/2026-12-11-rh-ferias-programacao.sql; scripts/2026-12-11_ferias_api_aplicar.js (+_bloco.txt), 2026-12-11_ferias_front_aplicar.js (+_bloco.txt, .css), 2026-12-11_testa_ferias_regras.js, 2026-12-11_verifica_ferias_comprovante.js, 2026-12-11_mock_ferias.js.
 - Testes: regras e leitor em Node (OK); tela no mock local (KPIs, calendário, agenda, importação com "substituir", modal da pessoa). Não testado em produção (depende da migração).
 - Pendentes: autorizar/rodar a migração; importar os comprovantes reais; custo usa salário + periculosidade do vínculo (sem INSS/IR/médias); feriados só nacionais (sem municipais).
+
+## 2026-12-11 — Viáticos: análise "Solicitado × gasto" no Painel e nos Fechamentos (PDF/Excel)
+- Solicitante: Marcelo (admin).
+- Objetivo: ver quanto foi solicitado e quanto foi gasto em cada categoria, por OT, pessoa, período ou o que for, no Painel do período e nas extrações em Excel e PDF.
+- Ações: "solicitado" vem de previsao_por_categoria de cada OT (já gravado, sem migração); "gasto" vem das despesas comprovadas. Nova análise com 4 visões (categoria, colaborador, OT, mês de início da OT) e diferença = solicitado − gasto. Painel: card com seletor de visão e detalhe ao clicar na linha. PDF: 4 quadros após "Gastos por categoria". Excel: 4 abas de resumo + aba "Solic x Gasto Detalhe" (OT × categoria, com autofiltro, pronta para tabela dinâmica).
+- Arquivos: public/app.js, public/tema-viaticos.js, public/tema-viaticos.css; scripts/2026-12-11_viaticos_solicitado_gasto_aplicar.js, scripts/2026-12-11_testa_solicitado_gasto.js.
+- Decisões: a OT de origem agrupa a família (complementares), porque a comprovação é única e as despesas ficam na origem; OTs canceladas fora do solicitado; reembolso de km fora (não é despesa comprovada); OT sem detalhamento por categoria entra como "Sem detalhamento"; despesa sem previsão aparece com solicitado zero.
+- Testes: lógica em Node (OK). Verificação em produção após o deploy.
+- Pendentes: conferir em produção com os dados reais; o KPI "Solicitado" do topo ainda soma OTs canceladas (não alterado).
