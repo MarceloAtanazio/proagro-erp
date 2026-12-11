@@ -136,7 +136,7 @@
   function sgCard(sg) {
     if (!sg || !sg.linhas.length) return '';
     return `<article class="nd-card nd-pn-largo nd-pn-sg"><div class="nd-card-cab"><h3>Solicitado × gasto</h3><span class="nd-chip">${brl(sg.total.gasto)} de ${brl(sg.total.solicitado)}</span></div>
-      <div class="nd-pn-seg" role="tablist" aria-label="Agrupar por">${SG_DIMS.map(([d, r]) => `<button type="button" role="tab" data-sgdim="${d}" aria-selected="${d === sgDimAtual()}">Por ${r.toLowerCase()}</button>`).join('')}</div>
+      <div class="nd-pn-seg" role="tablist" aria-label="Agrupar por">${SG_DIMS.map(([d, r]) => `<button type="button" role="tab" data-sgdim="${d}" aria-selected="${d === sgDimAtual()}">Por ${d === 'ot' ? 'OT' : r.toLowerCase()}</button>`).join('')}</div>
       <div id="nd-pn-sg-corpo">${sgTabela(sg, sgDimAtual())}</div>
       <p class="nd-pn-nota">Solicitado = previsão de cada OT por categoria (OTs canceladas ficam fora); gasto = despesas comprovadas. Diferença = solicitado − gasto: em vermelho, gastou mais do que pediu. Despesa em categoria não prevista aparece com solicitado zero. Reembolso de km não entra. Clique numa linha para abrir o detalhe; o Excel do Fechamento traz uma aba filtrável por OT, pessoa, mês e categoria.</p></article>`;
   }
