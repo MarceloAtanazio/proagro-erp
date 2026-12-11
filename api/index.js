@@ -7860,6 +7860,7 @@ app.delete('/api/viaticos/solicitacoes/:id/despesas', requireAuth, requireEdit('
 // exato da publicação pode variar, tentamos a semana mais recente já
 // concluída e, se ainda não publicada, recuamos semana a semana (até 6).
 const ANP_BASE_URL = 'https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/arquivos-lpc';
+const ANP_RETENTAR_APOS_FALHA_H = 6; // após falha automática, só tenta de novo depois disso
 const ANP_REFRESH_DIAS = 3; // ANP atualiza 1x/semana; conferir a cada poucos dias evita bater no site à toa
 
 async function buscarPrecoANP() {
@@ -7902,6 +7903,8 @@ async function atualizarPrecoANPSeNecessario(forcar) {
   const stale = !cfg.combustivel_anp_atualizado_em ||
     (Date.now() - new Date(cfg.combustivel_anp_atualizado_em).getTime()) > ANP_REFRESH_DIAS * 86400000;
   if (!forcar && !stale) return cfg;
+  // última tentativa automática falhou há pouco: não insiste (cada tentativa pode levar dezenas de segundos com a ANP fora do ar)
+  if (!forcar && cfg.combustivel_anp_erro && cfg.updated_at && Date.now() - new Date(cfg.updated_at).getTime() < ANP_RETENTAR_APOS_FALHA_H * 3600000) return cfg;
 
   try {
     const { valor, semanaFim } = await buscarPrecoANP();
@@ -7923,7 +7926,9 @@ async function atualizarPrecoANPSeNecessario(forcar) {
 }
 
 app.get('/api/viaticos/config', requireAuth, requireViewAny(['viaticos']), h(async (req, res) => {
-  const cfg = await atualizarPrecoANPSeNecessario(false);
+  // espera no máx. 4 s pela atualização da ANP; passou disso, responde com o último valor conhecido (a tela de viáticos não pode travar por causa do site da ANP)
+  const cfg = (await Promise.race([atualizarPrecoANPSeNecessario(false).catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]))
+    || (await query('SELECT * FROM erp_viaticos_config WHERE id=1'))[0] || {};
   res.json({
     preco_combustivel_litro: cfg.preco_combustivel_litro != null ? n(cfg.preco_combustivel_litro) : null,
     combustivel_anp_valor: cfg.combustivel_anp_valor != null ? n(cfg.combustivel_anp_valor) : null,

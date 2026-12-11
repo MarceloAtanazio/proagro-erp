@@ -291,3 +291,9 @@
 - Solicitante: Marcelo Argolo (botão ficou achatado ao rolar). Causa: contêiner sticky de altura zero encolhia o botão (flex). Correção: align-items flex-start, flex none, altura mínima 34 px e padding normal.
 - Arquivos: public/tema-orcamento.css, scripts/2026-12-10_orcamento_botao_cat_tamanho.css.
 - Teste: mock local; botão fixo com 167x36 px ao rolar.
+
+## 2026-12-11 — Viáticos: "Solicitar viagem" lento (32 s) por causa da ANP
+- Solicitante: Marcelo Argolo. Diagnóstico em produção (Chrome logado): meu-colaborador 0,3 s, tud 0,3 s, /api/viaticos/config 32 s. Causa: a busca do preço do combustível na ANP falha desde 19/11 (erro gravado), a falha não renova "atualizado_em" e todo GET /config refaz até 12 tentativas de 15 s.
+- Correção (api/index.js): após falha automática só retenta depois de 6 h (usa updated_at); a rota espera no máx. 4 s e responde com o último preço conhecido. Botão manual "Atualizar agora" inalterado.
+- Arquivos: api/index.js, scripts/2026-12-11_viaticos_config_anp_rapido.js.
+- Pendente: o preço do combustível está desde 10/10 (semana 2026-10-10); a ANP não responde ou mudou o formato do arquivo — investigar à parte. Verificar o tempo em produção após o deploy.
