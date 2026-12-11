@@ -1,0 +1,332 @@
+// ---------------- Férias ----------------
+//
+// Controle completo de férias: período aquisitivo (gerado sozinho), programação (comprovante do Flash ou digitada), gozo, abono em dias, adiantamento do 13º,
+// pagamento (até 2 dias antes do início, art. 145 CLT), prazos legais, conflito de cobertura e custo estimado (só aparece para quem vê remuneração).
+// O valor exato da folha de férias continua vindo da contabilidade; o custo aqui é estimativa para provisão e fluxo de caixa.
+const RH_FERIAS_AVISO_DIAS = 90;   // mesmo prazo do aviso no servidor (src/ferias-regras.js)
+const RH_FERIAS_STATUS = {
+  vencido: { t: 'Vencido', cls: 'late' },
+  a_vencer: { t: 'A vencer', cls: 'warn' },
+  em_dia: { t: 'Em dia', cls: 'ok' },
+  programado: { t: 'Programado', cls: 'pend' },
+  em_aquisicao: { t: 'Em aquisição', cls: 'pend' },
+  quitado: { t: 'Quitado', cls: 'off' }
+};
+const RH_FERIAS_ESTADO = {
+  programada: { t: 'Programada', cls: 'pend' }, em_gozo: { t: 'Em férias', cls: 'ok' }, realizada: { t: 'Realizada', cls: 'off' },
+  abono: { t: 'Abono (lançamento antigo)', cls: 'off' }, cancelada: { t: 'Cancelada', cls: 'late' }, substituida: { t: 'Substituída', cls: 'off' }
+};
+const ferDia = iso => rhData(iso).slice(0, 5);
+const ferIntervalo = (a, b) => `${rhData(a)} a ${rhData(b)}`;
+const ferAlertaHtml = al => `<span class="fer-alerta ${al.nivel}" title="${esc(al.texto)}">${esc(al.texto)}</span>`;
+
+async function rhFerias(c) {
+  const d = await api('/api/rh/ferias');
+  const pessoas = d.pessoas || [], k = d.kpis || {}, ed = canEditPage('rh'), cust = !!d.ver_custo;
+  const hojeIso = d.hoje;
+
+  const kpi = (cls, rot, val, det) => `<div class="card kpi ${cls}"><div class="label">${rot}</div><div class="value">${val}</div><div class="detail">${det}</div></div>`;
+  const feriasHoje = (k.em_ferias_hoje || []).map(p => esc(p.nome)).join(', ');
+  const kpis = [
+    kpi(k.vencido ? 'red' : '', 'Períodos vencidos', k.vencido || 0, k.vencido ? 'Passaram do prazo com saldo: pagamento em dobro' : 'Nenhum período vencido'),
+    kpi(k.a_vencer ? 'warn' : '', `Vencem em ${RH_FERIAS_AVISO_DIAS} dias`, k.a_vencer || 0, k.a_vencer ? 'Programar antes que virem vencidos' : 'Nada perto de vencer'),
+    kpi('blue', 'Em férias hoje', (k.em_ferias_hoje || []).length, feriasHoje || 'Ninguém fora hoje'),
+    kpi('', 'Programadas (90 dias)', k.programadas_90d || 0, `${k.dias_programados_90d || 0} dia(s) de descanso a cobrir`),
+    kpi(k.pagamentos_atrasados ? 'red' : k.pagamentos_pendentes ? 'warn' : '', 'Pagamentos a fazer',
+      k.pagamentos_pendentes || 0, k.pagamentos_atrasados ? `${k.pagamentos_atrasados} atrasado(s): a lei manda pagar até 2 dias antes` : 'Até 2 dias antes do início (art. 145)'),
+    cust ? kpi('', 'Custo programado (90 dias)', brl(k.custo_programado_90d || 0), 'Férias + abono + 1/3 + 13º adiantado (estimativa)') : '',
+    cust && k.risco_dobra ? kpi('red', 'Risco: férias vencidas', brl(k.risco_dobra), 'Estimativa do que o dobro custaria (somente o dobro)') : ''
+  ].join('');
+
+  const conflitos = (d.conflitos || []);
+  const agenda = (d.agenda || []);
+
+  c.innerHTML = rhAbasTopo() + `
+    <div class="fer-topo">
+      <div class="rh-quadro-dica">Período aquisitivo de 12 meses; outros 12 meses depois é o prazo para gozar (art. 134 CLT).
+        O Flash não exporta relatório geral, mas cada programação gera um <strong>comprovante em PDF</strong>: importe os comprovantes aqui
+        e o sistema confere com o cadastro, guarda o PDF no dossiê, e acompanha prazos, pagamento, cobertura e custo.</div>
+      ${ed ? '<button class="btn primary" id="fer-importar">Importar comprovantes do Flash</button>' : ''}
+    </div>
+    <div class="grid kpis fer-kpis">${kpis}</div>
+
+    ${conflitos.length ? `<div class="rh-alerta"><strong>${conflitos.length} choque(s) de cobertura:</strong> duas ou mais pessoas da mesma equipe fora ao mesmo tempo.
+      <span class="rh-alerta-nomes">${conflitos.map(x => `${esc(x.equipe)} — ${x.pessoas.map(p => esc(p.nome)).join(' e ')} (${ferIntervalo(x.inicio, x.fim)})`).join(' · ')}</span></div>` : ''}
+
+    ${rhFeriasCalendarioHtml(d)}
+
+    <div class="rh-painel-sec"><h3>Agenda de férias</h3>
+    ${agenda.length ? `<div class="table-wrap"><table class="tbl-rh fer-tbl">
+      <thead><tr><th>Colaborador</th><th>Período</th><th>Dias</th><th>13º</th><th>Pagar até</th><th>Situação</th><th>Alertas</th>${cust ? '<th>Custo estimado</th>' : ''}<th class="actions">Ações</th></tr></thead>
+      <tbody>${agenda.map(a => {
+        const st = RH_FERIAS_ESTADO[a.estado] || RH_FERIAS_ESTADO.programada;
+        const pg = a.pago_em ? `<span class="badge ok">Pago em ${rhData(a.pago_em)}</span>` : a.estado === 'em_gozo' ? '—' : rhData(a.pagar_ate);
+        return `<tr><td>${esc(a.nome)}</td><td>${ferIntervalo(a.inicio, a.fim)}${a.dias_para_inicio > 0 ? `<div class="rh-sub">começa em ${a.dias_para_inicio} dia(s)</div>` : ''}</td>
+          <td>${a.dias}${a.abono_dias ? ` + ${a.abono_dias} abono` : ''}</td><td>${a.adiantamento_13 ? 'Sim' : 'Não'}</td><td>${pg}</td>
+          <td><span class="badge ${st.cls}">${st.t}</span>${a.origem === 'flash' ? '<div class="rh-sub">via Flash</div>' : ''}</td>
+          <td>${a.alertas.length ? a.alertas.map(ferAlertaHtml).join('') : '<span class="rh-sub">—</span>'}</td>
+          ${cust ? `<td>${a.custo ? brl(a.custo.total_com_13) : '—'}</td>` : ''}
+          <td class="actions"><button class="btn sm" data-ferias-colab="${a.colaborador_id}" data-nome="${esc(a.nome)}">Gerenciar</button></td></tr>`;
+      }).join('')}</tbody></table></div>` : '<div class="rh-vazio"><p><strong>Nenhuma férias programada.</strong> Importe os comprovantes do Flash para começar.</p></div>'}
+    </div>
+
+    <div class="rh-painel-sec"><h3>Todos os colaboradores</h3>
+    ${pessoas.length ? `<div class="table-wrap"><table class="tbl-rh fer-tbl">
+      <thead><tr><th>Colaborador</th><th>Equipe</th><th>Período em destaque</th><th>Situação</th><th>Saldo</th><th>Próxima</th><th class="actions">Ações</th></tr></thead>
+      <tbody>${pessoas.map(p => {
+        const per = p.periodo_em_destaque, st = per ? RH_FERIAS_STATUS[per.status] : null, pr = p.proxima;
+        return `<tr>
+          <td>${esc(p.colaborador_nome)}${p.em_ferias_hoje ? ' <span class="badge ok">de férias</span>' : ''}</td>
+          <td>${esc(p.equipe)}</td>
+          <td>${per ? `${rhData(per.periodo_inicio)} – ${rhData(per.periodo_fim)}` : '—'}</td>
+          <td>${st ? `<span class="badge ${st.cls}">${st.t}</span>` : '—'}</td>
+          <td>${per ? `${per.saldo} de ${per.dias_direito} dias` : '—'}</td>
+          <td>${pr ? `${ferIntervalo(pr.inicio, pr.fim)}` : '—'}</td>
+          <td class="actions"><button class="btn sm" data-ferias-colab="${p.colaborador_id}"
+            data-nome="${esc(p.colaborador_nome)}">Gerenciar${p.total_periodos > 1 ? ` (${p.total_periodos})` : ''}</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>` : `<div class="rh-vazio"><p><strong>Ninguém com vínculo ativo ainda.</strong>
+      Os períodos aparecem sozinhos, 12 meses depois da admissão de cada pessoa.</p></div>`}</div>`;
+
+  rhLigarAbas();
+  c.querySelectorAll('[data-ferias-colab]').forEach(b =>
+    b.onclick = () => rhGerenciarFerias(Number(b.dataset.feriasColab), b.dataset.nome, () => rhFerias(c)));
+  const imp = $('#fer-importar'); if (imp) imp.onclick = () => rhFeriasImportar(() => rhFerias(c));
+}
+
+// Linha do tempo dos próximos 12 meses: uma linha por pessoa, uma barra por programação; a marca vermelha é o prazo de gozo.
+function rhFeriasCalendarioHtml(d) {
+  const [y, m] = d.hoje.split('-').map(Number);
+  const ini = Date.UTC(y, m - 1, 1), fim = Date.UTC(y + 1, m - 1, 1), tot = fim - ini;
+  const pos = iso => { const [a, mm, dd] = iso.split('-').map(Number); return Math.max(0, Math.min(100, (Date.UTC(a, mm - 1, dd) - ini) / tot * 100)); };
+  const linhas = (d.calendario || []).map(p => {
+    const barras = p.parcelas.filter(x => x.fim >= new Date(ini).toISOString().slice(0, 10) && x.inicio < new Date(fim).toISOString().slice(0, 10));
+    const marcas = p.limites.filter(l => l.limite >= new Date(ini).toISOString().slice(0, 10) && l.limite < new Date(fim).toISOString().slice(0, 10));
+    return (barras.length || marcas.length) ? { p, barras, marcas } : null;
+  }).filter(Boolean);
+  if (!linhas.length) return '';
+  const meses = []; for (let i = 0; i < 12; i++) { const dt = new Date(Date.UTC(y, m - 1 + i, 1)); meses.push(`${MESES[dt.getUTCMonth()]}${dt.getUTCMonth() === 0 ? '/' + String(dt.getUTCFullYear()).slice(2) : ''}`); }
+  return `<div class="rh-painel-sec"><h3>Calendário — próximos 12 meses</h3><div class="fer-cal">
+    <div class="fer-cal-cab"><span class="fer-cal-nome"></span><span class="fer-cal-trilha">${meses.map(x => `<i>${esc(x)}</i>`).join('')}</span></div>
+    ${linhas.map(({ p, barras, marcas }) => `<div class="fer-cal-lin"><span class="fer-cal-nome" title="${esc(p.nome)}">${esc(p.nome)}<small>${esc(p.equipe)}</small></span>
+      <span class="fer-cal-trilha">
+        <b class="fer-cal-hoje" style="left:${pos(d.hoje)}%"></b>
+        ${barras.map(x => `<em class="fer-barra ${x.estado}" style="left:${pos(x.inicio)}%;width:${Math.max(0.6, pos(x.fim) - pos(x.inicio))}%"
+          title="${esc(p.nome)}: ${ferIntervalo(x.inicio, x.fim)} (${x.dias} dia(s)${x.abono_dias ? ' + ' + x.abono_dias + ' de abono' : ''})"></em>`).join('')}
+        ${marcas.map(x => `<u class="fer-limite ${x.status}" style="left:${pos(x.limite)}%" title="Prazo para gozar: ${rhData(x.limite)} (saldo ${x.saldo} dia(s))"></u>`).join('')}
+      </span></div>`).join('')}
+    <div class="fer-cal-leg"><em class="fer-barra programada"></em> programada <em class="fer-barra em_gozo"></em> em férias <em class="fer-barra realizada"></em> realizada <u class="fer-limite"></u> prazo para gozar (com saldo)</div>
+  </div></div>`;
+}
+
+// Um período por seção, com a programação/gozos embaixo.
+async function rhGerenciarFerias(colabId, nome, aoMudar) {
+  const ed = canEditPage('rh');
+  const carregar = async () => {
+    const d = await api('/api/rh/colaboradores/' + colabId + '/ferias');
+    const periodos = d.periodos || [], cust = !!d.ver_custo;
+    openModal(`Férias de ${nome}`, periodos.length ? periodos.map(p => {
+      const st = RH_FERIAS_STATUS[p.status];
+      return `<div class="rh-sec rh-hist-proc">
+        <h4>${rhData(p.periodo_inicio)} – ${rhData(p.periodo_fim)}
+          <span class="rh-hist-sit">
+            <span class="badge ${st.cls}">${st.t}</span>
+            ${ed && p.status !== 'quitado' ? `<button class="btn-ic" data-editar-periodo="${p.id}"
+              data-dias="${p.dias_direito}" title="Ajustar dias de direito" aria-label="Editar">✎</button>` : ''}
+          </span></h4>
+        <div class="rh-linhas">
+          <div class="rh-linha"><span>Direito</span><b>${p.dias_direito} dias</b></div>
+          <div class="rh-linha"><span>Programados/usados</span><b>${p.dias_usados} dia(s)${p.dias_abono ? ` (${p.dias_abono} em abono)` : ''}</b></div>
+          <div class="rh-linha"><span>Saldo</span><b>${p.saldo} dias</b></div>
+          <div class="rh-linha"><span>Prazo para gozar</span><b>${rhData(p.limite_gozo)}</b></div>
+        </div>
+        ${p.observacao ? `<p class="rh-sub">${esc(p.observacao)}</p>` : ''}
+        ${p.gozos.length ? `<div class="rh-hist-linha">${p.gozos.map(g => {
+          const es = RH_FERIAS_ESTADO[g.estado] || RH_FERIAS_ESTADO.programada, viva = !g.cancelado_em;
+          const aberto = viva && (g.estado === 'programada' || g.estado === 'em_gozo');
+          return `<div class="rh-hist-passo ${viva ? '' : 'fer-cancelado'}">
+          <span class="data">${ferIntervalo(g.inicio, g.fim)}</span>
+          <span><span class="badge ${es.cls}">${es.t}</span> ${g.dias} dia(s)${g.abono_dias ? ` + ${g.abono_dias} de abono` : ''}${g.abono_pecuniario ? ' · abono pecuniário (lançamento antigo)' : ''}
+            · 13º adiantado: ${g.adiantamento_13 ? 'sim' : 'não'}${g.origem === 'flash' ? ' · via Flash' + (g.comprovante_em ? ' (emitido em ' + rhData(g.comprovante_em) + ')' : '') : ''}</span>
+          ${viva && g.estado !== 'abono' ? `<span class="obs">${g.pago_em ? `Pago em ${rhData(g.pago_em)}${g.valor_pago != null ? ' — ' + brl(g.valor_pago) : ''}` : `Pagamento até ${rhData(g.pagar_ate)}`}</span>` : ''}
+          ${g.cancelado_em ? `<span class="obs">Cancelada: ${esc(g.cancelado_motivo || '')}</span>` : ''}
+          ${g.observacao ? `<span class="obs">${esc(g.observacao)}</span>` : ''}
+          ${(g.alertas || []).length ? `<span class="obs">${g.alertas.map(ferAlertaHtml).join('')}</span>` : ''}
+          ${cust && g.custo && viva ? `<span class="obs">Custo estimado: ${brl(g.custo.total_com_13)} (férias ${brl(g.custo.ferias)}${g.custo.abono ? ` + abono ${brl(g.custo.abono)}` : ''} + 1/3 ${brl(g.custo.terco)}${g.custo.adiantamento_13 ? ` + 13º ${brl(g.custo.adiantamento_13)}` : ''})</span>` : ''}
+          <span class="fer-acoes">
+            ${g.comprovante_anexo_id ? `<button class="btn sm" data-ver-comp="${g.comprovante_anexo_id}">Comprovante</button>` : ''}
+            ${ed && aberto && g.estado === 'programada' ? `<button class="btn sm" data-pagar-gozo="${g.id}" data-pago="${g.pago_em || ''}" data-valor="${g.valor_pago ?? ''}">${g.pago_em ? 'Editar pagamento' : 'Registrar pagamento'}</button>` : ''}
+            ${ed && aberto ? `<button class="btn sm" data-cancelar-gozo="${g.id}">Cancelar</button>` : ''}
+            ${ed && viva && g.origem !== 'flash' ? `<button class="btn-ic perigo" data-del-gozo="${g.id}" title="Excluir" aria-label="Excluir">🗑</button>` : ''}
+          </span>
+        </div>`; }).join('')}</div>` : ''}
+        ${ed && p.status !== 'em_aquisicao' && p.saldo > 0 ? `<div class="rh-acoes">
+          <button class="btn sm" data-add-gozo="${p.id}" data-saldo="${p.saldo}">+ Programar férias</button></div>` : ''}
+      </div>`;
+    }).join('') : '<div class="empty">Nenhum período ainda — nasce sozinho ao completar 12 meses de vínculo.</div>',
+    [{ label: 'Fechar', onClick: closeModal }], { wide: true });
+
+    const mb = $('#modal-body');
+    mb.querySelectorAll('[data-del-gozo]').forEach(b => b.onclick = async () => {
+      if (!confirm('Excluir este registro de férias?')) return;
+      try { await api('/api/rh/ferias/gozos/' + b.dataset.delGozo, { method: 'DELETE' }); toast('Removido.'); await carregar(); aoMudar && aoMudar(); }
+      catch (e) { toast(e.message); }
+    });
+    mb.querySelectorAll('[data-ver-comp]').forEach(b => b.onclick = () => colabVerAnexo(Number(b.dataset.verComp)));
+    mb.querySelectorAll('[data-add-gozo]').forEach(b =>
+      b.onclick = () => rhFormGozo(Number(b.dataset.addGozo), async () => { await carregar(); aoMudar && aoMudar(); }));
+    mb.querySelectorAll('[data-editar-periodo]').forEach(b =>
+      b.onclick = () => rhFormAjustarPeriodo(Number(b.dataset.editarPeriodo), Number(b.dataset.dias), async () => { await carregar(); aoMudar && aoMudar(); }));
+    mb.querySelectorAll('[data-pagar-gozo]').forEach(b =>
+      b.onclick = () => rhFormPagamentoFerias(Number(b.dataset.pagarGozo), b.dataset.pago, b.dataset.valor, cust, async () => { await carregar(); aoMudar && aoMudar(); }));
+    mb.querySelectorAll('[data-cancelar-gozo]').forEach(b =>
+      b.onclick = () => rhFormCancelarFerias(Number(b.dataset.cancelarGozo), async () => { await carregar(); aoMudar && aoMudar(); }));
+  };
+  await carregar();
+}
+
+function rhFormGozo(periodoId, aoSalvar) {
+  openModal('Programar férias', `
+    <div class="form-row">
+      ${fld('gz-inicio', 'Início', 'date', '')}
+      ${fld('gz-fim', 'Fim', 'date', '')}
+    </div>
+    ${fld('gz-abono', 'Dias de abono pecuniário (vender até 1/3 do período)', 'number', 0, 'min="0" max="10"')}
+    <label class="check-chip"><input type="checkbox" id="gz-13"> Adiantamento da 1ª parcela do 13º junto com as férias</label>
+    ${fld('gz-obs', 'Observação', 'text', '')}`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Programar', cls: 'primary', onClick: async () => {
+        try {
+          const r = await api('/api/rh/ferias/periodos/' + periodoId + '/gozos', { method: 'POST', body: {
+            inicio: $('#gz-inicio').value, fim: $('#gz-fim').value, abono_dias: Number($('#gz-abono').value) || 0,
+            adiantamento_13: $('#gz-13').checked, observacao: $('#gz-obs').value } });
+          closeModal(); toast('Férias programadas.' + ((r.avisos || []).length ? ' Atenção: ' + r.avisos[0].texto : '')); aoSalvar();
+        } catch (e) { modalError(e.message); }
+     }}]);
+}
+
+function rhFormPagamentoFerias(gozoId, pagoEm, valor, cust, aoSalvar) {
+  openModal('Pagamento das férias', `
+    <p class="rh-min-nome">A lei manda pagar até 2 dias antes do início (art. 145 CLT). Deixe a data em branco para desmarcar o pagamento.</p>
+    ${fld('pg-data', 'Pago em', 'date', pagoEm || '')}
+    ${cust ? fld('pg-valor', 'Valor pago (R$)', 'number', valor || '', 'min="0" step="0.01"') : ''}`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Salvar', cls: 'primary', onClick: async () => {
+        try {
+          const body = { pago_em: $('#pg-data').value || null };
+          if (cust) body.valor_pago = $('#pg-valor').value === '' ? null : Number($('#pg-valor').value);
+          await api('/api/rh/ferias/gozos/' + gozoId, { method: 'PUT', body });
+          closeModal(); toast('Pagamento atualizado.'); aoSalvar();
+        } catch (e) { modalError(e.message); }
+     }}]);
+}
+
+function rhFormCancelarFerias(gozoId, aoSalvar) {
+  openModal('Cancelar programação', `
+    <p class="rh-min-nome">A programação não é apagada: fica no histórico, marcada como cancelada, com o motivo. O saldo volta para o período.</p>
+    ${fld('cx-motivo', 'Motivo', 'text', '')}`,
+    [{ label: 'Voltar', onClick: closeModal },
+     { label: 'Cancelar programação', cls: 'primary', onClick: async () => {
+        try {
+          await api('/api/rh/ferias/gozos/' + gozoId + '/cancelar', { method: 'POST', body: { motivo: $('#cx-motivo').value } });
+          closeModal(); toast('Programação cancelada.'); aoSalvar();
+        } catch (e) { modalError(e.message); }
+     }}]);
+}
+
+// ---- Importar comprovantes do Flash ----
+// Fluxo: escolher PDFs → o navegador lê o texto de cada um → o servidor confere com o cadastro → tela de conferência → só então grava.
+// Reemissão (o Flash gerou outro comprovante para o mesmo período): NUNCA decide sozinho; mostra o antes e o depois e espera a escolha.
+function rhFeriasImportar(aoFim) {
+  openModal('Importar comprovantes de férias do Flash', `
+    <p class="rh-min-nome">Selecione um ou vários PDFs "Comprovante de programação de férias". A leitura é feita no seu navegador; nada é gravado antes da conferência.</p>
+    <div class="field"><input type="file" id="fi-arqs" accept="application/pdf" multiple></div>
+    <div id="fi-lista"></div>`,
+    [{ label: 'Fechar', onClick: closeModal }], { xwide: true });
+  const lista = $('#fi-lista'); let itens = [];
+
+  const pintar = () => {
+    lista.innerHTML = itens.length ? `<div class="table-wrap"><table class="tbl-rh fer-tbl fer-imp"><thead><tr><th>Arquivo / colaborador</th><th>Programação no comprovante</th><th>Conferência</th><th>Decisão</th></tr></thead><tbody>
+      ${itens.map((it, i) => {
+        if (it.erroLeitura) return `<tr><td>${esc(it.arq.name)}</td><td colspan="2"><span class="fer-alerta late">${esc(it.erroLeitura)}</span></td><td>—</td></tr>`;
+        const dd = it.dados, cf = it.conf;
+        if (!cf) return `<tr><td>${esc(it.arq.name)}</td><td colspan="3">Conferindo…</td></tr>`;
+        const msgs = [...cf.erros.map(t => `<span class="fer-alerta late">${esc(t)}</span>`), ...cf.avisos.map(a => `<span class="fer-alerta ${a.nivel}">${esc(a.texto)}</span>`),
+          ...(it.dados.__avisosLeitura || []).map(t => `<span class="fer-alerta warn">${esc(t)}</span>`)].join('');
+        let decisao;
+        if (it.aplicado) decisao = `<span class="badge ok">${esc(it.aplicado)}</span>`;
+        else if (cf.erros.length) decisao = '<span class="badge late">Não dá para importar</span>';
+        else if (cf.acao_sugerida === 'ignorar') decisao = '<span class="badge off">Já importado</span>';
+        else if (cf.acao_sugerida === 'decidir') decisao = `<div class="fer-decide">
+            <div class="fer-comp"><b>Já existe:</b> ${cf.existentes.map(e => `${ferIntervalo(e.inicio, e.fim)} (${e.dias} dia(s)${e.abono_dias ? ' + ' + e.abono_dias + ' abono' : ''}, 13º ${e.adiantamento_13 ? 'sim' : 'não'}${e.origem === 'flash' ? ', Flash' + (e.comprovante_em ? ' de ' + rhData(e.comprovante_em) : '') : ', digitada'})`).join('; ')}<br>
+              <b>Novo:</b> ${ferIntervalo(dd.inicio, dd.fim)} (${cf.dias} dia(s)${cf.abono_dias_sugerido ? ' + ' + cf.abono_dias_sugerido + ' abono' : ''}, 13º ${dd.adiantamento13 ? 'sim' : 'não'}, emitido em ${rhData(dd.geradoEm)})</div>
+            <label><input type="radio" name="fi-d-${i}" value="manter" ${it.escolha === 'manter' ? 'checked' : ''}> Manter a atual</label>
+            <label><input type="radio" name="fi-d-${i}" value="substituir" ${it.escolha === 'substituir' ? 'checked' : ''}> Substituir pela nova (a atual fica cancelada no histórico)</label></div>`;
+        else decisao = `<label><input type="checkbox" data-fi-criar="${i}" ${it.escolha === 'criar' ? 'checked' : ''}> Importar</label>
+            ${dd.abono && cf.abono_dias_sugerido !== undefined ? `<div class="rh-sub">Dias de abono <input type="number" min="0" max="10" value="${it.abonoDias}" data-fi-abono="${i}" style="width:60px"></div>` : ''}`;
+        return `<tr><td>${esc(it.arq.name)}<div class="rh-sub">${esc((cf.colaborador && cf.colaborador.nome) || dd.nome)}</div></td>
+          <td>${ferIntervalo(dd.inicio, dd.fim)}<div class="rh-sub">${dd.dias} dia(s) · abono ${dd.abono ? 'sim' : 'não'} · 13º ${dd.adiantamento13 ? 'sim' : 'não'} · emitido em ${rhData(dd.geradoEm)}</div></td>
+          <td>${msgs || '<span class="rh-sub">Sem observações.</span>'}${cf.custo && !cf.erros.length ? `<div class="rh-sub">Custo estimado: ${brl(cf.custo.total_com_13)}</div>` : ''}</td><td>${decisao}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="rh-acoes"><button class="btn primary" id="fi-aplicar">Aplicar o que está marcado</button></div>` : '';
+    lista.querySelectorAll('[data-fi-criar]').forEach(x => x.onchange = () => { itens[Number(x.dataset.fiCriar)].escolha = x.checked ? 'criar' : null; });
+    lista.querySelectorAll('[data-fi-abono]').forEach(x => x.onchange = () => { itens[Number(x.dataset.fiAbono)].abonoDias = Number(x.value) || 0; });
+    lista.querySelectorAll('input[type=radio]').forEach(x => x.onchange = () => { itens[Number(x.name.split('-').pop())].escolha = x.value; });
+    const ap = $('#fi-aplicar'); if (ap) ap.onclick = aplicar;
+  };
+
+  const aplicar = async () => {
+    const ap = $('#fi-aplicar'); ap.disabled = true; let ok = 0, falhas = 0;
+    for (const it of itens) {
+      if (it.aplicado || !it.conf || it.conf.erros.length || !it.escolha) continue;
+      try {
+        const r = await api('/api/rh/ferias/comprovantes/aplicar', { method: 'POST', body: {
+          dados: (({ __avisosLeitura, ...d }) => d)(it.dados), acao: it.escolha, abono_dias: it.abonoDias, arquivo_nome: it.arq.name, arquivo_b64: await readFileAsBase64(it.arq) } });
+        it.aplicado = r.mantido ? 'Mantida a atual' : r.ignorado ? 'Já importado' : it.escolha === 'substituir' ? 'Substituída' : 'Importada'; ok++;
+      } catch (e) { it.conf.erros.push(e.message); falhas++; }
+    }
+    pintar(); toast(`${ok} comprovante(s) aplicado(s)${falhas ? `, ${falhas} com erro` : ''}.`);
+    if (ok && aoFim) aoFim();
+  };
+
+  $('#fi-arqs').onchange = async ev => {
+    const arqs = [...ev.target.files]; if (!arqs.length) return;
+    itens = arqs.map(arq => ({ arq, dados: null, conf: null, escolha: null, abonoDias: 0 }));
+    lista.innerHTML = '<div class="rh-sub">Lendo os PDFs…</div>';
+    for (const it of itens) {
+      try {
+        const r = await feriasComprovanteLerArquivo(it.arq);
+        if (!r.ok) { it.erroLeitura = r.avisos.join(' ') || 'Não consegui ler este PDF.'; continue; }
+        it.dados = r.dados; it.dados.__avisosLeitura = r.avisos;
+      } catch (e) { it.erroLeitura = e.message; }
+    }
+    const lidos = itens.filter(i => i.dados);
+    if (lidos.length) {
+      try {
+        const r = await api('/api/rh/ferias/comprovantes/conferir', { method: 'POST', body: { itens: lidos.map(i => { const { __avisosLeitura, ...d } = i.dados; return d; }) } });
+        lidos.forEach((it, k) => {
+          it.conf = r.itens[k]; it.abonoDias = it.conf.abono_dias_sugerido || 0;
+          it.escolha = (!it.conf.erros.length && it.conf.acao_sugerida === 'criar') ? 'criar' : null;
+        });
+      } catch (e) { lidos.forEach(it => { it.erroLeitura = e.message; }); }
+    }
+    pintar();
+  };
+}
+
+function rhFormAjustarPeriodo(periodoId, diasAtual, aoSalvar) {
+  openModal('Ajustar dias de direito', `
+    <p class="rh-min-nome">O padrão são 30 dias. Reduzir só se cabível por falta (art. 130 CLT) — o
+      motivo fica registrado.</p>
+    ${fld('ap-dias', 'Dias de direito', 'number', diasAtual, 'min="0" max="30"')}
+    ${fld('ap-obs', 'Motivo', 'text', '')}`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Salvar', cls: 'primary', onClick: async () => {
+        try {
+          await api('/api/rh/ferias/periodos/' + periodoId, { method: 'PUT', body: {
+            dias_direito: Number($('#ap-dias').value), observacao: $('#ap-obs').value } });
+          closeModal(); toast('Período atualizado.'); aoSalvar();
+        } catch (e) { modalError(e.message); }
+     }}]);
+}
+

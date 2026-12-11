@@ -304,6 +304,11 @@ const AUDIT_MAP = {
   'POST /api/rh/clima': req => `Registrou resposta da pesquisa de clima do ciclo ${req.body.ciclo}`,
   // A flag de IRRF mexe no líquido de quem recebe: fica dita no log, não só "editou".
   'PUT /api/rh/dependentes/:id': req => `Editou o dependente ID ${req.params.id} — ${req.body.nome || 'sem nome'}, ${req.body.irrf === true ? 'ABATE' : 'não abate'} IRRF`,
+  'POST /api/rh/ferias/periodos/:id/gozos': req => `Programou férias (${req.body.inicio} a ${req.body.fim}) no período ID ${req.params.id}`,
+  'PUT /api/rh/ferias/gozos/:id': req => `Atualizou a programação de férias ID ${req.params.id} (${Object.keys(req.body || {}).join(', ')})`,
+  'POST /api/rh/ferias/gozos/:id/cancelar': req => `CANCELOU a programação de férias ID ${req.params.id} — ${req.body.motivo}`,
+  'DELETE /api/rh/ferias/gozos/:id': req => `Excluiu o registro de férias ID ${req.params.id}`,
+  'POST /api/rh/ferias/comprovantes/aplicar': (req, body) => `Importou comprovante de férias do Flash (${req.body.acao}) — ${req.body.dados && req.body.dados.nome}, ${req.body.dados && req.body.dados.inicio} a ${req.body.dados && req.body.dados.fim}${body && body.id ? ` (registro ${body.id})` : ''}`,
   'DELETE /api/rh/dependentes/:id': req => `Excluiu o dependente ID ${req.params.id}`,
   'DELETE /api/attachments/:id': req => `Excluiu o anexo ID ${req.params.id}`,
   'POST /api/settings/categories': req => `Criou a categoria "${req.body.name}" (${req.body.type})`,
@@ -2624,6 +2629,7 @@ const RH_DOC_TIPOS = [
   { cod: 'contrato_assinado',    nome: 'Contrato de trabalho assinado',       obrigatorio: true, posAdmissao: true },
   { cod: 'carta_oferta',         nome: 'Carta oferta assinada',               obrigatorio: false },
   { cod: 'termo_equipamento',    nome: 'Termo de entrega de equipamento',     obrigatorio: false },
+  { cod: 'ferias_comprovante',   nome: 'Comprovante de férias (Flash)',       obrigatorio: false },
   { cod: 'declaracao',           nome: 'Declaração ou termo',                 obrigatorio: false },
   { cod: 'outro',                nome: 'Outro',                               obrigatorio: false }
 ];
@@ -3744,9 +3750,12 @@ app.put('/api/rh/cargos/:id', requireAuth, requireEdit('rh'), h(async (req, res)
 
 // ---- Férias ----
 //
-// Controle, não folha: esta versão RASTREIA períodos e REGISTRA gozo, sem
-// calcular o valor a pagar — o mesmo desenho que a rescisão já tem, onde o
-// valor vem da contabilidade externa e entra em Contas a Pagar.
+// Controle completo: período aquisitivo (gerado sozinho), PROGRAMAÇÃO (o que ainda vai acontecer, vinda do comprovante do Flash ou digitada), gozo realizado, abono em dias,
+// adiantamento do 13º, pagamento (art. 145 CLT: até 2 dias antes do início), prazos legais, conflito de cobertura da equipe e custo estimado (só para quem vê remuneração).
+// As regras (puras, testadas em Node) ficam em src/ferias-regras.js; aqui só a leitura/gravação no banco e as permissões.
+// O VALOR EXATO da folha de férias continua vindo da contabilidade: o custo aqui é estimativa para provisão e fluxo de caixa.
+const feriasRegras = require('../src/ferias-regras');
+
 //
 // O período aquisitivo nasce sozinho a cada 12 meses de vínculo — ninguém
 // "cria" um período, ele existe pelo simples fato de a pessoa ter completado o
@@ -3779,85 +3788,65 @@ async function rhSincronizarFerias(vinculo) {
   }
 }
 
-// Saldo e status de um período, a partir do que já foi registrado nele.
-const RH_FERIAS_AVISO_DIAS = 90;   // aviso prévio antes do prazo de gozo vencer
-function rhFeriasResumo(periodo, gozos, hoje) {
-  const usados = gozos.reduce((s, g) => s + Number(g.dias), 0);
-  const abono = gozos.filter(g => g.abono_pecuniario).reduce((s, g) => s + Number(g.dias), 0);
-  const saldo = Math.max(0, Number(periodo.dias_direito) - usados);
-  const completo = String(periodo.periodo_fim).slice(0, 10) <= hoje;
-  let status;
-  if (!completo) status = 'em_aquisicao';
-  else if (saldo === 0) status = 'quitado';
-  else if (String(periodo.limite_gozo).slice(0, 10) < hoje) status = 'vencido';
-  else if (String(periodo.limite_gozo).slice(0, 10) <= rhSomaDiasISO(hoje, RH_FERIAS_AVISO_DIAS)) status = 'a_vencer';
-  else status = 'em_dia';
-  return { ...periodo, dias_usados: usados, dias_abono: abono, saldo, status, gozos };
+const RH_FERIAS_VINC_SQL = `
+  SELECT v.id, v.colaborador_id, v.admissao, v.desligamento, v.salario, v.periculosidade_pct, v.departamento, v.cargo, v.gestor_id,
+         c.name AS colaborador_nome, c.cpf
+    FROM erp_rh_vinculos v
+    JOIN erp_colaboradores c ON c.id = v.colaborador_id`;
+
+// Remuneração não sai do servidor para quem não tem a permissão fina (o campo some, não vem zerado).
+function rhFeriasSemRemuneracao(u, linhas) {
+  if (rhVeRemuneracao(u)) return linhas;
+  return linhas.map(l => { const { valor_pago, ...resto } = l; return resto; });
 }
 
-app.get('/api/rh/ferias', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
-  const hoje = hojeISO();
-  const vinculos = await query(`
-    SELECT v.id, v.colaborador_id, v.admissao, v.desligamento, c.name AS colaborador_nome
-      FROM erp_rh_vinculos v
-      JOIN erp_colaboradores c ON c.id = v.colaborador_id
-     WHERE v.desligamento IS NULL AND c.ativo = true AND c.arquivado_em IS NULL
-     ORDER BY c.name`);
+async function rhFeriasCarregar(vinculos) {
   for (const v of vinculos) await rhSincronizarFerias(v);
-
   const periodos = vinculos.length ? await query(
     `SELECT * FROM erp_rh_ferias_periodos WHERE vinculo_id = ANY($1::int[]) ORDER BY periodo_inicio`,
     [vinculos.map(v => v.id)]) : [];
   const ids = periodos.map(p => p.id);
   const gozos = ids.length ? await query(
-    `SELECT * FROM erp_rh_ferias_gozos WHERE periodo_id = ANY($1::int[]) ORDER BY inicio`, [ids]) : [];
-  const gozosPor = {};
-  gozos.forEach(g => { (gozosPor[g.periodo_id] ||= []).push(g); });
+    `SELECT * FROM erp_rh_ferias_gozos WHERE periodo_id = ANY($1::int[]) ORDER BY inicio, id`, [ids]) : [];
+  return { periodos, gozos };
+}
 
-  const resumos = periodos.map(p => rhFeriasResumo(p, gozosPor[p.id] || [], hoje));
-  const resumosPorColab = {};
-  resumos.forEach(r => { (resumosPorColab[r.colaborador_id] ||= []).push(r); });
-
-  // Uma linha por PESSOA na lista principal: o período que mais pede atenção
-  // (vencido antes de a_vencer, antes de em_dia, antes de em_aquisição) —
-  // porque é essa a pergunta que a tela responde: "quem eu preciso chamar pra
-  // tirar férias". Quem quiser ver os outros períodos abre o histórico.
-  const ORDEM = { vencido: 0, a_vencer: 1, em_dia: 2, em_aquisicao: 3, quitado: 4 };
-  const pessoas = vinculos.map(v => {
-    const meus = (resumosPorColab[v.colaborador_id] || []).slice()
-      .sort((a, b) => ORDEM[a.status] - ORDEM[b.status] || a.periodo_inicio.localeCompare(b.periodo_inicio));
-    return { colaborador_id: v.colaborador_id, colaborador_nome: v.colaborador_nome,
-             vinculo_id: v.id, periodo_em_destaque: meus[0] || null, total_periodos: meus.length };
-  });
-
-  res.json({
-    hoje, pessoas,
-    contagem: {
-      vencido: resumos.filter(r => r.status === 'vencido').length,
-      a_vencer: resumos.filter(r => r.status === 'a_vencer').length
-    }
-  });
+app.get('/api/rh/ferias', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
+  const hoje = hojeISO();
+  const vinculos = await query(`${RH_FERIAS_VINC_SQL}
+     WHERE v.desligamento IS NULL AND c.ativo = true AND c.arquivado_em IS NULL
+     ORDER BY c.name`);
+  const { periodos, gozos } = await rhFeriasCarregar(vinculos);
+  const gestores = [...new Set(vinculos.map(v => v.gestor_id).filter(Boolean))];
+  const nomes = gestores.length ? await query('SELECT id, name FROM erp_colaboradores WHERE id = ANY($1::int[])', [gestores]) : [];
+  const nomeGestor = Object.fromEntries(nomes.map(x => [x.id, x.name]));
+  const verCusto = rhVeRemuneracao(req.user);
+  const painel = feriasRegras.montarPainel({
+    hoje, vinculos, periodos, gozos: rhFeriasSemRemuneracao(req.user, gozos), verCusto, nomeGestor });
+  res.json({ ...painel, ver_custo: verCusto });
 }));
 
 // O histórico completo de uma pessoa — todos os vínculos dela, não só o atual,
 // porque quem foi readmitido tem períodos de antes também.
 app.get('/api/rh/colaboradores/:id/ferias', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
   const id = Number(req.params.id);
-  const vinculos = await query(
-    'SELECT id, colaborador_id, admissao, desligamento FROM erp_rh_vinculos WHERE colaborador_id=$1 ORDER BY admissao', [id]);
+  const vinculos = await query(`${RH_FERIAS_VINC_SQL} WHERE v.colaborador_id=$1 ORDER BY v.admissao`, [id]);
   if (!vinculos.length) return res.json({ periodos: [] });
-  for (const v of vinculos) await rhSincronizarFerias(v);
-
-  const hoje = hojeISO();
-  const periodos = await query(
-    `SELECT * FROM erp_rh_ferias_periodos WHERE vinculo_id = ANY($1::int[]) ORDER BY periodo_inicio DESC`,
-    [vinculos.map(v => v.id)]);
-  const ids = periodos.map(p => p.id);
-  const gozos = ids.length ? await query(
-    `SELECT * FROM erp_rh_ferias_gozos WHERE periodo_id = ANY($1::int[]) ORDER BY inicio`, [ids]) : [];
+  const hoje = hojeISO(), verCusto = rhVeRemuneracao(req.user);
+  const { periodos, gozos } = await rhFeriasCarregar(vinculos);
   const gozosPor = {};
-  gozos.forEach(g => { (gozosPor[g.periodo_id] ||= []).push(g); });
-  res.json({ periodos: periodos.map(p => rhFeriasResumo(p, gozosPor[p.id] || [], hoje)) });
+  rhFeriasSemRemuneracao(req.user, gozos).forEach(g => { (gozosPor[g.periodo_id] ||= []).push(g); });
+  const vinc = Object.fromEntries(vinculos.map(v => [v.id, v]));
+  const out = periodos.slice().reverse().map(p => {
+    const r = feriasRegras.resumoPeriodo(p, gozosPor[p.id] || [], hoje);
+    r.gozos = r.gozos.map(g => ({
+      ...g, estado: feriasRegras.estadoGozo(g, hoje), pagar_ate: feriasRegras.soma(g.inicio, -2),
+      custo: verCusto ? feriasRegras.custoDoGozo(g, vinc[p.vinculo_id]) : null,
+      alertas: feriasRegras.alertasDoGozo(g, p, hoje)
+    }));
+    return r;
+  });
+  res.json({ periodos: out, ver_custo: verCusto });
 }));
 
 app.put('/api/rh/ferias/periodos/:id', requireAuth, requireEdit('rh'), h(async (req, res) => {
@@ -3878,63 +3867,150 @@ app.put('/api/rh/ferias/periodos/:id', requireAuth, requireEdit('rh'), h(async (
   res.json({ ok: true });
 }));
 
+// Valida uma programação (avaliarProgramacao) com tudo que precisa vir do banco.
+async function rhFeriasAvaliar(periodoId, { inicio, fim, abonoDias, comprovanteEm, ignorarIds }) {
+  const periodo = (await query('SELECT * FROM erp_rh_ferias_periodos WHERE id=$1', [periodoId]))[0];
+  if (!periodo) return { naoAchou: true };
+  const vinculo = (await query('SELECT * FROM erp_rh_vinculos WHERE id=$1', [periodo.vinculo_id]))[0];
+  const gozosVinculo = await query(
+    `SELECT g.* FROM erp_rh_ferias_gozos g JOIN erp_rh_ferias_periodos p ON p.id = g.periodo_id WHERE p.vinculo_id = $1`, [periodo.vinculo_id]);
+  const av = feriasRegras.avaliarProgramacao({ periodo, vinculo, inicio, fim, abonoDias, comprovanteEm, gozosVinculo, ignorarIds, hoje: hojeISO() });
+  return { periodo, vinculo, av };
+}
+
 app.post('/api/rh/ferias/periodos/:id/gozos', requireAuth, requireEdit('rh'), h(async (req, res) => {
   const periodoId = Number(req.params.id);
-  const periodo = (await query('SELECT * FROM erp_rh_ferias_periodos WHERE id=$1', [periodoId]))[0];
-  if (!periodo) return res.status(404).json({ error: 'Período não encontrado.' });
-  const vinculo = (await query('SELECT * FROM erp_rh_vinculos WHERE id=$1', [periodo.vinculo_id]))[0];
-
   if (!isDate(req.body.inicio) || !isDate(req.body.fim)) return res.status(400).json({ error: 'Informe início e fim.' });
-  const inicio = req.body.inicio, fim = req.body.fim;
-  if (fim < inicio) return res.status(400).json({ error: 'O fim não pode ser antes do início.' });
-  // O direito só existe depois de completar os 12 meses — férias antes disso
-  // não são férias, são acordo informal, e a lei não reconhece.
-  if (inicio < String(periodo.periodo_fim).slice(0, 10)) {
-    return res.status(400).json({ error: `Este período só completa em ${rhDataBR(periodo.periodo_fim)} — não dá para gozar antes.` });
-  }
-  if (vinculo && vinculo.desligamento && fim > String(vinculo.desligamento).slice(0, 10)) {
-    return res.status(400).json({ error: 'A pessoa já foi desligada — férias depois disso são indenizadas na rescisão, não gozadas.' });
-  }
-  const dias = Math.round((emDias(fim) - emDias(inicio)) / DIA_MS) + 1;
-  if (dias < 5) return res.status(400).json({ error: 'A menor parcela permitida é de 5 dias corridos.' });
-
-  const existentes = await query('SELECT * FROM erp_rh_ferias_gozos WHERE periodo_id=$1', [periodoId]);
-  const abono = req.body.abono_pecuniario === true;
-  const usados = existentes.reduce((s, g) => s + Number(g.dias), 0);
-  if (usados + dias > periodo.dias_direito) {
-    return res.status(409).json({ error: `Sobram só ${periodo.dias_direito - usados} dia(s) de saldo neste período.` });
-  }
-  const jaAbono = existentes.filter(g => g.abono_pecuniario).reduce((s, g) => s + Number(g.dias), 0);
-  const tetoAbono = Math.floor(periodo.dias_direito / 3);
-  if (abono && jaAbono + dias > tetoAbono) {
-    return res.status(400).json({ error: `Abono pecuniário não pode passar de 1/3 do período (${tetoAbono} dias).` });
-  }
-  const parcelasDeFerias = existentes.filter(g => !g.abono_pecuniario);
-  if (!abono && parcelasDeFerias.length >= 3) {
-    return res.status(400).json({ error: 'Este período já tem 3 parcelas de férias — o máximo permitido em lei.' });
-  }
-
-  // Duas parcelas não podem se sobrepor, nem no mesmo período nem entre
-  // períodos diferentes do mesmo vínculo — a pessoa não tira férias duas vezes
-  // ao mesmo tempo.
-  const doVinculo = await query(
-    `SELECT g.inicio, g.fim FROM erp_rh_ferias_gozos g
-       JOIN erp_rh_ferias_periodos p ON p.id = g.periodo_id
-      WHERE p.vinculo_id = $1`, [periodo.vinculo_id]);
-  const sobrepoe = doVinculo.some(g => inicio <= String(g.fim).slice(0, 10) && fim >= String(g.inicio).slice(0, 10));
-  if (sobrepoe) return res.status(409).json({ error: 'Já existe um gozo registrado que se sobrepõe a estas datas.' });
-
+  const abonoDias = Math.max(0, Math.floor(Number(req.body.abono_dias) || 0));
+  const r = await rhFeriasAvaliar(periodoId, { inicio: req.body.inicio, fim: req.body.fim, abonoDias });
+  if (r.naoAchou) return res.status(404).json({ error: 'Período não encontrado.' });
+  if (r.av.erros.length) return res.status(409).json({ error: r.av.erros[0], erros: r.av.erros });
   const ins = await query(
-    `INSERT INTO erp_rh_ferias_gozos (periodo_id, inicio, fim, dias, abono_pecuniario, observacao, registrado_por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [periodoId, inicio, fim, dias, abono, sanitize(req.body.observacao) || null, req.user.id]);
-  res.json({ ok: true, id: ins[0].id, dias });
+    `INSERT INTO erp_rh_ferias_gozos (periodo_id, inicio, fim, dias, abono_dias, adiantamento_13, origem, observacao, registrado_por)
+     VALUES ($1,$2,$3,$4,$5,$6,'manual',$7,$8) RETURNING id`,
+    [periodoId, req.body.inicio, req.body.fim, r.av.dias, abonoDias, req.body.adiantamento_13 === true,
+     sanitize(req.body.observacao) || null, req.user.id]);
+  res.json({ ok: true, id: ins[0].id, dias: r.av.dias, avisos: r.av.avisos });
 }));
 
-app.delete('/api/rh/ferias/gozos/:id', requireAuth, requireEdit('rh'), h(async (req, res) => {
-  const del = await query('DELETE FROM erp_rh_ferias_gozos WHERE id=$1 RETURNING id', [Number(req.params.id)]);
-  if (!del.length) return res.status(404).json({ error: 'Registro não encontrado.' });
+// Pagamento, adiantamento do 13º, abono e observação de uma programação já gravada.
+app.put('/api/rh/ferias/gozos/:id', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  const id = Number(req.params.id);
+  const g = (await query('SELECT * FROM erp_rh_ferias_gozos WHERE id=$1', [id]))[0];
+  if (!g) return res.status(404).json({ error: 'Registro não encontrado.' });
+  if (g.cancelado_em) return res.status(409).json({ error: 'Esta programação foi cancelada: não dá para alterar.' });
+  const b = req.body || {};
+  const sets = [], vals = [];
+  const poe = (col, v) => { vals.push(v); sets.push(`${col}=$${vals.length}`); };
+  if (b.pago_em !== undefined) {
+    if (b.pago_em && !isDate(b.pago_em)) return res.status(400).json({ error: 'Data de pagamento inválida.' });
+    poe('pago_em', b.pago_em || null);
+  }
+  if (b.valor_pago !== undefined) {
+    if (!rhVeRemuneracao(req.user)) return res.status(403).json({ error: 'Valores de remuneração só podem ser lançados por quem tem acesso a eles.' });
+    const v = b.valor_pago === null || b.valor_pago === '' ? null : Number(b.valor_pago);
+    if (v !== null && (!Number.isFinite(v) || v < 0)) return res.status(400).json({ error: 'Valor pago inválido.' });
+    poe('valor_pago', v);
+  }
+  if (b.adiantamento_13 !== undefined) poe('adiantamento_13', b.adiantamento_13 === true);
+  if (b.observacao !== undefined) poe('observacao', sanitize(b.observacao) || null);
+  if (b.abono_dias !== undefined) {
+    const abonoDias = Math.max(0, Math.floor(Number(b.abono_dias) || 0));
+    const r = await rhFeriasAvaliar(g.periodo_id, { inicio: String(g.inicio).slice(0, 10), fim: String(g.fim).slice(0, 10), abonoDias, ignorarIds: [id] });
+    if (r.av.erros.length) return res.status(409).json({ error: r.av.erros[0] });
+    poe('abono_dias', abonoDias);
+  }
+  if (!sets.length) return res.json({ ok: true });
+  vals.push(id);
+  await query(`UPDATE erp_rh_ferias_gozos SET ${sets.join(', ')} WHERE id=$${vals.length}`, vals);
   res.json({ ok: true });
+}));
+
+// Cancelar NÃO apaga: a programação fica no histórico, marcada com o motivo.
+app.post('/api/rh/ferias/gozos/:id/cancelar', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  const id = Number(req.params.id);
+  const motivo = sanitize(req.body.motivo);
+  if (!motivo) return res.status(400).json({ error: 'Explique o motivo do cancelamento.' });
+  const up = await query(
+    `UPDATE erp_rh_ferias_gozos SET cancelado_em=now(), cancelado_por=$1, cancelado_motivo=$2
+      WHERE id=$3 AND cancelado_em IS NULL RETURNING id`, [req.user.id, motivo, id]);
+  if (!up.length) return res.status(404).json({ error: 'Programação não encontrada ou já cancelada.' });
+  res.json({ ok: true });
+}));
+
+// Exclusão de verdade só para o que foi digitado à mão e nunca teve comprovante; o resto se cancela (fica o histórico).
+app.delete('/api/rh/ferias/gozos/:id', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  const g = (await query('SELECT origem, comprovante_anexo_id FROM erp_rh_ferias_gozos WHERE id=$1', [Number(req.params.id)]))[0];
+  if (!g) return res.status(404).json({ error: 'Registro não encontrado.' });
+  if (g.origem === 'flash' || g.comprovante_anexo_id) return res.status(409).json({ error: 'Esta programação veio de um comprovante do Flash: use "Cancelar", que mantém o histórico.' });
+  await query('DELETE FROM erp_rh_ferias_gozos WHERE id=$1', [Number(req.params.id)]);
+  res.json({ ok: true });
+}));
+
+// ---- Comprovante do Flash ----
+// O navegador lê o PDF (public/ferias-comprovante.js) e manda só os DADOS para conferir; nada é gravado nesta chamada.
+async function rhFeriasConferirDados(dados, user) {
+  const cpf = String((dados && dados.cpf) || '').replace(/\D/g, '');
+  if (cpf.length !== 11) return { erros: ['CPF do comprovante não lido ou inválido.'], avisos: [], acao_sugerida: 'criar' };
+  const vinculos = await query(`${RH_FERIAS_VINC_SQL}
+     WHERE regexp_replace(COALESCE(c.cpf,''), '\\D', '', 'g') = $1 AND v.desligamento IS NULL AND c.ativo = true AND c.arquivado_em IS NULL
+     ORDER BY v.admissao DESC`, [cpf]);
+  if (!vinculos.length) return feriasRegras.conferirComprovante(dados, [], hojeISO());
+  const { periodos, gozos } = await rhFeriasCarregar([vinculos[0]]);
+  const r = feriasRegras.conferirComprovante(dados, [{ vinculo: vinculos[0], periodos, gozos }], hojeISO());
+  if (!rhVeRemuneracao(user)) r.custo = null;
+  return r;
+}
+
+app.post('/api/rh/ferias/comprovantes/conferir', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  const lote = Array.isArray(req.body.itens) ? req.body.itens.slice(0, 60) : [];
+  const out = [];
+  for (const dados of lote) out.push(await rhFeriasConferirDados(dados, req.user));
+  res.json({ itens: out });
+}));
+
+// Aplica UM comprovante já conferido: cria a programação, mantém a existente ou substitui (a antiga fica cancelada, ligada à nova).
+app.post('/api/rh/ferias/comprovantes/aplicar', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  const dados = req.body.dados || {};
+  const acao = req.body.acao;
+  if (!['criar', 'substituir', 'manter'].includes(acao)) return res.status(400).json({ error: 'Ação inválida.' });
+  const conf = await rhFeriasConferirDados(dados, req.user);
+  if (conf.erros.length) return res.status(409).json({ error: conf.erros[0], erros: conf.erros });
+  if (acao === 'manter') return res.json({ ok: true, mantido: true });
+  if (conf.acao_sugerida === 'ignorar') return res.json({ ok: true, ignorado: true, motivo: 'Este comprovante já foi importado.' });
+  if (conf.acao_sugerida === 'decidir' && acao !== 'substituir') return res.status(409).json({ error: 'Já existe programação nesse período: escolha manter a atual ou substituir.' });
+  if (acao === 'substituir' && !conf.existentes.length) return res.status(409).json({ error: 'Não há programação anterior para substituir.' });
+
+  const abonoDias = req.body.abono_dias !== undefined ? Math.max(0, Math.floor(Number(req.body.abono_dias) || 0)) : conf.abono_dias_sugerido;
+  const substituidos = acao === 'substituir' ? conf.existentes.map(e => e.id) : [];
+  const r = await rhFeriasAvaliar(conf.periodo_id, { inicio: dados.inicio, fim: dados.fim, abonoDias, comprovanteEm: dados.geradoEm, ignorarIds: substituidos });
+  if (r.av.erros.length) return res.status(409).json({ error: r.av.erros[0], erros: r.av.erros });
+
+  // PDF do comprovante no dossiê (dado pessoal: o mesmo acesso restrito do dossiê). Opcional: sem arquivo, grava só a programação.
+  let anexoId = null;
+  if (req.body.arquivo_b64) {
+    const buf = Buffer.from(String(req.body.arquivo_b64), 'base64');
+    if (buf.length > MAX_ATTACH_BYTES) return res.status(413).json({ error: 'O PDF do comprovante passa de 3 MB.' });
+    if (mimeDoConteudo(buf, 'application/pdf') !== 'application/pdf') return res.status(415).json({ error: 'O arquivo do comprovante não é um PDF válido.' });
+    const nome = sanitize(req.body.arquivo_nome) || `Comprovante de férias ${dados.inicio}.pdf`;
+    const ins = await query(
+      `INSERT INTO erp_attachments (entity_type, entity_id, kind, file_name, mime_type, byte_size, data, uploaded_by, doc_tipo)
+       VALUES ('rh_doc',$1,'outro',$2,'application/pdf',$3,$4,$5,'ferias_comprovante') RETURNING id`,
+      [conf.colaborador.id, nome, buf.length, buf, req.user.id]);
+    anexoId = ins[0].id;
+  }
+  const novo = await query(
+    `INSERT INTO erp_rh_ferias_gozos (periodo_id, inicio, fim, dias, abono_dias, adiantamento_13, origem, comprovante_em, comprovante_anexo_id, observacao, registrado_por)
+     VALUES ($1,$2,$3,$4,$5,$6,'flash',$7,$8,$9,$10) RETURNING id`,
+    [conf.periodo_id, dados.inicio, dados.fim, r.av.dias, abonoDias, dados.adiantamento13 === true, dados.geradoEm || null, anexoId,
+     sanitize(req.body.observacao) || null, req.user.id]);
+  if (substituidos.length) {
+    await query(
+      `UPDATE erp_rh_ferias_gozos SET cancelado_em=now(), cancelado_por=$1, cancelado_motivo=$2, substituido_por=$3
+        WHERE id = ANY($4::int[]) AND cancelado_em IS NULL`,
+      [req.user.id, `Substituída por novo comprovante do Flash (emitido em ${rhDataBR(dados.geradoEm)})`, novo[0].id, substituidos]);
+  }
+  res.json({ ok: true, id: novo[0].id, substituidos, avisos: r.av.avisos });
 }));
 
 // ---- Benefícios ----

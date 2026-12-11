@@ -1,0 +1,35 @@
+
+/* ---- RH > Férias: painel de controle (KPIs, calendário, agenda, importação do Flash) ---- */
+.fer-topo { display: flex; gap: 18px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.fer-topo .rh-quadro-dica { flex: 1; }
+.fer-topo .btn { flex: none; white-space: nowrap; }
+.fer-kpis { margin-bottom: 14px; }
+.fer-tbl { table-layout: auto; min-width: 0; width: 100%; }
+.fer-tbl td { vertical-align: top; }
+.fer-alerta { display: block; font-size: 11.5px; line-height: 1.35; margin: 0 0 4px; padding-left: 8px; border-left: 3px solid var(--muted); color: var(--ink-2); }
+.fer-alerta.late { border-left-color: var(--danger); color: var(--danger); }
+.fer-alerta.warn { border-left-color: var(--warn); color: var(--warn); }
+.fer-alerta.info { border-left-color: var(--azul-700); }
+.fer-cancelado { opacity: .62; }
+.fer-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.fer-decide label { display: block; font-size: 12.5px; margin: 3px 0; }
+.fer-comp { font-size: 12px; line-height: 1.5; color: var(--ink-2); margin-bottom: 6px; }
+.fer-imp td { font-size: 12.5px; }
+/* calendário de 12 meses */
+.fer-cal { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; overflow-x: auto; }
+.fer-cal-cab, .fer-cal-lin { display: flex; align-items: center; min-width: 760px; }
+.fer-cal-nome { flex: 0 0 190px; font-size: 12.5px; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fer-cal-nome small { display: block; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.fer-cal-trilha { flex: 1; position: relative; height: 26px; }
+.fer-cal-cab .fer-cal-trilha { display: flex; height: 20px; }
+.fer-cal-cab i { flex: 1; font-style: normal; font-size: 10.5px; color: var(--muted); border-left: 1px solid var(--line); padding-left: 4px; }
+.fer-cal-lin { border-top: 1px solid var(--line); }
+.fer-cal-lin .fer-cal-trilha { background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: calc(100% / 12) 100%; }
+.fer-barra { position: absolute; top: 6px; height: 14px; border-radius: 4px; background: var(--azul-700); min-width: 4px; }
+.fer-barra.em_gozo { background: var(--verde-700); }
+.fer-barra.realizada { background: #A9B4AE; }
+.fer-limite { position: absolute; top: 3px; width: 0; height: 20px; border-left: 2px solid var(--danger); text-decoration: none; }
+.fer-cal-hoje { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--ink-2); opacity: .5; }
+.fer-cal-leg { margin-top: 10px; font-size: 11.5px; color: var(--ink-2); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.fer-cal-leg .fer-barra, .fer-cal-leg .fer-limite { position: static; display: inline-block; width: 22px; height: 10px; vertical-align: middle; margin-right: 4px; }
+.fer-cal-leg .fer-limite { width: 0; height: 14px; margin-right: 6px; }
