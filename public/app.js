@@ -12485,11 +12485,16 @@ function rhLigarNaoPossui(raiz, colabId, depois) {
 }
 
 async function rhAbrirCard(id) {
-  let d, vagas;
+  let d, vagas, todos;
   try {
-    [d, vagas] = await Promise.all([api('/api/rh/admissoes/' + id), api('/api/rh/vagas').catch(() => [])]);
+    [d, vagas, todos] = await Promise.all([api('/api/rh/admissoes/' + id), api('/api/rh/vagas').catch(() => []), api('/api/rh/colaboradores').catch(() => [])]);
   } catch (e) { return toast(e.message); }
   const a = d.admissao, ed = d.pode.editar;
+  // "A quem reporta": gente ativa com vínculo aberto (menos o próprio candidato). Vazio no card = vale o gestor da vaga vinculada.
+  const vagaDoCard = vagas.find(v => v.id === a.vaga_id);
+  const gestorInicial = a.gestor_id || (vagaDoCard && vagaDoCard.gestor_id) || '';
+  const opcoesGestorAdm = [{ v: '', t: '— ninguém definido ainda —' },
+    ...todos.filter(p => p.ativo && !p.desligamento && p.id !== a.colaborador_id).map(p => ({ v: String(p.id), t: p.name + (p.cargo ? ' · ' + p.cargo : '') }))];
   const iAtual = d.etapas.findIndex(e => e.cod === a.etapa);
   const proxima = d.etapas[iAtual + 1] || null;
   const anterior = d.etapas[iAtual - 1] || null;
@@ -12654,6 +12659,7 @@ async function rhAbrirCard(id) {
             o card for salvo. */''}
       <div class="rh-grid curta">
         ${fldSel('ad-vaga_id', 'Vaga', [{ v: '', t: '— nenhuma vinculada —' }, ...vagas.map(v => ({ v: String(v.id), t: rhVagaLabel(v) }))], a.vaga_id ? String(a.vaga_id) : '')}
+        ${fldSel('ad-gestor_id', 'A quem reporta (posição no organograma)', opcoesGestorAdm, gestorInicial ? String(gestorInicial) : '')}
       </div>
     <div class="rh-grid">
       ${fldSel('ad-cargo_pretendido', 'Cargo', rhOpcoesCargo(a.cargo_pretendido, true), a.cargo_pretendido || '')}
@@ -12768,6 +12774,7 @@ async function rhAbrirCard(id) {
     setar('ad-dias_presenciais', vagaEscolhida.dias_presenciais);
     setar('ad-dias_home_office', vagaEscolhida.dias_home_office);
     setar('ad-home_office_dia', vagaEscolhida.home_office_dia);
+    if (vagaEscolhida.gestor_id) setar('ad-gestor_id', String(vagaEscolhida.gestor_id));
     toast('Cargo, nível, departamento, regime, modelo e o pacote (salário, VR, home office) foram atualizados pra bater com a vaga — confira e Salve.');
     sincMinuta();
   };
@@ -12778,7 +12785,7 @@ function rhCorpoCard(etapa) {
   (RH_ETAPA_CAMPOS[etapa] || []).forEach(f => { const e = $('#ad-' + f.c); if (e) body[f.c] = e.value; });
   ['vaga_id', 'cargo_pretendido', 'nivel_pretendido', 'departamento', 'regime', 'modelo_trabalho',
    'admissao_prevista', 'salario_previsto', 'vr_dia', 'dias_presenciais', 'dias_home_office',
-   'home_office_dia'].forEach(k => { const e = $('#ad-' + k); if (e) body[k] = e.value; });
+   'home_office_dia', 'gestor_id'].forEach(k => { const e = $('#ad-' + k); if (e) body[k] = e.value; });
   return body;
 }
 

@@ -303,3 +303,9 @@
 - Correção (api/index.js): buscarPrecoANP agora lê a página "últimas semanas pesquisadas" da ANP, pega o link mais recente (por data final) e lê o preço; plano B: tenta os dois padrões de nome em 3 semanas, com timeout de 8 s. Teste em Node: R$ 6,47/l (semana até 05/12/2026) em 0,7 s.
 - Arquivos: api/index.js; scripts/2026-12-11_anp_fonte_listagem.js (+ _bloco.txt), 2026-12-11_anp_teste_busca.js, 2026-12-11_anp_inspeciona_paginas.js.
 - Pendente: após o deploy, acionar "Atualizar agora" (Viáticos → Configurações) para gravar o preço novo sem esperar o intervalo de retentativa.
+
+## 2026-12-11 — Admissão: colaborador entra no organograma abaixo do gestor (Contas e Acessos)
+- Solicitante: Marcelo Argolo ("assim que chegar em Contas e Acessos, alocar no organograma abaixo da sua gestão"). Diagnóstico em produção: o Taylor (processo 19, vínculo 32) já estava no organograma, mas sem gestor (solto no topo): o card de admissão não tinha o campo "A quem reporta" (só a vaga tem) e o vínculo nascia com adm.gestor_id vazio.
+- Mudanças: (1) card ganhou "A quem reporta (posição no organograma)", preenchido pela vaga; (2) gestor efetivo = processo, senão vaga; vai para o vínculo ao sair de "Contrato" e é conferido ao entrar em "Contas e Acessos" (só preenche vínculo sem gestor); (3) trocar o gestor no card com vínculo aberto atualiza o vínculo; (4) sair de "Contrato" exige gestor (pendência, forçável com motivo). Validação de ciclo mantida (rhValidarGestor).
+- Arquivos: api/index.js, public/app.js; scripts/2026-12-11_admissao_gestor_organograma.js e 2026-12-11_admissao_gestor_lista.js.
+- Dado em produção a ajustar após o deploy: Taylor → gestora da vaga 5 (Leticia Cristina Deniz Fonseca, id 7), pelo próprio card/rota PUT.

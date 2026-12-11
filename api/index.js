@@ -4381,6 +4381,7 @@ function rhPendencias(adm, colab, checklist, mapa) {
       if (!adm.contrato_emitido_em) p.push('O contrato ainda não foi emitido.');
       if (!adm.contrato_assinado_em) p.push('O contrato ainda não foi registrado como assinado.');
       if (!adm.admissao_prevista) p.push('Falta a data de admissão — é ela que abre o vínculo.');
+      if (!adm.gestor_efetivo) p.push('Defina a quem o colaborador reporta (campo “A quem reporta”, em Dados do processo) — é o que o coloca no organograma.');
       return p;
     }
     case 'contas_acessos':
@@ -4409,10 +4410,27 @@ const RH_ADM_NUM = ['salario_previsto', 'gestor_id', 'responsavel_id', 'vaga_id'
 
 // Carrega a admissão com o colaborador e o checklist já resolvidos — as três
 // coisas que qualquer decisão sobre o card precisa.
+// Gestor "efetivo" do processo: o escolhido no card; se ainda não foi, o da vaga vinculada (é de onde ele vinha — a vaga tem "A quem reporta", o card não tinha).
+async function rhGestorEfetivo(adm) {
+  if (adm.gestor_id) return adm.gestor_id;
+  if (!adm.vaga_id) return null;
+  const v = await query('SELECT gestor_id FROM erp_rh_vagas WHERE id=$1', [adm.vaga_id]);
+  return v.length ? v[0].gestor_id : null;
+}
+// Põe a pessoa no organograma: grava o gestor efetivo no processo (se vazio) e no vínculo aberto (se o vínculo ainda não tem gestor).
+async function rhPosicionarNoOrganograma(adm) {
+  const g = await rhGestorEfetivo(adm);
+  if (!g || await rhValidarGestor(adm.colaborador_id, g)) return null;
+  if (!adm.gestor_id) await query('UPDATE erp_rh_admissoes SET gestor_id=$1 WHERE id=$2', [g, adm.id]);
+  await query('UPDATE erp_rh_vinculos SET gestor_id=$1 WHERE colaborador_id=$2 AND desligamento IS NULL AND gestor_id IS NULL', [g, adm.colaborador_id]);
+  return g;
+}
+
 async function rhCarregarAdmissao(id) {
   const r = await query('SELECT * FROM erp_rh_admissoes WHERE id=$1', [Number(id)]);
   if (!r.length) return null;
   const adm = r[0];
+  adm.gestor_efetivo = await rhGestorEfetivo(adm);
   const c = await query('SELECT * FROM erp_colaboradores WHERE id=$1', [adm.colaborador_id]);
   const colab = c[0] || {};
   const anexos = await query(
@@ -4498,7 +4516,8 @@ app.post('/api/rh/colaboradores', requireAuth, requireEdit('rh'), h(async (req, 
 // ---- O quadro ----
 app.get('/api/rh/admissoes', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
   const rows = await query(`
-    SELECT a.*, c.name AS colaborador_nome, c.sexo, c.nao_possui_cnh, g.name AS gestor_nome, u.name AS responsavel_nome,
+    SELECT a.*, COALESCE(a.gestor_id, (SELECT vg.gestor_id FROM erp_rh_vagas vg WHERE vg.id = a.vaga_id)) AS gestor_efetivo,
+           c.name AS colaborador_nome, c.sexo, c.nao_possui_cnh, g.name AS gestor_nome, u.name AS responsavel_nome,
            (SELECT COALESCE(json_agg(DISTINCT x.doc_tipo), '[]'::json) FROM erp_attachments x
              WHERE x.entity_type='rh_doc' AND x.entity_id=c.id AND x.doc_tipo IS NOT NULL) AS tipos,
            -- Currículo e avaliações vivem presos ao PROCESSO (rh_admissao_doc),
@@ -4624,6 +4643,11 @@ app.put('/api/rh/admissoes/:id', requireAuth, requireEdit('rh'), h(async (req, r
   const set = cols.map((c, i) => c + '=' + D + (i + 1)).join(', ');
   await query(`UPDATE erp_rh_admissoes SET ${set}, updated_at=now() WHERE id=` + D + (cols.length + 1),
     [...vals, Number(req.params.id)]);
+  // Trocou o gestor no card com o vínculo já aberto: o organograma lê o vínculo, então ele acompanha.
+  const iGestor = cols.indexOf('gestor_id');
+  if (iGestor >= 0 && vals[iGestor] != null && !(await rhValidarGestor(dados.adm.colaborador_id, vals[iGestor]))) {
+    await query('UPDATE erp_rh_vinculos SET gestor_id=$1 WHERE colaborador_id=$2 AND desligamento IS NULL', [vals[iGestor], dados.adm.colaborador_id]);
+  }
   if (vagaLog) {
     await query(
       `INSERT INTO erp_rh_admissao_hist (admissao_id, de_etapa, para_etapa, movido_por, observacao)
@@ -4676,7 +4700,7 @@ app.post('/api/rh/admissoes/:id/mover', requireAuth, requireEdit('rh'), h(async 
             prorrogacao_fim, salario, vr_dia, home_office_dia, created_by)
          VALUES ($1,$17,'clt',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
         [adm.colaborador_id, String(adm.admissao_prevista).slice(0, 10), adm.cargo_pretendido,
-         adm.nivel_pretendido, adm.departamento, adm.centro_custo, adm.gestor_id,
+         adm.nivel_pretendido, adm.departamento, adm.centro_custo, adm.gestor_efetivo || null,
          adm.regime, adm.modelo_trabalho, adm.modelo_trabalho !== 'externo' && adm.regime !== 'confianca',
          d.experiencia_fim, d.prorrogacao_fim, adm.salario_previsto, adm.vr_dia, adm.home_office_dia, req.user.id, String(adm.colaborador_id)]);
       vinculoId = v[0].id;
@@ -4695,6 +4719,8 @@ app.post('/api/rh/admissoes/:id/mover', requireAuth, requireEdit('rh'), h(async 
   }
   // A etapa só muda depois do vínculo: se ele falhar, o processo continua em "Contrato" e dá para repetir.
   await query('UPDATE erp_rh_admissoes SET etapa=$1, updated_at=now() WHERE id=$2', [destino, adm.id]);
+  // Chegou em Contas e Acessos: a pessoa já é colaboradora — garante que ela esteja no organograma, abaixo do gestor.
+  if (destino === 'contas_acessos') await rhPosicionarNoOrganograma(adm);
   const nota = (iDestino > iAtual && req.body.forcar ? '[avançou com pendência] ' : '') + (sanitize(req.body.observacao) || '');
   await query(
     'INSERT INTO erp_rh_admissao_hist (admissao_id, de_etapa, para_etapa, observacao, movido_por) VALUES ($1,$2,$3,$4,$5)',
