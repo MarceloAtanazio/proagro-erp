@@ -1,0 +1,4 @@
+// Propósito: listar links de arquivos (xlsx/csv/pdf) nas páginas "últimas semanas pesquisadas" e "síntese semanal" da ANP. Execução: node anp_pag2.js
+const b='https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/';
+const urls=[b+'levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas',b+'sintese-semanal-do-comportamento-dos-precos-dos-combustiveis','https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis'];
+(async()=>{for(const u of urls){try{const r=await fetch(u,{signal:AbortSignal.timeout(25000),headers:{'user-agent':'Mozilla/5.0'}});const t=await r.text();console.log('==',r.status,u,t.length);const ls=[...new Set([...t.matchAll(/href="([^"]+)"/g)].map(m=>m[1]))].filter(h=>/\.(xlsx?|csv|pdf|ods)|arquivos|arq-/i.test(h));console.log(ls.slice(0,25).join('\n'));}catch(e){console.log('ERR',u,e.message)}}})();

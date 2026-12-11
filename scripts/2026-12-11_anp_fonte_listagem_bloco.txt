@@ -1,0 +1,55 @@
+// Lê o resumo semanal (XLSX) da ANP e devolve o preço médio da gasolina comum no Brasil (aba BRASIL), ou null se o arquivo não servir.
+async function lerResumoANP(url) {
+  const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!resp.ok) return null;
+  const wb = XLSX.read(Buffer.from(await resp.arrayBuffer()), { type: 'buffer' });
+  const ws = wb.Sheets['BRASIL'];
+  if (!ws) return null;
+  const linhas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, blankrows: false });
+  const linha = linhas.find(r => String(r[3] || '').trim().toUpperCase() === 'GASOLINA COMUM');
+  const valor = linha ? Number(linha[6]) : NaN;
+  return isFinite(valor) && valor > 0 ? valor : null;
+}
+
+// Fonte principal: a própria página "últimas semanas pesquisadas" da ANP lista os arquivos semanais. O padrão do nome mudou ao longo do tempo
+// (resumo_semanal_lpc_2026-10-04_2026-10-10.xlsx → resumo_semanal_lpc_2026_11_29-2026_12_05.xlsx, misturando "_" e "-"), então não dá para adivinhar:
+// lê-se a listagem, extrai-se a data final de cada link e usa-se o mais recente.
+const ANP_PAGINA_SEMANAS = 'https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas';
+async function buscarPrecoANPPelaListagem() {
+  const resp = await fetch(ANP_PAGINA_SEMANAS, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+  if (!resp.ok) throw new Error('listagem da ANP respondeu ' + resp.status);
+  const html = await resp.text();
+  const links = [...new Set([...html.matchAll(/href="([^"]*resumo_semanal_lpc[^"]*\.xlsx)"/gi)].map(m => m[1]))]
+    .map(u => { const m = u.match(/lpc_(\d{4})[-_](\d{2})[-_](\d{2})[-_]+(\d{4})[-_](\d{2})[-_](\d{2})/); return m ? { u: new URL(u, ANP_PAGINA_SEMANAS).href, fim: `${m[4]}-${m[5]}-${m[6]}` } : null; })
+    .filter(Boolean).sort((a, b) => b.fim.localeCompare(a.fim));
+  for (const l of links.slice(0, 3)) {   // o mais recente; se vier ilegível, tenta as duas semanas anteriores
+    try { const valor = await lerResumoANP(l.u); if (valor) return { valor, semanaFim: l.fim }; } catch (e) { /* tenta o próximo */ }
+  }
+  throw new Error('nenhum arquivo semanal legível na listagem da ANP');
+}
+
+async function buscarPrecoANP() {
+  try { return await buscarPrecoANPPelaListagem(); } catch (e) { console.error('[anp] listagem:', e.message); }
+  // Plano B: adivinha o nome do arquivo (padrão antigo, com hífens) nas últimas semanas.
+  const [Y, M, D] = hojeISO().split('-').map(Number);
+  const hojeUTC = Date.UTC(Y, M - 1, D);
+  const dow = new Date(hojeUTC).getUTCDay(); // 0=domingo .. 6=sábado
+  let sabado = hojeUTC - ((dow - 6 + 7) % 7) * 86400000; // sábado da última semana já concluída
+  const iso = ms => new Date(ms).toISOString().slice(0, 10);
+
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    const domingo = sabado - 6 * 86400000;
+    const anosPossiveis = [...new Set([new Date(domingo).getUTCFullYear(), new Date(sabado).getUTCFullYear()])];
+    for (const ano of anosPossiveis) {
+      const nomes = [`${iso(domingo)}_${iso(sabado)}`, `${iso(domingo).replace(/-/g, '_')}-${iso(sabado).replace(/-/g, '_')}`];
+      for (const nome of nomes) {
+        try {
+          const valor = await lerResumoANP(`${ANP_BASE_URL}/${ano}/resumo_semanal_lpc_${nome}.xlsx`);
+          if (valor) return { valor, semanaFim: iso(sabado) };
+        } catch (e) { /* tenta a próxima combinação */ }
+      }
+    }
+    sabado -= 7 * 86400000;
+  }
+  throw new Error('não foi possível obter o preço da ANP (site fora do ar ou formato do arquivo alterado)');
+}

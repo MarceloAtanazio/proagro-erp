@@ -297,3 +297,9 @@
 - Correção (api/index.js): após falha automática só retenta depois de 6 h (usa updated_at); a rota espera no máx. 4 s e responde com o último preço conhecido. Botão manual "Atualizar agora" inalterado.
 - Arquivos: api/index.js, scripts/2026-12-11_viaticos_config_anp_rapido.js.
 - Pendente: o preço do combustível está desde 10/10 (semana 2026-10-10); a ANP não responde ou mudou o formato do arquivo — investigar à parte. Verificar o tempo em produção após o deploy.
+
+## 2026-12-11 — ANP: nova fonte do preço do combustível
+- Solicitante: Marcelo Argolo ("investigar a ANP e trocar a fonte se necessário"). Causa da falha desde 19/11: a ANP mudou o nome dos arquivos semanais (agora resumo_semanal_lpc_2026_11_29-2026_12_05.xlsx, mistura "_" e "-"); o sistema adivinhava o nome antigo (404). O formato interno (aba BRASIL, GASOLINA COMUM, coluna de preço médio) não mudou.
+- Correção (api/index.js): buscarPrecoANP agora lê a página "últimas semanas pesquisadas" da ANP, pega o link mais recente (por data final) e lê o preço; plano B: tenta os dois padrões de nome em 3 semanas, com timeout de 8 s. Teste em Node: R$ 6,47/l (semana até 05/12/2026) em 0,7 s.
+- Arquivos: api/index.js; scripts/2026-12-11_anp_fonte_listagem.js (+ _bloco.txt), 2026-12-11_anp_teste_busca.js, 2026-12-11_anp_inspeciona_paginas.js.
+- Pendente: após o deploy, acionar "Atualizar agora" (Viáticos → Configurações) para gravar o preço novo sem esperar o intervalo de retentativa.
