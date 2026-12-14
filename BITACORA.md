@@ -346,3 +346,7 @@
 
 ### 2026-12-14 (continuação) — migração dos dados bancários executada
 - Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (projeto de produção) por Chrome, porque o MCP do Supabase não estava disponível nesta sessão: ALTER TABLE erp_suppliers ... ADD COLUMN IF NOT EXISTS (7 colunas). Conferido por consulta ao information_schema: 7 colunas presentes. Em seguida, push do código.
+
+## 2026-12-14 — Migração de Férias executada em produção
+- Autorizada pelo Marcelo ("Sim, pode rodar"). Arquivo: supabase/migrations/2026-12-11-rh-ferias-programacao.sql (sem o bloco de verificação DO, que não foi digitado no editor). Executada no SQL Editor do Supabase (produção) via Chrome, pois o MCP do Supabase estava indisponível: ALTER TABLE erp_rh_ferias_gozos (11 colunas, IF NOT EXISTS) + CREATE INDEX erp_rh_ferias_gozos_inicio_ix. Conferido: 11 colunas presentes.
+- Pendentes: Marcelo importar os comprovantes reais do Flash; verificar em produção o fluxo de importação (leitura do PDF pelo navegador, anexo no dossiê).
