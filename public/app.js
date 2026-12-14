@@ -15216,12 +15216,14 @@ async function rhBeneficios(c) {
         ativas — o histórico de quem já teve fica.</div>
       ${ed ? '<button class="btn primary" id="rh-novo-beneficio">+ Novo benefício</button>' : ''}
     </div>
+    <div id="rh-pagmes"></div>
     ${lista.length ? `<div class="rh-benef-grid">${lista.map(cartao).join('')}</div>`
       : `<div class="rh-vazio"><p><strong>Nenhum benefício cadastrado ainda.</strong>
       TotalPass, Clube Saúde e Seguro de vida continuam na aba Vínculo de cada ficha — este catálogo é
       para o que vier além disso.</p></div>`}`;
 
   rhLigarAbas();
+  rhPagamentoMes($('#rh-pagmes'));
   const bn = $('#rh-novo-beneficio'); if (bn) bn.onclick = () => rhFormBeneficio(null);
   c.querySelectorAll('[data-editar-beneficio]').forEach(b => b.onclick = e => {
     e.stopPropagation();
@@ -15229,6 +15231,102 @@ async function rhBeneficios(c) {
   });
   c.querySelectorAll('[data-inscritos]').forEach(b =>
     b.onclick = () => rhInscritosBeneficio(Number(b.dataset.inscritos), b.dataset.nome));
+}
+
+// ---------- Pagamento do mês: vale-refeição e auxílio home office por dia útil ----------
+const RH_PM_MODELO = { presencial: 'Presencial', hibrido: 'Híbrido', home_office: 'Home office', externo: 'Externo' };
+const rhPmMesRotulo = mes => { const [a, m] = mes.split('-'); return ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][Number(m) - 1] + ' de ' + a; };
+function rhPmProximoMes() { const [a, m] = todayISO().slice(0, 7).split('-').map(Number); return m === 12 ? (a + 1) + '-01' : a + '-' + String(m + 1).padStart(2, '0'); }
+async function rhPagamentoMes(el) {
+  if (!el) return;
+  let mes = rhPmProximoMes(), ultimo = null;
+  const desenhar = async () => {
+    const corpo = $('#rh-pm-corpo'); if (!corpo) return;
+    corpo.innerHTML = '<p class="hint">Calculando…</p>';
+    try {
+      const r = await api('/api/rh/beneficios/mensal?mes=' + mes); ultimo = r;
+      const feriados = r.feriados.length ? r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ')').join(', ') : 'nenhum em dia de semana';
+      corpo.innerHTML = `<div class="rh-pm-kpis">
+          <div><small>Dias úteis</small><b>${r.dias_uteis}</b><span>feriados: ${esc(feriados)}</span></div>
+          <div><small>Vale-refeição</small><b>${brl(r.totais.vr)}</b></div>
+          <div><small>Home office</small><b>${brl(r.totais.ho)}</b></div>
+          <div class="rh-pm-total"><small>Total a pagar</small><b>${brl(r.totais.geral)}</b><span>${r.totais.pessoas} pessoa(s)${r.totais.com_aviso ? ' · ' + r.totais.com_aviso + ' com aviso' : ''}</span></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Modelo</th><th class="num">Dias úteis</th><th class="num">Vale-refeição</th><th class="num">Dias home office</th><th class="num">Home office</th><th class="num">Total</th></tr></thead><tbody>
+        ${r.linhas.map(l => `<tr><td><b>${esc(l.nome)}</b><small style="display:block;color:var(--muted)">${esc(l.departamento || '')}</small>
+            ${l.avisos.map(a => `<small style="display:block;color:var(--warn,#8a6414)">⚠ ${esc(a)}</small>`).join('')}</td>
+          <td>${esc(RH_PM_MODELO[l.modelo] || l.modelo)}${l.dias_semana_ho ? `<small style="display:block;color:var(--muted)">${esc(l.dias_semana_ho)}</small>` : ''}</td>
+          <td class="num">${l.dias_uteis}</td><td class="num">${l.vr_dia ? brl(l.vr_total) + `<small style="display:block;color:var(--muted)">${brl(l.vr_dia)}/dia</small>` : '—'}</td>
+          <td class="num">${l.dias_ho || '—'}</td><td class="num">${l.dias_ho && l.ho_dia ? brl(l.ho_total) + `<small style="display:block;color:var(--muted)">${brl(l.ho_dia)}/dia</small>` : '—'}</td>
+          <td class="num"><b>${brl(l.total)}</b></td></tr>`).join('')}</tbody></table></div>
+        <p class="rh-custo-nota">Dia útil = segunda a sexta, menos feriados nacionais. O vale-refeição vale para todos os dias úteis; o home office, para os dias em casa (home office = todos; híbrido = os dias marcados no vínculo). Admissão, desligamento e férias no mês não alteram o valor: aparecem como aviso para você conferir.</p>`;
+    } catch (e) { corpo.innerHTML = '<p style="color:var(--danger)">' + esc(e.message) + '</p>'; }
+  };
+  try { await api('/api/rh/beneficios/mensal?mes=' + mes); } catch (e) { if (/restritos|403/i.test(e.message)) return; }   // sem acesso a remuneração: nada a mostrar
+  el.innerHTML = `<div class="card rh-pm" style="margin:0 0 16px;padding:16px 20px">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div><h3 style="margin:0">Pagamento do mês <small style="color:var(--muted);font-weight:400">— vale-refeição e home office</small></h3></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="rh-pm-mes" style="font-size:12.5px;color:var(--muted)">Mês</label><input type="month" id="rh-pm-mes" value="${mes}" style="width:auto">
+          <button class="btn sm" id="rh-pm-excel">⬇ Excel</button><button class="btn sm" id="rh-pm-pdf">⬇ PDF</button></div></div>
+      <div id="rh-pm-corpo"></div></div>`;
+  $('#rh-pm-mes').onchange = () => { if ($('#rh-pm-mes').value) { mes = $('#rh-pm-mes').value; desenhar(); } };
+  $('#rh-pm-excel').onclick = () => ultimo && rhPagamentoMesExcel(ultimo);
+  $('#rh-pm-pdf').onclick = () => ultimo && rhPagamentoMesPDF(ultimo);
+  desenhar();
+}
+const rhPmTotaisLinha = r => ['Total', '', r.dias_uteis, r.totais.vr, '', r.totais.ho, r.totais.geral];
+
+async function rhPagamentoMesPDF(r) {
+  if (!window.jspdf) return toast('A biblioteca de PDF ainda está carregando. Tente novamente em instantes.');
+  try {
+    const { doc, pageW, rodape } = relatorioPDF('Pagamento de benefícios — ' + rhPmMesRotulo(r.mes), { modulo: 'Recursos Humanos', subtitulo: 'Vale-refeição e auxílio home office por dia útil' });
+    const feriados = r.feriados.length ? r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ')').join(', ') : 'nenhum em dia de semana';
+    relatorioFaixa(doc, pageW, 29, `${r.dias_uteis} dias úteis (feriados: ${feriados})  ·  ${r.totais.pessoas} pessoa(s)`);
+    relatorioFaixa(doc, pageW, 47, `Vale-refeição: ${brl(r.totais.vr)}  ·  Home office: ${brl(r.totais.ho)}  ·  TOTAL A PAGAR: ${brl(r.totais.geral)}`);
+    const M = { halign: 'right' };
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: 67,
+      head: [['Colaborador', 'Departamento', 'Modelo', 'Dias úteis', 'VR/dia', 'Vale-refeição', 'Dias HO', 'HO/dia', 'Home office', 'Total']],
+      body: r.linhas.map(l => [l.nome, l.departamento || '—', (RH_PM_MODELO[l.modelo] || l.modelo) + (l.dias_semana_ho ? ' (' + l.dias_semana_ho + ')' : ''), l.dias_uteis, l.vr_dia ? brl(l.vr_dia) : '—', brl(l.vr_total), l.dias_ho || '—', l.ho_dia ? brl(l.ho_dia) : '—', brl(l.ho_total), brl(l.total)]),
+      foot: [['Total', '', '', '', '', brl(r.totais.vr), '', '', brl(r.totais.ho), brl(r.totais.geral)]],
+      footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 },
+      columnStyles: { 3: { halign: 'center' }, 4: M, 5: M, 6: { halign: 'center' }, 7: M, 8: M, 9: M }
+    }));
+    const comAviso = r.linhas.filter(l => l.avisos.length);
+    if (comAviso.length) {
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: doc.lastAutoTable.finalY + 8, head: [['Pontos para conferir antes de pagar', '']],
+        body: comAviso.flatMap(l => l.avisos.map(a => [l.nome, a])), columnStyles: { 0: { cellWidth: 60 } }
+      }));
+    }
+    doc.save(`beneficios_${r.mes}.pdf`);
+    toast('PDF gerado.');
+  } catch (e) { console.error(e); toast('Não foi possível gerar o PDF: ' + e.message); }
+}
+
+async function rhPagamentoMesExcel(r) {
+  if (!window.ExcelJS) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
+  try {
+    const wb = new ExcelJS.Workbook(); wb.creator = COMPANY_INFO.legal_name || COMPANY_LEGAL_NAME; wb.created = new Date();
+    const now = new Date(), C = 'center', R = 'right';
+    const sub = `${rhPmMesRotulo(r.mes)} · gerado em ${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR').slice(0, 5)} por ${USER.name}`;
+    const idLogo = wb.addImage({ base64: LOGO_PROAGRO_PNG, extension: 'png' });
+    const ws = wb.addWorksheet('Pagamento do mês', { views: [{ showGridLines: false }] });
+    const al = ['left', 'left', 'left', C, R, R, C, R, R, R];
+    let L = aporteXlCabecalho(wb, ws, sub, idLogo, [32, 22, 22, 11, 12, 16, 11, 12, 16, 16], 'Pagamento de benefícios — vale-refeição e home office');
+    aporteXlCabecalhoColunas(ws, L, ['Colaborador', 'Departamento', 'Modelo', 'Dias úteis', 'VR/dia', 'Vale-refeição', 'Dias HO', 'HO/dia', 'Home office', 'Total'], al);
+    const cab = L; L++;
+    L = aporteXlCorpo(ws, L, r.linhas.map(l => [l.nome, l.departamento || '—', (RH_PM_MODELO[l.modelo] || l.modelo) + (l.dias_semana_ho ? ' (' + l.dias_semana_ho + ')' : ''), l.dias_uteis, l.vr_dia, l.vr_total, l.dias_ho, l.ho_dia, l.ho_total, l.total]), [4, 5, 7, 8, 9], al);
+    aporteXlTotal(ws, L, ['Total', '', '', '', '', r.totais.vr, '', '', r.totais.ho, r.totais.geral], [5, 8, 9], al);
+    ws.views = [{ state: 'frozen', xSplit: 1, ySplit: cab, showGridLines: false }];
+    const ws2 = wb.addWorksheet('Memória e avisos', { views: [{ showGridLines: false }] });
+    let L2 = aporteXlCabecalho(wb, ws2, sub, idLogo, [32, 60, 80], 'Memória de cálculo e pontos para conferir');
+    aporteXlCabecalhoColunas(ws2, L2, ['Colaborador', 'Memória de cálculo', 'Avisos'], ['left', 'left', 'left']); L2++;
+    L2 = aporteXlCorpo(ws2, L2, r.linhas.map(l => [l.nome, l.memoria || '—', l.avisos.join(' | ') || '—']), [], ['left', 'left', 'left']);
+    L2 += 1; ws2.getCell(L2, 1).value = `Dias úteis em ${rhPmMesRotulo(r.mes)}: ${r.dias_uteis}. Feriados nacionais em dia de semana: ${r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ')').join(', ') || 'nenhum'}.`;
+    const buf = await wb.xlsx.writeBuffer();
+    aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `beneficios_${r.mes}.xlsx`);
+    toast('Excel gerado.');
+  } catch (e) { console.error(e); toast('Não foi possível gerar o Excel: ' + e.message); }
 }
 
 const RH_BENEF_PERIODICIDADE = [{ v: 'mensal', t: 'Por mês' }, { v: 'dia', t: 'Por dia (× 22 dias úteis)' },
@@ -16399,6 +16497,7 @@ function rhAbaVinculo(painel, d, id) {
         ${linha('Periculosidade', v.periculosidade_pct != null ? Number(v.periculosidade_pct) + '%' : '—')}
         ${linha('Vale-refeição/dia', v.vr_dia != null ? brl(Number(v.vr_dia)) : '—')}
         ${linha('Home office/dia', v.home_office_dia != null ? brl(Number(v.home_office_dia)) : '—')}
+        ${v.modelo_trabalho === 'hibrido' ? linha('Dias em home office', v.home_office_dias ? v.home_office_dias.split(',').map(n => ({ 1: 'seg', 2: 'ter', 3: 'qua', 4: 'qui', 5: 'sex' }[n])).join(', ') : '— não definidos') : ''}
         ${linha('Vale-transporte', rhTxt(v.vt_opcao))}
         ${linha('TotalPass', v.totalpass ? 'Sim' : 'Não')}
         ${linha('Clube Saúde', v.clube_saude ? 'Sim' : 'Não')}
@@ -17300,6 +17399,8 @@ async function rhFormVinculo(colabId, v, d) {
     </div>
     <label class="check-chip"><input type="checkbox" id="vc-controle_ponto" ${v.controle_ponto === false ? '' : 'checked'}> Sujeito a controle de ponto</label>
     <div class="rh-nota" id="vc-minuta"></div>
+    <div id="vc-hod-wrap" ${(v.modelo_trabalho || 'presencial') === 'hibrido' ? '' : 'hidden'}><label style="font-size:12.5px;color:var(--muted)">Dias em home office (híbrido) — usados no cálculo do auxílio home office</label>
+      <div class="chip-row">${[[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex']].map(([n, t]) => `<label class="check-chip"><input type="checkbox" class="vc-hod" value="${n}" ${String(v.home_office_dias || '').split(',').includes(String(n)) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
     ${rem ? `<div class="form-row">
       ${fld('vc-salario', 'Salário base (R$)', 'number', v.salario == null ? '' : v.salario, 'step="0.01" min="0"')}
       ${fld('vc-periculosidade_pct', 'Periculosidade (%)', 'number', v.periculosidade_pct == null ? '' : v.periculosidade_pct, 'step="0.01" min="0" max="100"')}
@@ -17333,6 +17434,7 @@ async function rhFormVinculo(colabId, v, d) {
           'unidade', 'gestor_id', 'regime', 'modelo_trabalho', 'cct', 'sindicato', 'observacao',
           'desligamento', 'desligamento_tipo', 'desligamento_motivo'];
         texto.forEach(k => { const e2 = $('#vc-' + k); if (e2) body[k] = e2.value; });
+        body.home_office_dias = $('#vc-modelo_trabalho').value === 'hibrido' ? [...document.querySelectorAll('.vc-hod:checked')].map(x => x.value).join(',') : '';
         ['controle_ponto', 'totalpass', 'clube_saude', 'seguro_vida'].forEach(k => {
           const e2 = $('#vc-' + k); if (e2) body[k] = e2.checked;
         });
@@ -17356,6 +17458,7 @@ async function rhFormVinculo(colabId, v, d) {
     selNivel.disabled = !temNivel;
     if (!temNivel) selNivel.value = '';
     selNivel.title = temNivel ? '' : 'Este cargo não tem níveis Júnior/Pleno/Sênior';
+    $('#vc-hod-wrap').hidden = mod !== 'hibrido';
     $('#vc-minuta').innerHTML = `Minuta que será usada na emissão: <strong>${esc(rhMinutaDe(reg, mod))}</strong>`;
   };
   ['vc-cargo', 'vc-regime', 'vc-modelo_trabalho'].forEach(x => { const e2 = $('#' + x); if (e2) e2.onchange = sincronizar; });

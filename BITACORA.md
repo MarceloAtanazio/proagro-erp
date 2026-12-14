@@ -350,3 +350,12 @@
 ## 2026-12-14 — Migração de Férias executada em produção
 - Autorizada pelo Marcelo ("Sim, pode rodar"). Arquivo: supabase/migrations/2026-12-11-rh-ferias-programacao.sql (sem o bloco de verificação DO, que não foi digitado no editor). Executada no SQL Editor do Supabase (produção) via Chrome, pois o MCP do Supabase estava indisponível: ALTER TABLE erp_rh_ferias_gozos (11 colunas, IF NOT EXISTS) + CREATE INDEX erp_rh_ferias_gozos_inicio_ix. Conferido: 11 colunas presentes.
 - Pendentes: Marcelo importar os comprovantes reais do Flash; verificar em produção o fluxo de importação (leitura do PDF pelo navegador, anexo no dossiê).
+
+## 2026-12-14 — Benefícios: "Pagamento do mês" (VR e home office por dia útil, conforme o modelo de trabalho)
+- Solicitante: Marcelo (admin). Objetivo: extrair de forma rápida e segura quanto pagar de benefício no próximo mês, com dias úteis calculados e respeitando o modelo (home office ou híbrido).
+- Decisões do Marcelo (perguntadas): híbrido = dias fixos da semana marcados no vínculo; VR em todos os dias úteis, qualquer modelo; só feriados nacionais; entrega = tela + Excel + PDF.
+- Ações: src/beneficios-mensal.js (cálculo puro); GET /api/rh/beneficios/mensal?mes=AAAA-MM (só quem vê remuneração); card "Pagamento do mês" na aba Benefícios (mês padrão = próximo, KPIs, tabela, avisos, Excel e PDF); campo "Dias em home office" (seg a sex) no vínculo de quem é híbrido; admissão, desligamento e férias no mês viram avisos (não alteram o valor).
+- Validação: novembro/2026 dá 19 dias úteis (feriados 02/11 e 20/11), batendo com os R$ 190 a R$ 10/dia pagos de auxílio home office em nov/2026.
+- Arquivos: supabase/migrations/2026-12-14-rh-home-office-dias.sql (NÃO executada); src/beneficios-mensal.js; api/index.js; public/app.js; scripts/2026-12-14_beneficios_mensal_aplicar.js, 2026-12-14_testa_beneficios_mensal.js.
+- Estado: commitado localmente, NÃO publicado: salvar um vínculo passaria a gravar a coluna nova e quebraria sem a migração. Ordem: migração (aditiva) e depois push.
+- Pendentes: autorização da migração; push; teste em produção; Marcelo marcar os dias de home office de quem é híbrido.

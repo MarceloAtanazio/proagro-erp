@@ -2825,7 +2825,7 @@ const RH_CAMPOS_VINCULO = ['tipo', 'admissao', 'desligamento', 'desligamento_mot
   'desligamento_tipo', 'desligamento_aviso', 'desligamento_aviso_em', 'desligamento_obs',
   'cargo', 'nivel', 'departamento', 'centro_custo', 'gestor_id', 'unidade',
   'regime', 'modelo_trabalho', 'controle_ponto', 'experiencia_fim', 'prorrogacao_fim', 'salario',
-  'periculosidade_pct', 'vr_dia', 'home_office_dia', 'vt_opcao', 'totalpass', 'clube_saude',
+  'periculosidade_pct', 'vr_dia', 'home_office_dia', 'home_office_dias', 'vt_opcao', 'totalpass', 'clube_saude',
   'seguro_vida', 'cct', 'sindicato', 'observacao'];
 const RH_VINC_DATA = ['admissao', 'desligamento', 'desligamento_aviso_em', 'experiencia_fim', 'prorrogacao_fim'];
 const RH_VINC_NUM = ['salario', 'periculosidade_pct', 'vr_dia', 'home_office_dia', 'gestor_id'];
@@ -3785,6 +3785,7 @@ app.put('/api/rh/cargos/:id', requireAuth, requireEdit('rh'), h(async (req, res)
 // As regras (puras, testadas em Node) ficam em src/ferias-regras.js; aqui só a leitura/gravação no banco e as permissões.
 // O VALOR EXATO da folha de férias continua vindo da contabilidade: o custo aqui é estimativa para provisão e fluxo de caixa.
 const feriasRegras = require('../src/ferias-regras');
+const beneficiosMensal = require('../src/beneficios-mensal');
 
 //
 // O período aquisitivo nasce sozinho a cada 12 meses de vínculo — ninguém
@@ -4063,6 +4064,28 @@ app.post('/api/rh/ferias/comprovantes/aplicar', requireAuth, requireEdit('rh'), 
 // como se fosse de um mês só.
 const DIAS_UTEIS_MES = 22;
 const RH_BENEF_FATOR_MENSAL = { dia: DIAS_UTEIS_MES, ano: 1 / 12, mensal: 1 };
+// Quanto pagar de benefício por dia (vale-refeição e auxílio home office) no mês: dias úteis (sem feriados nacionais) × valor/dia de cada vínculo ativo,
+// com o home office conforme o modelo de trabalho (home office = todos os dias; híbrido = os dias fixos marcados no vínculo). Só quem vê remuneração.
+// Admissão, desligamento e férias no mês não alteram o valor: vêm como avisos. Registrada antes de /api/rh/beneficios para não haver ambiguidade de rota.
+app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
+  if (!rhVeRemuneracao(req.user)) return res.status(403).json({ error: 'Os valores de benefício são restritos a quem vê remuneração.' });
+  const mes = String(req.query.mes || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return res.status(400).json({ error: 'Informe o mês no formato AAAA-MM.' });
+  const cal = beneficiosMensal.calendarioMes(mes);
+  const vinculos = await query(`
+    SELECT v.*, c.name AS colaborador_nome
+      FROM erp_rh_vinculos v JOIN erp_colaboradores c ON c.id = v.colaborador_id
+     WHERE c.ativo = true AND c.arquivado_em IS NULL AND v.admissao <= $2::date AND (v.desligamento IS NULL OR v.desligamento >= $1::date)
+       AND (COALESCE(v.vr_dia,0) > 0 OR COALESCE(v.home_office_dia,0) > 0 OR v.modelo_trabalho IN ('hibrido','home_office'))`, [cal.primeiro, cal.ultimo]);
+  const gozos = vinculos.length ? await query(`
+    SELECT p.vinculo_id, g.inicio, g.fim FROM erp_rh_ferias_gozos g JOIN erp_rh_ferias_periodos p ON p.id = g.periodo_id
+     WHERE p.vinculo_id = ANY($1::int[]) AND g.cancelado_em IS NULL AND COALESCE(g.abono_pecuniario,false) = false AND g.inicio <= $3::date AND g.fim >= $2::date`,
+    [vinculos.map(v => v.id), cal.primeiro, cal.ultimo]).catch(() => []) : [];
+  const ferias = {};
+  gozos.forEach(g => { (ferias[g.vinculo_id] ||= []).push({ inicio: g.inicio, fim: g.fim }); });
+  res.json(beneficiosMensal.calcularMes(mes, vinculos.map(v => ({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null })), ferias));
+}));
+
 app.get('/api/rh/beneficios', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
   const verCusto = rhVeRemuneracao(req.user);
   const rows = await query(`

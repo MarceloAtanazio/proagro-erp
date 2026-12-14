@@ -1,0 +1,23 @@
+// Propósito: testa o cálculo mensal de benefícios por dia (src/beneficios-mensal.js) com dados fictícios.
+// Entradas: src/beneficios-mensal.js. Saídas: "OK" ou erro de asserção. Como executar: node scripts/2026-12-14_testa_beneficios_mensal.js
+const assert = require('assert'), B = require('../src/beneficios-mensal');
+// Novembro/2026: 21 dias de semana; feriados em dia de semana: 02/11 (seg, Finados) e 20/11 (sex, Consciência Negra) -> 19 úteis (bate com R$ 190 a R$ 10/dia pagos em nov/2026)
+let c = B.calendarioMes('2026-11'); assert.strictEqual(c.uteis.length, 19); assert.deepStrictEqual(c.feriados.map(f => f.data), ['2026-11-02', '2026-11-20']);
+// Janeiro/2027: 01/01 é sexta (feriado); 21 dias de semana - 1 = 20
+c = B.calendarioMes('2027-01'); assert.strictEqual(c.uteis.length, 20);
+const base = { id: 1, colaborador_id: 1, colaborador_nome: 'Fulano', admissao: '2025-01-10', vr_dia: 33, home_office_dia: 10 };
+const cal = B.calendarioMes('2026-11');
+let r = B.calcularColaborador({ ...base, modelo_trabalho: 'home_office' }, cal, []);
+assert.deepStrictEqual([r.dias_uteis, r.vr_total, r.dias_ho, r.ho_total, r.total], [19, 627, 19, 190, 817]); assert.strictEqual(r.avisos.length, 0);
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'presencial' }, cal, []);
+assert.strictEqual(r.dias_ho, 0); assert.strictEqual(r.total, 627); assert(/modelo de trabalho é presencial/.test(r.avisos[0]));
+// híbrido seg/qua/sex em nov/2026: segundas 9,16,23,30 (02 é feriado) = 4; quartas 4,11,18,25 = 4; sextas 6,13,27 (20 é feriado) = 3 -> 11
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'hibrido', home_office_dias: '1,3,5' }, cal, []);
+assert.strictEqual(r.dias_ho, 11); assert.strictEqual(r.ho_total, 110); assert.strictEqual(r.dias_semana_ho, 'seg, qua, sex');
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'hibrido' }, cal, []); assert.strictEqual(r.dias_ho, 0); assert(/sem os dias/.test(r.avisos[0]));
+// avisos: admissão no mês, desligamento, férias
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'home_office', admissao: '2026-11-10', desligamento: '2026-11-25' }, cal, [{ inicio: '2026-11-23', fim: '2026-11-30' }]);
+assert.strictEqual(r.avisos.length, 3); assert(/Férias de 23\/11\/2026 a 30\/11\/2026 \(6 dias úteis/.test(r.avisos[2]));
+const m = B.calcularMes('2026-11', [{ ...base, modelo_trabalho: 'home_office' }, { ...base, id: 2, colaborador_nome: 'Beltrana', modelo_trabalho: 'presencial', home_office_dia: null }], {});
+assert.strictEqual(m.totais.vr, 1254); assert.strictEqual(m.totais.ho, 190); assert.strictEqual(m.totais.geral, 1444); assert.strictEqual(m.linhas[0].nome, 'Beltrana');
+console.log('OK');
