@@ -44,4 +44,7 @@ r = B.calcularColaborador({ ...vt, modelo_trabalho: 'hibrido', home_office_dias:
 r = B.calcularColaborador({ ...vt, modelo_trabalho: 'externo' }, cal, []); assert.strictEqual(r.vt_total, 0); assert(r.avisos.some(a => /não tem dia presencial/.test(a)));
 r = B.calcularColaborador({ ...base, vt_opcao: 'nao', vt_dia: 12, modelo_trabalho: 'presencial' }, cal, []); assert.strictEqual(r.vt_total, 0); assert(r.avisos.some(a => /não é "Deseja receber"/.test(a)));
 r = B.calcularColaborador({ ...base, vt_opcao: 'sim', modelo_trabalho: 'presencial' }, cal, []); assert(r.avisos.some(a => /falta o valor por dia/.test(a)));
+// quem vê só benefícios não pode receber o desconto (revelaria o salário): a regex da API tira o trecho da memória
+r = B.calcularColaborador({ ...vt, modelo_trabalho: 'presencial' }, cal, []); assert(/desconto do colaborador/.test(r.memoria));
+const semDesc = r.memoria.replace(/, desconto do colaborador [^(]*\(até 6% do salário\)/, ''); assert(!/desconto|180/.test(semDesc) && /VT: 19 dias presenciais/.test(semDesc));
 console.log('OK');

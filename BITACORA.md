@@ -397,3 +397,9 @@
 
 ### 2026-12-14 (continuação) — migração do vale-transporte executada
 - Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome: ALTER TABLE erp_rh_vinculos ADD COLUMN IF NOT EXISTS vt_dia numeric(10,2); resposta "Success". Em seguida, push do código.
+
+## 2026-12-14 — Permissão "RH · benefícios" (para a Larissa ver e pagar benefícios sem ver salário)
+- Solicitante: Marcelo. Causa: a Larissa tem RH (edita) e RH sensível (vê), mas não "RH · remuneração e benefícios", que travava valores de benefício e o Pagamento do mês. Decisão do Marcelo: liberar só benefícios.
+- Ações: nova permissão fina rh_beneficios (guardada em JSON, sem migração; aparece na tela de usuários em "Dentro de Recursos Humanos"). Libera: valores do catálogo da aba Benefícios, GET /api/rh/beneficios/mensal e /valores-dia, e ver/editar vr_dia, home_office_dia e vt_dia no vínculo. NÃO libera salário nem periculosidade. Para quem só tem benefícios, o desconto de 6% do VT e o líquido da empresa não são enviados (o desconto ÷ 0,06 revelaria o salário), nem o aviso de salário ausente.
+- Arquivos: api/index.js, public/app.js, scripts/2026-12-14_permissao_rh_beneficios_aplicar.js, scripts/2026-12-14_testa_beneficios_mensal.js.
+- Pendente: Marcelo marcar "RH · benefícios: Vê" no usuário da Larissa (permissão é decisão dele; não alterei); teste real com o login dela.

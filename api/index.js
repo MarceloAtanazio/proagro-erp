@@ -70,7 +70,7 @@ const PERM_PAGES = ['dashboard','pagar','receber','fluxo','conciliacao','fornece
 // um gestor precisa ver a ficha da equipe sem ver CPF, endereço, filiação nem
 // salário. São guardadas como se fossem páginas só para reusar o mesmo
 // armazenamento e o mesmo canView — não aparecem no menu.
-const PERM_EXTRAS = ['rh_sensivel', 'rh_remuneracao'];
+const PERM_EXTRAS = ['rh_sensivel', 'rh_remuneracao', 'rh_beneficios'];
 
 // Normaliza o objeto de permissões recebido do frontend para o formato
 // { pagina: 'view' | 'edit' }, descartando páginas desconhecidas e níveis inválidos.
@@ -2683,6 +2683,8 @@ const RH_SENSIVEIS = ['cpf', 'rg', 'rg_orgao', 'rg_uf', 'rg_emissao', 'pis', 'ti
   'uf', 'cep', 'nome_mae', 'nome_pai', 'raca_cor', 'banco_numero', 'banco_nome', 'agencia',
   'conta', 'conta_tipo', 'pix_chave'];
 const RH_REMUNERACAO = ['salario', 'periculosidade_pct', 'vr_dia', 'home_office_dia', 'vt_dia'];
+// Dos campos acima, os que a permissão "RH · benefícios" também libera (salário e periculosidade ficam só com "remuneração").
+const RH_BENEF_VINC = ['vr_dia', 'home_office_dia', 'vt_dia'];
 
 // CPF e RG normalizados no SERVIDOR também: a máscara da tela é conveniência,
 // mas quem chama a API direto passaria por fora dela e o banco acabaria com
@@ -2756,6 +2758,7 @@ const rhFormatarTelefone = v => {
 
 const rhVeSensivel = u => u.role === 'admin' || canView(u, 'rh_sensivel');
 const rhVeRemuneracao = u => u.role === 'admin' || canView(u, 'rh_remuneracao');
+const rhVeBeneficios = u => rhVeRemuneracao(u) || canView(u, 'rh_beneficios');
 
 // O colaborador sempre enxerga a própria ficha inteira — é dele o dado.
 const rhEhProprio = (u, colab) => !!colab && colab.usuario_id === u.id;
@@ -2765,7 +2768,7 @@ function rhFiltrar(obj, user, colab) {
   if (rhEhProprio(user, colab || obj)) return obj;
   const out = { ...obj };
   if (!rhVeSensivel(user)) RH_SENSIVEIS.forEach(c => { delete out[c]; });
-  if (!rhVeRemuneracao(user)) RH_REMUNERACAO.forEach(c => { delete out[c]; });
+  if (!rhVeRemuneracao(user)) RH_REMUNERACAO.forEach(c => { if (!(RH_BENEF_VINC.includes(c) && rhVeBeneficios(user))) delete out[c]; });
   return out;
 }
 
@@ -3143,6 +3146,7 @@ app.get('/api/rh/colaboradores/:id', requireAuth, requireViewAny(['rh']), h(asyn
     pode: {
       sensivel: rhVeSensivel(req.user) || rhEhProprio(req.user, colab),
       remuneracao: rhVeRemuneracao(req.user) || rhEhProprio(req.user, colab),
+      beneficios: rhVeBeneficios(req.user),
       dossie: podeDossie,
       editar: req.user.role === 'admin' || canEdit(req.user, 'rh')
     }
@@ -3270,7 +3274,7 @@ app.post('/api/rh/colaboradores/:id/vinculos', requireAuth, requireEdit('rh'), h
   if (aberto.length) return res.status(409).json({ error: 'Já existe um vínculo aberto. Registre o desligamento do atual antes de abrir outro.' });
 
   const corpo = { ...req.body, ...rhDatasExperiencia(req.body.admissao) };
-  const permitidos = RH_CAMPOS_VINCULO.filter(c => rhVeRemuneracao(req.user) || !RH_REMUNERACAO.includes(c));
+  const permitidos = RH_CAMPOS_VINCULO.filter(c => rhVeRemuneracao(req.user) || !RH_REMUNERACAO.includes(c) || (RH_BENEF_VINC.includes(c) && rhVeBeneficios(req.user)));
   const { cols, vals } = rhMontarSet(corpo, permitidos, RH_VINC_DATA, RH_VINC_NUM, RH_VINC_BOOL);
   // A matrícula é o ID do colaborador, e é o servidor que a escreve.
   //
@@ -3500,7 +3504,7 @@ app.put('/api/rh/vinculos/:id', requireAuth, requireEdit('rh'), h(async (req, re
     }
   }
 
-  const permitidos = RH_CAMPOS_VINCULO.filter(c => rhVeRemuneracao(req.user) || !RH_REMUNERACAO.includes(c));
+  const permitidos = RH_CAMPOS_VINCULO.filter(c => rhVeRemuneracao(req.user) || !RH_REMUNERACAO.includes(c) || (RH_BENEF_VINC.includes(c) && rhVeBeneficios(req.user)));
   const { cols, vals } = rhMontarSet(corpo, permitidos, RH_VINC_DATA, RH_VINC_NUM, RH_VINC_BOOL);
   if (!cols.length) return res.status(400).json({ error: 'Nada para salvar.' });
 
@@ -4068,7 +4072,7 @@ const RH_BENEF_FATOR_MENSAL = { dia: DIAS_UTEIS_MES, ano: 1 / 12, mensal: 1 };
 // com o home office conforme o modelo de trabalho (home office = todos os dias; híbrido = os dias fixos marcados no vínculo). Só quem vê remuneração.
 // Admissão, desligamento e férias no mês não alteram o valor: vêm como avisos. Registrada antes de /api/rh/beneficios para não haver ambiguidade de rota.
 app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
-  if (!rhVeRemuneracao(req.user)) return res.status(403).json({ error: 'Os valores de benefício são restritos a quem vê remuneração.' });
+  if (!rhVeBeneficios(req.user)) return res.status(403).json({ error: 'Os valores de benefício exigem a permissão “RH · benefícios”.' });
   const mes = String(req.query.mes || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return res.status(400).json({ error: 'Informe o mês no formato AAAA-MM.' });
   const cal = beneficiosMensal.calendarioMes(mes);
@@ -4084,17 +4088,23 @@ app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(asyn
     [vinculos.map(v => v.id), cal.primeiro, cal.ultimo]).catch(() => []) : [];
   const ferias = {};
   gozos.forEach(g => { (ferias[g.vinculo_id] ||= []).push({ inicio: g.inicio, fim: g.fim }); });
-  res.json({ catalogo, ...beneficiosMensal.calcularMes(mes, vinculos.map(v => beneficiosMensal.aplicarCatalogo({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null }, catalogo)), ferias) });
+  const calc = { catalogo, ...beneficiosMensal.calcularMes(mes, vinculos.map(v => beneficiosMensal.aplicarCatalogo({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null }, catalogo)), ferias) };
+  // O desconto de 6% do VT revela o salário (desconto ÷ 0,06): quem vê só benefícios não recebe o desconto nem o aviso de salário ausente.
+  if (!rhVeRemuneracao(req.user)) {
+    calc.totais.desconto_vt = null;
+    calc.linhas = calc.linhas.map(l => ({ ...l, desconto_vt: null, memoria: l.memoria.replace(/, desconto do colaborador [^(]*\(até 6% do salário\)/, ''), avisos: l.avisos.filter(a => !/Sem salário base/.test(a)) }));
+  }
+  res.json(calc);
 }));
 
 // Valores por dia da aba Benefícios (vale-refeição e home office), para pré-preencher o vínculo conforme o modelo de trabalho. Só quem vê remuneração.
 app.get('/api/rh/beneficios/valores-dia', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
-  if (!rhVeRemuneracao(req.user)) return res.status(403).json({ error: 'Os valores de benefício são restritos a quem vê remuneração.' });
+  if (!rhVeBeneficios(req.user)) return res.status(403).json({ error: 'Os valores de benefício exigem a permissão “RH · benefícios”.' });
   res.json(beneficiosMensal.valoresDoCatalogo(await query('SELECT id, nome, categoria, periodicidade, custo_empresa, ativo FROM erp_rh_beneficios')));
 }));
 
 app.get('/api/rh/beneficios', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
-  const verCusto = rhVeRemuneracao(req.user);
+  const verCusto = rhVeBeneficios(req.user);
   const rows = await query(`
     SELECT b.*, (b.logo_data IS NOT NULL) AS tem_logo,
            (SELECT count(*)::int FROM erp_rh_beneficio_colab bc
