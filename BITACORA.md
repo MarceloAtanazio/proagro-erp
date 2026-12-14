@@ -362,3 +362,8 @@
 
 ### 2026-12-14 (continuação) — migração dos dias de home office executada
 - Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome (MCP do Supabase indisponível): ALTER TABLE erp_rh_vinculos ADD COLUMN IF NOT EXISTS home_office_dias text; resposta "Success". Em seguida, push do código.
+
+### 2026-12-14 (ajuste) — regras do Pagamento do mês definidas pelo Marcelo
+- Externo = home office (auxílio em todos os dias úteis); regime de confiança não recebe o auxílio nos modelos home office e externo (sem aviso quando não há valor cadastrado; aviso se houver); híbrido segue pelos dias fixos marcados no vínculo (a preencher pelo Marcelo). Motivo: em janeiro/2027 o home office saiu subestimado (R$ 200) porque 12 externos ficavam de fora.
+- Arquivos: src/beneficios-mensal.js, public/app.js, scripts/2026-12-14_testa_beneficios_mensal.js, scripts/2026-12-14_beneficios_mensal_regras_v2.js.
+- Pendente: o regime de confiança no modelo híbrido foi deixado sem exclusão (não informado); confirmar com o Marcelo.

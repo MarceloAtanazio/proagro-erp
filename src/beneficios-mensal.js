@@ -1,7 +1,7 @@
 // Cálculo mensal dos benefícios pagos por dia (vale-refeição e auxílio home office). Funções puras, sem banco.
 // Regras (definidas pelo Marcelo em 2026-12-14): dia útil = segunda a sexta menos feriado nacional; o VR é pago em todos os dias úteis, em qualquer modelo;
-// o auxílio home office é pago nos dias úteis em casa: modelo home_office = todos; híbrido = os dias fixos da semana marcados no vínculo (home_office_dias, '1,3,5');
-// presencial/externo = nenhum. Admissão, desligamento e férias no mês NÃO alteram o valor: viram avisos para conferência.
+// o auxílio home office é pago nos dias úteis em casa: modelo home_office OU externo (equivalentes) = todos os dias úteis; híbrido = os dias fixos da semana marcados no vínculo
+// (home_office_dias, '1,3,5'); presencial = nenhum. Regime de CONFIANÇA não recebe o auxílio nos modelos home office e externo. Admissão, desligamento e férias no mês NÃO alteram o valor: viram avisos para conferência.
 const { d10, ehFeriado } = require('./ferias-regras');
 const r2 = x => Math.round((Number(x) || 0) * 100) / 100;
 const dow = iso => new Date(d10(iso) + 'T12:00:00Z').getUTCDay();   // 0 = domingo
@@ -27,12 +27,14 @@ function calcularColaborador(v, cal, ferias) {
   const modelo = v.modelo_trabalho || 'presencial', vr = Number(v.vr_dia) || 0, ho = Number(v.home_office_dia) || 0;
   const sel = diasHomeOffice(v.home_office_dias);
   const diasVR = cal.uteis.length;
-  const diasHO = modelo === 'home_office' ? cal.uteis.length : modelo === 'hibrido' ? cal.uteis.filter(d => sel.has(dow(d))).length : 0;
+  const confianca = v.regime === 'confianca', remoto = modelo === 'home_office' || modelo === 'externo';
+  const diasHO = remoto ? (confianca ? 0 : cal.uteis.length) : modelo === 'hibrido' ? cal.uteis.filter(d => sel.has(dow(d))).length : 0;
   const avisos = [];
   if (!vr && !ho) avisos.push('Sem valor de vale-refeição nem de home office no cadastro.');
   if (modelo === 'hibrido' && !sel.size) avisos.push('Híbrido sem os dias de home office definidos: marque-os no vínculo (senão o auxílio sai zerado).');
-  if (ho > 0 && !diasHO && modelo !== 'hibrido') avisos.push('Tem valor de home office, mas o modelo de trabalho é ' + (modelo === 'externo' ? 'externo' : 'presencial') + ': o auxílio não foi contado.');
-  if (!ho && diasHO > 0) avisos.push('Modelo ' + (modelo === 'hibrido' ? 'híbrido' : 'home office') + ' sem valor de home office/dia no cadastro.');
+  if (ho > 0 && remoto && confianca) avisos.push('Regime de confiança não recebe o auxílio home office, mas há valor cadastrado: o auxílio não foi contado. Confira o cadastro.');
+  else if (ho > 0 && modelo === 'presencial') avisos.push('Tem valor de home office, mas o modelo de trabalho é presencial: o auxílio não foi contado.');
+  if (!ho && diasHO > 0) avisos.push('Modelo ' + (modelo === 'hibrido' ? 'híbrido' : modelo === 'externo' ? 'externo' : 'home office') + ' sem valor de home office/dia no cadastro.');
   if (d10(v.admissao) > cal.primeiro) avisos.push(`Admitido em ${brData(v.admissao)}: o cálculo conta o mês inteiro; confira o proporcional.`);
   if (v.desligamento && d10(v.desligamento) <= cal.ultimo) avisos.push(`Desligamento em ${brData(v.desligamento)}: o cálculo conta o mês inteiro; confira o proporcional.`);
   (ferias || []).forEach(f => {
@@ -43,7 +45,7 @@ function calcularColaborador(v, cal, ferias) {
   });
   const memoria = [vr ? `VR: ${diasVR} dias úteis × ${brl(vr)}` : '', ho && diasHO ? `Home office: ${diasHO} dia${diasHO > 1 ? 's' : ''} × ${brl(ho)}` : ''].filter(Boolean).join(' · ');
   return { dias_uteis: diasVR, vr_dia: vr, vr_total: r2(diasVR * vr), dias_ho: diasHO, ho_dia: ho, ho_total: r2(diasHO * ho), total: r2(diasVR * vr + diasHO * ho),
-    modelo, dias_semana_ho: [...sel].sort().map(n => NOMES_DIA[n]).join(', '), avisos, memoria };
+    modelo, regime: v.regime || 'regular', dias_semana_ho: [...sel].sort().map(n => NOMES_DIA[n]).join(', '), avisos, memoria };
 }
 
 function calcularMes(mes, vinculos, feriasPorVinculo) {

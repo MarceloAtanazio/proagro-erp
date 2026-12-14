@@ -11,6 +11,10 @@ let r = B.calcularColaborador({ ...base, modelo_trabalho: 'home_office' }, cal, 
 assert.deepStrictEqual([r.dias_uteis, r.vr_total, r.dias_ho, r.ho_total, r.total], [19, 627, 19, 190, 817]); assert.strictEqual(r.avisos.length, 0);
 r = B.calcularColaborador({ ...base, modelo_trabalho: 'presencial' }, cal, []);
 assert.strictEqual(r.dias_ho, 0); assert.strictEqual(r.total, 627); assert(/modelo de trabalho é presencial/.test(r.avisos[0]));
+// externo = home office; regime de confiança não recebe o auxílio
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'externo' }, cal, []); assert.deepStrictEqual([r.dias_ho, r.ho_total, r.avisos.length], [19, 190, 0]);
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'externo', regime: 'confianca' }, cal, []); assert.deepStrictEqual([r.dias_ho, r.ho_total, r.total], [0, 0, 627]); assert(/confiança/.test(r.avisos[0]));
+r = B.calcularColaborador({ ...base, modelo_trabalho: 'home_office', regime: 'confianca', home_office_dia: null }, cal, []); assert.strictEqual(r.avisos.length, 0);
 // híbrido seg/qua/sex em nov/2026: segundas 9,16,23,30 (02 é feriado) = 4; quartas 4,11,18,25 = 4; sextas 6,13,27 (20 é feriado) = 3 -> 11
 r = B.calcularColaborador({ ...base, modelo_trabalho: 'hibrido', home_office_dias: '1,3,5' }, cal, []);
 assert.strictEqual(r.dias_ho, 11); assert.strictEqual(r.ho_total, 110); assert.strictEqual(r.dias_semana_ho, 'seg, qua, sex');

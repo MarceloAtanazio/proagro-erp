@@ -15254,11 +15254,11 @@ async function rhPagamentoMes(el) {
         <div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Modelo</th><th class="num">Dias úteis</th><th class="num">Vale-refeição</th><th class="num">Dias home office</th><th class="num">Home office</th><th class="num">Total</th></tr></thead><tbody>
         ${r.linhas.map(l => `<tr><td><b>${esc(l.nome)}</b><small style="display:block;color:var(--muted)">${esc(l.departamento || '')}</small>
             ${l.avisos.map(a => `<small style="display:block;color:var(--warn,#8a6414)">⚠ ${esc(a)}</small>`).join('')}</td>
-          <td>${esc(RH_PM_MODELO[l.modelo] || l.modelo)}${l.dias_semana_ho ? `<small style="display:block;color:var(--muted)">${esc(l.dias_semana_ho)}</small>` : ''}</td>
+          <td>${esc(RH_PM_MODELO[l.modelo] || l.modelo)}${l.regime === 'confianca' ? '<small style="display:block;color:var(--muted)">regime de confiança</small>' : ''}${l.dias_semana_ho ? `<small style="display:block;color:var(--muted)">${esc(l.dias_semana_ho)}</small>` : ''}</td>
           <td class="num">${l.dias_uteis}</td><td class="num">${l.vr_dia ? brl(l.vr_total) + `<small style="display:block;color:var(--muted)">${brl(l.vr_dia)}/dia</small>` : '—'}</td>
           <td class="num">${l.dias_ho || '—'}</td><td class="num">${l.dias_ho && l.ho_dia ? brl(l.ho_total) + `<small style="display:block;color:var(--muted)">${brl(l.ho_dia)}/dia</small>` : '—'}</td>
           <td class="num"><b>${brl(l.total)}</b></td></tr>`).join('')}</tbody></table></div>
-        <p class="rh-custo-nota">Dia útil = segunda a sexta, menos feriados nacionais. O vale-refeição vale para todos os dias úteis; o home office, para os dias em casa (home office = todos; híbrido = os dias marcados no vínculo). Admissão, desligamento e férias no mês não alteram o valor: aparecem como aviso para você conferir.</p>`;
+        <p class="rh-custo-nota">Dia útil = segunda a sexta, menos feriados nacionais. O vale-refeição vale para todos os dias úteis; o home office, para os dias em casa (home office e externo = todos os dias úteis; híbrido = os dias marcados no vínculo; regime de confiança não recebe). Admissão, desligamento e férias no mês não alteram o valor: aparecem como aviso para você conferir.</p>`;
     } catch (e) { corpo.innerHTML = '<p style="color:var(--danger)">' + esc(e.message) + '</p>'; }
   };
   try { await api('/api/rh/beneficios/mensal?mes=' + mes); } catch (e) { if (/restritos|403/i.test(e.message)) return; }   // sem acesso a remuneração: nada a mostrar
