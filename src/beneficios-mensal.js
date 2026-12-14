@@ -44,8 +44,9 @@ function calcularColaborador(v, cal, ferias) {
   const avisos = [];
   if (!vr && !ho) avisos.push('Sem valor de vale-refeição nem de home office na aba Benefícios.');
   if (modelo === 'hibrido' && !sel.size) avisos.push('Híbrido sem os dias de home office definidos: marque-os no vínculo (senão o auxílio sai zerado).');
-  if (ho > 0 && remoto && confianca) avisos.push('Regime de confiança não recebe o auxílio home office, mas há valor cadastrado: o auxílio não foi contado. Confira o cadastro.');
-  else if (ho > 0 && modelo === 'presencial') avisos.push('Tem valor de home office, mas o modelo de trabalho é presencial: o auxílio não foi contado.');
+  const hoVinculo = v.ho_cadastro != null ? v.ho_cadastro : ho;   // o que está digitado no vínculo (o cálculo usa o da aba Benefícios)
+  if (hoVinculo > 0 && remoto && confianca) avisos.push('Regime de confiança não recebe o auxílio home office, mas há valor cadastrado: o auxílio não foi contado. Confira o cadastro.');
+  else if (hoVinculo > 0 && modelo === 'presencial') avisos.push('Tem valor de home office, mas o modelo de trabalho é presencial: o auxílio não foi contado.');
   if (!ho && diasHO > 0) avisos.push('Modelo ' + (modelo === 'hibrido' ? 'híbrido' : modelo === 'externo' ? 'externo' : 'home office') + ' sem valor de home office/dia na aba Benefícios.');
   if (d10(v.admissao) > cal.primeiro) avisos.push(`Admitido em ${brData(v.admissao)}: o cálculo conta o mês inteiro; confira o proporcional.`);
   if (v.desligamento && d10(v.desligamento) <= cal.ultimo) avisos.push(`Desligamento em ${brData(v.desligamento)}: o cálculo conta o mês inteiro; confira o proporcional.`);

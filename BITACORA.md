@@ -375,3 +375,6 @@
 - Arquivos: src/beneficios-mensal.js, api/index.js, public/app.js, scripts/2026-12-14_beneficios_catalogo_aplicar.js, 2026-12-14_beneficios_catalogo_correcao_nota.js, 2026-12-14_testa_beneficios_mensal.js.
 - Erro: nota do card com interpolação em template literal inválida, corrigida antes de publicar.
 - Pendente: Marcelo decidir se os vínculos com R$ 31 devem ser atualizados para R$ 33 (ou se o 31 é intencional); atualizar em massa só com autorização.
+
+### 2026-12-14 (ajuste) — avisos de home office olham o vínculo, não o catálogo
+- Em produção, com o valor do catálogo para todos, os avisos subiram de 3 para 10 pessoas (falso alarme). Agora "tem valor de home office mas o modelo/regime não recebe" compara só com o digitado no vínculo. Script: scripts/2026-12-14_beneficios_catalogo_avisos.js.
