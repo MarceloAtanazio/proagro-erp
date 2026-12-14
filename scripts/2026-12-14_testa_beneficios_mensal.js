@@ -1,5 +1,6 @@
 // Propósito: testa o cálculo mensal de benefícios por dia (src/beneficios-mensal.js) com dados fictícios.
 // Entradas: src/beneficios-mensal.js. Saídas: "OK" ou erro de asserção. Como executar: node scripts/2026-12-14_testa_beneficios_mensal.js
+const r2 = x => Math.round(x * 100) / 100;
 const assert = require('assert'), B = require('../src/beneficios-mensal');
 // Novembro/2026: 21 dias de semana; feriados em dia de semana: 02/11 (seg, Finados) e 20/11 (sex, Consciência Negra) -> 19 úteis (bate com R$ 190 a R$ 10/dia pagos em nov/2026)
 let c = B.calendarioMes('2026-11'); assert.strictEqual(c.uteis.length, 19); assert.deepStrictEqual(c.feriados.map(f => f.data), ['2026-11-02', '2026-11-20']);
@@ -47,4 +48,12 @@ r = B.calcularColaborador({ ...base, vt_opcao: 'sim', modelo_trabalho: 'presenci
 // quem vê só benefícios não pode receber o desconto (revelaria o salário): a regex da API tira o trecho da memória
 r = B.calcularColaborador({ ...vt, modelo_trabalho: 'presencial' }, cal, []); assert(/desconto do colaborador/.test(r.memoria));
 const semDesc = r.memoria.replace(/, desconto do colaborador [^(]*\(até 6% do salário\)/, ''); assert(!/desconto|180/.test(semDesc) && /VT: 19 dias presenciais/.test(semDesc));
+// sobreaviso: dias não úteis marcados somam VR e HO (sem VT); dia útil marcado vira aviso
+c = B.calendarioMes('2026-12'); assert.strictEqual(c.naoUteis.length, 9);   // 8 sáb/dom + Natal (sex)
+assert.strictEqual(c.naoUteis.find(x => x.data === '2026-12-25').feriado, 'Natal');
+const calD = B.calendarioMes('2026-12'), tec = { ...base, modelo_trabalho: 'externo', vt_opcao: 'sim', vt_dia: 12, salario: 3000 };
+const semS = B.calcularColaborador(tec, calD, [], []), comS = B.calcularColaborador(tec, calD, [], ['2026-12-05', '2026-12-13', '2026-12-25']);
+assert.strictEqual(comS.dias_sobreaviso, 3); assert.strictEqual(r2(comS.vr_total - semS.vr_total), 99); assert.strictEqual(r2(comS.ho_total - semS.ho_total), 30); assert.strictEqual(comS.vt_total, semS.vt_total);
+const util = B.calcularColaborador(tec, calD, [], ['2026-12-07']); assert.strictEqual(util.dias_sobreaviso, 0); assert(util.avisos.some(a => /já é pago como dia útil/.test(a)));
+assert.strictEqual(B.calcularMes('2026-12', [{ ...tec, id: 7 }], {}, { 7: ['2026-12-05'] }).totais.dias_sobreaviso, 1);
 console.log('OK');

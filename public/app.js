@@ -6851,7 +6851,7 @@ function exportOvrCompletoPDF(a) {
       footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 7 },
       styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.6, textColor: [40, 46, 42], lineColor: [225, 231, 227], lineWidth: 0.15 },
       headStyles: { fillColor: REL_VERDE, textColor: 255, fontStyle: 'bold', fontSize: 7 },
-      columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M, 7: M, 8: M, 9: { halign: 'center' }, 10: M, 11: M },
+      columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M, 7: M, 8: M, 9: { halign: 'center' }, 10: M, 11: { halign: 'center' }, 12: M },
       didParseCell: h => {
         if (h.section !== 'body') return;
         const m = a.porMes[h.row.index];
@@ -15252,19 +15252,20 @@ async function rhPagamentoMes(el) {
           <span>Feriados nacionais descontados (não contam para VR nem home office): ${r.feriados.length ? r.feriados.map(fer).join(' · ') : 'nenhum em dia de semana'}.${r.feriados_fim_semana.length ? ' Caem em fim de semana e não alteram a conta: ' + r.feriados_fim_semana.map(fer).join(' · ') + '.' : ''} Datas como 24/12 e 31/12 não são feriado nacional e contam como dia útil.</span></div>
         <div class="rh-pm-kpis">
           <div><small>Dias úteis</small><b>${r.dias_uteis}</b><span>${r.conta.dias_semana} de semana − ${r.conta.feriados} feriado(s)</span></div>
-          <div><small>Vale-refeição</small><b>${brl(r.totais.vr)}</b></div>
+          <div><small>Vale-refeição</small><b>${brl(r.totais.vr)}</b>${r.totais.dias_sobreaviso ? `<span>inclui ${r.totais.dias_sobreaviso} dia(s) de sobreaviso (também no home office)</span>` : ''}</div>
           <div><small>Home office</small><b>${brl(r.totais.ho)}</b></div>
           <div><small>Vale-transporte</small><b>${brl(r.totais.vt)}</b><span>${r.totais.desconto_vt == null ? 'o desconto do colaborador sai na folha' : 'desconto do colaborador: ' + brl(r.totais.desconto_vt) + ' · líquido da empresa: ' + brl(r.totais.vt - r.totais.desconto_vt)}</span></div>
           <div class="rh-pm-total"><small>Total a pagar</small><b>${brl(r.totais.geral)}</b><span>${r.totais.pessoas} pessoa(s)${r.totais.divergentes ? ' · ' + r.totais.divergentes + ' com valor do vínculo diferente da aba' : ''}${r.totais.com_aviso ? ' · ' + r.totais.com_aviso + ' com aviso' : ''}</span></div></div>
-        <div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Modelo</th><th class="num">Dias úteis</th><th class="num">Vale-refeição</th><th class="num">Dias home office</th><th class="num">Home office</th><th class="num">Dias VT</th><th class="num">Vale-transporte</th><th class="num">Total</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Modelo</th><th class="num">Dias úteis</th><th class="num">Vale-refeição</th><th class="num">Dias home office</th><th class="num">Home office</th><th class="num">Dias VT</th><th class="num">Vale-transporte</th><th class="num">Sobreaviso</th><th class="num">Total</th></tr></thead><tbody>
         ${r.linhas.map(l => `<tr><td><b>${esc(l.nome)}</b><small style="display:block;color:var(--muted)">${esc(l.departamento || '')}</small>
             ${l.avisos.map(a => `<small style="display:block;color:var(--warn,#8a6414)">⚠ ${esc(a)}</small>`).join('')}</td>
           <td>${esc(RH_PM_MODELO[l.modelo] || l.modelo)}${l.regime === 'confianca' ? '<small style="display:block;color:var(--muted)">regime de confiança</small>' : ''}${l.dias_semana_ho ? `<small style="display:block;color:var(--muted)">${esc(l.dias_semana_ho)}</small>` : ''}</td>
           <td class="num">${l.dias_uteis}</td><td class="num">${l.vr_dia ? brl(l.vr_total) + `<small style="display:block;color:var(--muted)">${brl(l.vr_dia)}/dia</small>` : '—'}</td>
           <td class="num">${l.dias_ho || '—'}</td><td class="num">${l.dias_ho && l.ho_dia ? brl(l.ho_total) + `<small style="display:block;color:var(--muted)">${brl(l.ho_dia)}/dia</small>` : '—'}</td>
           <td class="num">${l.dias_vt || '—'}</td><td class="num">${l.vt_total ? brl(l.vt_total) + `<small style="display:block;color:var(--muted)">${brl(l.vt_dia)}/dia${l.desconto_vt == null ? '' : ' · desc. ' + brl(l.desconto_vt)}</small>` : '—'}</td>
+          <td class="num">${l.dias_sobreaviso ? l.dias_sobreaviso + (l.dias_sobreaviso === 1 ? ' dia' : ' dias') : '—'}</td>
           <td class="num"><b>${brl(l.total)}</b></td></tr>`).join('')}</tbody></table></div>
-        <p class="rh-custo-nota">Dia útil = segunda a sexta, menos feriados nacionais. Os valores por dia vêm sempre da aba Benefícios (${r.catalogo && r.catalogo.vr ? esc(r.catalogo.vr.nome) : 'vale-refeição'} e ${r.catalogo && r.catalogo.ho ? esc(r.catalogo.ho.nome) : 'home office'}), não do que está digitado no vínculo. O vale-refeição vale para todos os dias úteis; o home office, para os dias em casa (home office e externo = todos os dias úteis; híbrido = os dias marcados no vínculo; regime de confiança não recebe). O vale-transporte vai só para quem tem a opção "Deseja receber", nos dias presenciais (híbrido = dias úteis fora do home office), com o valor por dia do vínculo; o desconto do colaborador é de até 6% do salário base, limitado ao VT (só aparece para quem vê salário). Admissão, desligamento e férias no mês não alteram o valor: aparecem como aviso para você conferir.</p>`;
+        <p class="rh-custo-nota">Dia útil = segunda a sexta, menos feriados nacionais. Os valores por dia vêm sempre da aba Benefícios (${r.catalogo && r.catalogo.vr ? esc(r.catalogo.vr.nome) : 'vale-refeição'} e ${r.catalogo && r.catalogo.ho ? esc(r.catalogo.ho.nome) : 'home office'}), não do que está digitado no vínculo. O vale-refeição vale para todos os dias úteis; o home office, para os dias em casa (home office e externo = todos os dias úteis; híbrido = os dias marcados no vínculo; regime de confiança não recebe). O vale-transporte vai só para quem tem a opção "Deseja receber", nos dias presenciais (híbrido = dias úteis fora do home office), com o valor por dia do vínculo; o desconto do colaborador é de até 6% do salário base, limitado ao VT (só aparece para quem vê salário). Dias de sobreaviso (fim de semana/feriado marcados em "Escala de sobreaviso") somam vale-refeição e home office, sem vale-transporte. Admissão, desligamento e férias no mês não alteram o valor: aparecem como aviso para você conferir.</p>`;
     } catch (e) { corpo.innerHTML = '<p style="color:var(--danger)">' + esc(e.message) + '</p>'; }
   };
   try { await api('/api/rh/beneficios/mensal?mes=' + mes); } catch (e) { if (/restritos|403/i.test(e.message)) return; }   // sem acesso a remuneração: nada a mostrar
@@ -15272,12 +15273,49 @@ async function rhPagamentoMes(el) {
       <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:10px">
         <div><h3 style="margin:0">Pagamento do mês <small style="color:var(--muted);font-weight:400">— vale-refeição e home office</small></h3></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="rh-pm-mes" style="font-size:12.5px;color:var(--muted)">Mês</label><input type="month" id="rh-pm-mes" value="${mes}" style="width:auto">
-          <button class="btn sm" id="rh-pm-excel">⬇ Excel</button><button class="btn sm" id="rh-pm-pdf">⬇ PDF</button></div></div>
+          <button class="btn sm" id="rh-pm-sobre">Escala de sobreaviso</button><button class="btn sm" id="rh-pm-excel">⬇ Excel</button><button class="btn sm" id="rh-pm-pdf">⬇ PDF</button></div></div>
       <div id="rh-pm-corpo"></div></div>`;
   $('#rh-pm-mes').onchange = () => { if ($('#rh-pm-mes').value) { mes = $('#rh-pm-mes').value; desenhar(); } };
+  $('#rh-pm-sobre').onclick = () => rhSobreavisoModal(mes, desenhar);
   $('#rh-pm-excel').onclick = () => ultimo && rhPagamentoMesExcel(ultimo);
   $('#rh-pm-pdf').onclick = () => ultimo && rhPagamentoMesPDF(ultimo);
   desenhar();
+}
+// Escala de sobreaviso: matriz pessoa x dias não úteis do mês (sábados, domingos e feriados). Marcar = o dia soma VR e home office no Pagamento do mês.
+async function rhSobreavisoModal(mes, aoSalvar) {
+  let d; try { d = await api('/api/rh/sobreaviso?mes=' + mes); } catch (e) { return toast(e.message); }
+  let todos = false;
+  const estado = {}; d.pessoas.forEach(p => { estado[p.vinculo_id] = new Set(p.dias); });
+  const html = () => {
+    const pessoas = d.pessoas.filter(p => todos || p.campo || estado[p.vinculo_id].size);
+    return `<p class="rh-custo-nota" style="margin-top:0">Marque os dias de sobreaviso de cada pessoa em ${esc(rhPmMesRotulo(mes))}. Só sábados, domingos e feriados podem ser marcados; cada dia marcado soma vale-refeição e home office (sem vale-transporte).</p>
+      <label class="check-chip" style="margin-bottom:8px"><input type="checkbox" id="sb-todos" ${todos ? 'checked' : ''}> Mostrar todos os colaboradores (por padrão: campo/externos)</label>
+      <div class="table-wrap"><table class="rh-sb"><thead><tr><th>Colaborador</th>${d.dias_possiveis.map(x => `<th class="num" title="${esc(x.feriado || '')}">${x.dia}<br>${x.data.slice(8)}${x.feriado ? '*' : ''}</th>`).join('')}<th>Lote</th></tr></thead><tbody>
+      ${pessoas.map(p => `<tr data-v="${p.vinculo_id}"><td><b>${esc(p.nome)}</b><small style="display:block;color:var(--muted)">${esc(p.departamento)}</small></td>
+        ${d.dias_possiveis.map(x => `<td class="num"><input type="checkbox" class="sb-dia" data-data="${x.data}" ${estado[p.vinculo_id].has(x.data) ? 'checked' : ''}></td>`).join('')}
+        <td style="white-space:nowrap"><button class="btn sm" data-lote="sab">Sábados</button> <button class="btn sm" data-lote="dom">Domingos</button> <button class="btn sm" data-lote="limpar">Limpar</button></td></tr>`).join('') || '<tr><td colspan="99">Nenhum colaborador de campo. Marque "Mostrar todos".</td></tr>'}</tbody></table></div>
+      <p class="rh-custo-nota">* feriado nacional (passe o mouse no cabeçalho para ver o nome).</p>`;
+  };
+  const guardar = () => document.querySelectorAll('#sb-corpo tr[data-v]').forEach(tr => {
+    const id = tr.dataset.v; estado[id] = new Set([...tr.querySelectorAll('.sb-dia:checked')].map(i => i.dataset.data));
+  });
+  const ligar = () => {
+    const t = document.querySelector('#sb-todos'); if (t) t.onchange = () => { guardar(); todos = t.checked; corpo().innerHTML = html(); ligar(); };
+    document.querySelectorAll('button[data-lote]').forEach(b => b.onclick = () => {
+      const tr = b.closest('tr'), tipo = b.dataset.lote;
+      tr.querySelectorAll('.sb-dia').forEach(i => { const dd = d.dias_possiveis.find(x => x.data === i.dataset.data); i.checked = tipo === 'limpar' ? false : (tipo === 'sab' ? dd.dia === 'sáb' : dd.dia === 'dom'); });
+    });
+  };
+  const corpo = () => document.querySelector('#sb-corpo');
+  openModal('Escala de sobreaviso', '<div id="sb-corpo">' + html() + '</div>',
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Salvar escala', cls: 'primary', onClick: async () => {
+        guardar();
+        const escala = {}; d.pessoas.forEach(p => { escala[p.vinculo_id] = [...estado[p.vinculo_id]]; });
+        try { const r = await api('/api/rh/sobreaviso', { method: 'PUT', body: { mes, escala } }); closeModal(); toast('Escala salva: ' + r.dias + ' dia(s) de sobreaviso.'); aoSalvar && aoSalvar(); }
+        catch (e) { modalError(e.message); }
+     } }], { wide: true });
+  ligar();
 }
 const rhPmTotaisLinha = r => ['Total', '', r.dias_uteis, r.totais.vr, '', r.totais.ho, r.totais.geral];
 
@@ -15291,9 +15329,9 @@ async function rhPagamentoMesPDF(r) {
     const M = { halign: 'right' };
     doc.autoTable(relatorioTabelaEstilo(rodape, {
       startY: 67,
-      head: [['Colaborador', 'Departamento', 'Modelo', 'Dias úteis', 'VR/dia', 'Vale-refeição', 'Dias HO', 'HO/dia', 'Home office', 'Dias VT', 'Vale-transporte', 'Total']],
-      body: r.linhas.map(l => [l.nome, l.departamento || '—', (RH_PM_MODELO[l.modelo] || l.modelo) + (l.dias_semana_ho ? ' (' + l.dias_semana_ho + ')' : ''), l.dias_uteis, l.vr_dia ? brl(l.vr_dia) : '—', brl(l.vr_total), l.dias_ho || '—', l.ho_dia ? brl(l.ho_dia) : '—', brl(l.ho_total), l.dias_vt || '—', l.vt_total ? brl(l.vt_total) : '—', brl(l.total)]),
-      foot: [['Total', '', '', '', '', brl(r.totais.vr), '', '', brl(r.totais.ho), '', brl(r.totais.vt), brl(r.totais.geral)]],
+      head: [['Colaborador', 'Departamento', 'Modelo', 'Dias úteis', 'VR/dia', 'Vale-refeição', 'Dias HO', 'HO/dia', 'Home office', 'Dias VT', 'Vale-transporte', 'Sobreaviso', 'Total']],
+      body: r.linhas.map(l => [l.nome, l.departamento || '—', (RH_PM_MODELO[l.modelo] || l.modelo) + (l.dias_semana_ho ? ' (' + l.dias_semana_ho + ')' : ''), l.dias_uteis, l.vr_dia ? brl(l.vr_dia) : '—', brl(l.vr_total), l.dias_ho || '—', l.ho_dia ? brl(l.ho_dia) : '—', brl(l.ho_total), l.dias_vt || '—', l.vt_total ? brl(l.vt_total) : '—', l.dias_sobreaviso || '—', brl(l.total)]),
+      foot: [['Total', '', '', '', '', brl(r.totais.vr), '', '', brl(r.totais.ho), '', brl(r.totais.vt), '', brl(r.totais.geral)]],
       footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 },
       columnStyles: { 3: { halign: 'center' }, 4: M, 5: M, 6: { halign: 'center' }, 7: M, 8: M, 9: M }
     }));
@@ -15317,12 +15355,12 @@ async function rhPagamentoMesExcel(r) {
     const sub = `${rhPmMesRotulo(r.mes)} · gerado em ${now.toLocaleDateString('pt-BR')} às ${now.toLocaleTimeString('pt-BR').slice(0, 5)} por ${USER.name}`;
     const idLogo = wb.addImage({ base64: LOGO_PROAGRO_PNG, extension: 'png' });
     const ws = wb.addWorksheet('Pagamento do mês', { views: [{ showGridLines: false }] });
-    const al = ['left', 'left', 'left', C, R, R, C, R, R, C, R, R];
-    let L = aporteXlCabecalho(wb, ws, sub, idLogo, [32, 22, 22, 11, 12, 16, 11, 12, 16, 11, 16, 16], 'Pagamento de benefícios — vale-refeição e home office');
-    aporteXlCabecalhoColunas(ws, L, ['Colaborador', 'Departamento', 'Modelo', 'Dias úteis', 'VR/dia', 'Vale-refeição', 'Dias HO', 'HO/dia', 'Home office', 'Dias VT', 'Vale-transporte', 'Total'], al);
+    const al = ['left', 'left', 'left', C, R, R, C, R, R, C, R, C, R];
+    let L = aporteXlCabecalho(wb, ws, sub, idLogo, [32, 22, 22, 11, 12, 16, 11, 12, 16, 11, 16, 12, 16], 'Pagamento de benefícios — vale-refeição e home office');
+    aporteXlCabecalhoColunas(ws, L, ['Colaborador', 'Departamento', 'Modelo', 'Dias úteis', 'VR/dia', 'Vale-refeição', 'Dias HO', 'HO/dia', 'Home office', 'Dias VT', 'Vale-transporte', 'Sobreaviso', 'Total'], al);
     const cab = L; L++;
-    L = aporteXlCorpo(ws, L, r.linhas.map(l => [l.nome, l.departamento || '—', (RH_PM_MODELO[l.modelo] || l.modelo) + (l.dias_semana_ho ? ' (' + l.dias_semana_ho + ')' : ''), l.dias_uteis, l.vr_dia, l.vr_total, l.dias_ho, l.ho_dia, l.ho_total, l.dias_vt, l.vt_total, l.total]), [4, 5, 7, 8, 10, 11], al);
-    aporteXlTotal(ws, L, ['Total', '', '', '', '', r.totais.vr, '', '', r.totais.ho, '', r.totais.vt, r.totais.geral], [5, 8, 10, 11], al);
+    L = aporteXlCorpo(ws, L, r.linhas.map(l => [l.nome, l.departamento || '—', (RH_PM_MODELO[l.modelo] || l.modelo) + (l.dias_semana_ho ? ' (' + l.dias_semana_ho + ')' : ''), l.dias_uteis, l.vr_dia, l.vr_total, l.dias_ho, l.ho_dia, l.ho_total, l.dias_vt, l.vt_total, l.dias_sobreaviso, l.total]), [4, 5, 7, 8, 10, 12], al);
+    aporteXlTotal(ws, L, ['Total', '', '', '', '', r.totais.vr, '', '', r.totais.ho, '', r.totais.vt, '', r.totais.geral], [5, 8, 10, 12], al);
     ws.views = [{ state: 'frozen', xSplit: 1, ySplit: cab, showGridLines: false }];
     const ws2 = wb.addWorksheet('Memória e avisos', { views: [{ showGridLines: false }] });
     let L2 = aporteXlCabecalho(wb, ws2, sub, idLogo, [32, 60, 80], 'Memória de cálculo e pontos para conferir');

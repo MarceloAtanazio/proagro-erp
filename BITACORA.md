@@ -406,3 +406,10 @@
 
 ### 2026-12-14 — confirmações do Marcelo
 - Arquivo "Dados bancários" do lote Santander: aceito pelo banco, "veio perfeito" (os rótulos de tipo de conta, antes não confirmados, estão corretos). Importação do comprovante de férias (PDF do Fabricio) e da planilha de vendas: funcionaram. Leticia confirmada como gestora do Taylor. Anexos no Supabase: decisão de manter e esperar (risco de restrição a partir de 23/12/2026; reconsultar o tamanho do banco antes).
+
+## 2026-12-14 — Escala de sobreaviso dos técnicos de campo
+- Solicitante: Marcelo. Contexto: técnicos de campo passam à escala 5x2 e ficam de sobreaviso em fins de semana alternados; os dias de sobreaviso devem pagar VR e home office. Decisões (perguntadas): registro por calendário por pessoa com preenchimento em lote; paga VR e home office (sem vale-transporte).
+- Ações: tabela erp_rh_sobreaviso (vínculo + data); GET/PUT /api/rh/sobreaviso (exige "RH · benefícios" e edição de RH; só aceita sábados, domingos e feriados nacionais; substitui o mês das pessoas enviadas); tela "Escala de sobreaviso" (matriz pessoa × dias não úteis, atalhos Sábados/Domingos/Limpar, padrão só campo/externos com opção de mostrar todos); cálculo soma 1 dia de VR e 1 de home office por dia marcado, com coluna "Sobreaviso" na tela, PDF e Excel e memória de cálculo; dia útil marcado gera aviso e não soma duas vezes.
+- Arquivos: supabase/migrations/2026-12-14-rh-sobreaviso.sql (NÃO executada); src/beneficios-mensal.js; api/index.js; public/app.js; scripts/2026-12-14_sobreaviso_aplicar.js, 2026-12-14_sobreaviso_correcao_seletor.js, 2026-12-14_testa_beneficios_mensal.js.
+- Estado: commitado localmente, NÃO publicado (o Pagamento do mês passaria a ler a tabela nova). Ordem: migração e depois push.
+- Pendente: autorização da migração; push; teste em produção; Marcelo lançar a escala dos técnicos.

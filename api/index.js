@@ -274,6 +274,7 @@ const AUDIT_MAP = {
   'POST /api/rh/colaboradores/:id/movimentacoes': req => `Registrou ${req.body.tipo || 'movimentação'} (vigência ${req.body.vigencia_inicio}) do colaborador ID ${req.params.id}`,
   'DELETE /api/rh/movimentacoes/:id': req => `Cancelou a movimentação de carreira ID ${req.params.id}`,
   'POST /api/rh/dissidio': req => `Registrou dissídio (vigência ${req.body.vigencia_inicio}) para ${(req.body.itens || []).length} colaborador(es)`,
+  'PUT /api/rh/sobreaviso': req => `Atualizou a escala de sobreaviso de ${req.body.mes}`,
   'PUT /api/rh/vinculos/:id': req => `Editou o vínculo ID ${req.params.id}${req.body.desligamento ? ` — DESLIGAMENTO em ${req.body.desligamento}` : ''}`,
   'DELETE /api/rh/vinculos/:id': req => `Excluiu o vínculo ID ${req.params.id}`,
   'POST /api/rh/colaboradores/:id/dependentes': req => `Cadastrou dependente do colaborador ID ${req.params.id}`,
@@ -4086,15 +4087,60 @@ app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(asyn
     SELECT p.vinculo_id, g.inicio, g.fim FROM erp_rh_ferias_gozos g JOIN erp_rh_ferias_periodos p ON p.id = g.periodo_id
      WHERE p.vinculo_id = ANY($1::int[]) AND g.cancelado_em IS NULL AND COALESCE(g.abono_pecuniario,false) = false AND g.inicio <= $3::date AND g.fim >= $2::date`,
     [vinculos.map(v => v.id), cal.primeiro, cal.ultimo]).catch(() => []) : [];
+  const sobreRows = vinculos.length ? await query('SELECT vinculo_id, data FROM erp_rh_sobreaviso WHERE vinculo_id = ANY($1::int[]) AND data BETWEEN $2::date AND $3::date', [vinculos.map(v => v.id), cal.primeiro, cal.ultimo]) : [];
+  const sobre = {};
+  sobreRows.forEach(r => { (sobre[r.vinculo_id] ||= []).push(String(r.data).slice(0, 10)); });
   const ferias = {};
   gozos.forEach(g => { (ferias[g.vinculo_id] ||= []).push({ inicio: g.inicio, fim: g.fim }); });
-  const calc = { catalogo, ...beneficiosMensal.calcularMes(mes, vinculos.map(v => beneficiosMensal.aplicarCatalogo({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null }, catalogo)), ferias) };
+  const calc = { catalogo, ...beneficiosMensal.calcularMes(mes, vinculos.map(v => beneficiosMensal.aplicarCatalogo({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null }, catalogo)), ferias, sobre) };
   // O desconto de 6% do VT revela o salário (desconto ÷ 0,06): quem vê só benefícios não recebe o desconto nem o aviso de salário ausente.
   if (!rhVeRemuneracao(req.user)) {
     calc.totais.desconto_vt = null;
     calc.linhas = calc.linhas.map(l => ({ ...l, desconto_vt: null, memoria: l.memoria.replace(/, desconto do colaborador [^(]*\(até 6% do salário\)/, ''), avisos: l.avisos.filter(a => !/Sem salário base/.test(a)) }));
   }
   res.json(calc);
+}));
+
+// Escala de sobreaviso do mês: matriz pessoa x dias não úteis (fim de semana e feriado). Dia marcado soma VR e home office no Pagamento do mês.
+async function rhSobreavisoPessoas(mes) {
+  const cal = beneficiosMensal.calendarioMes(mes);
+  const vinculos = await query(`
+    SELECT v.id, v.departamento, v.modelo_trabalho, c.name AS colaborador_nome
+      FROM erp_rh_vinculos v JOIN erp_colaboradores c ON c.id = v.colaborador_id
+     WHERE c.ativo = true AND c.arquivado_em IS NULL AND v.admissao <= $2::date AND (v.desligamento IS NULL OR v.desligamento >= $1::date)`, [cal.primeiro, cal.ultimo]);
+  const marcados = vinculos.length ? await query('SELECT vinculo_id, data FROM erp_rh_sobreaviso WHERE vinculo_id = ANY($1::int[]) AND data BETWEEN $2::date AND $3::date', [vinculos.map(v => v.id), cal.primeiro, cal.ultimo]) : [];
+  const por = {};
+  marcados.forEach(r => { (por[r.vinculo_id] ||= []).push(String(r.data).slice(0, 10)); });
+  const pessoas = vinculos.map(v => ({ vinculo_id: v.id, nome: v.colaborador_nome, departamento: v.departamento || '', modelo: v.modelo_trabalho || 'presencial',
+    campo: v.modelo_trabalho === 'externo' || /campo/i.test(v.departamento || ''), dias: (por[v.id] || []).sort() })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  return { cal, pessoas };
+}
+app.get('/api/rh/sobreaviso', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
+  if (!rhVeBeneficios(req.user)) return res.status(403).json({ error: 'A escala de sobreaviso exige a permissão “RH · benefícios”.' });
+  const mes = String(req.query.mes || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return res.status(400).json({ error: 'Informe o mês no formato AAAA-MM.' });
+  const { cal, pessoas } = await rhSobreavisoPessoas(mes);
+  res.json({ mes, dias_possiveis: cal.naoUteis, pessoas });
+}));
+// Grava a escala do mês das pessoas enviadas: { mes, escala: { [vinculo_id]: ['AAAA-MM-DD', ...] } }. Substitui o mês dessas pessoas; só aceita dias não úteis do mês.
+app.put('/api/rh/sobreaviso', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  if (!rhVeBeneficios(req.user)) return res.status(403).json({ error: 'A escala de sobreaviso exige a permissão “RH · benefícios”.' });
+  const mes = String((req.body || {}).mes || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return res.status(400).json({ error: 'Informe o mês no formato AAAA-MM.' });
+  const escala = (req.body || {}).escala;
+  if (!escala || typeof escala !== 'object') return res.status(400).json({ error: 'Escala inválida.' });
+  const { cal, pessoas } = await rhSobreavisoPessoas(mes);
+  const validos = new Set(pessoas.map(p => p.vinculo_id)), permitidos = new Set(cal.naoUteis.map(d => d.data));
+  let salvos = 0, dias = 0;
+  for (const [idTxt, lista] of Object.entries(escala)) {
+    const id = Number(idTxt);
+    if (!validos.has(id) || !Array.isArray(lista)) continue;
+    const novos = [...new Set(lista.map(String))].filter(d => isDate(d) && permitidos.has(d));
+    await query('DELETE FROM erp_rh_sobreaviso WHERE vinculo_id=$1 AND data BETWEEN $2::date AND $3::date', [id, cal.primeiro, cal.ultimo]);
+    if (novos.length) await query('INSERT INTO erp_rh_sobreaviso (vinculo_id, data, criado_por) SELECT $1, unnest($2::date[]), $3', [id, novos, req.user.id]);
+    salvos++; dias += novos.length;
+  }
+  res.json({ ok: true, pessoas: salvos, dias });
 }));
 
 // Valores por dia da aba Benefícios (vale-refeição e home office), para pré-preencher o vínculo conforme o modelo de trabalho. Só quem vê remuneração.

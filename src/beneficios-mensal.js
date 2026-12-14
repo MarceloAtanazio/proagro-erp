@@ -19,14 +19,15 @@ function diasDoMes(mes) {
 }
 // { uteis: [ISO], feriados: [{ data, nome_dia }] (só os que caem de segunda a sexta) }
 function calendarioMes(mes) {
-  const dias = diasDoMes(mes), uteis = [], feriados = [], feriadosFimSemana = [];
+  const dias = diasDoMes(mes), uteis = [], feriados = [], feriadosFimSemana = [], naoUteis = [];
   let fimSemana = 0;
   dias.forEach(d => {
     const w = dow(d);
+    if (w === 0 || w === 6 || ehFeriado(d)) naoUteis.push({ data: d, dia: ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][w], feriado: ehFeriado(d) ? nomeFeriado(d) : null });
     if (w === 0 || w === 6) { fimSemana++; if (ehFeriado(d)) feriadosFimSemana.push({ data: d, dia: w === 0 ? 'dom' : 'sáb', nome: nomeFeriado(d) }); return; }
     if (ehFeriado(d)) feriados.push({ data: d, dia: NOMES_DIA[w], nome: nomeFeriado(d) }); else uteis.push(d);
   });
-  return { mes, primeiro: dias[0], ultimo: dias[dias.length - 1], uteis, feriados, feriadosFimSemana,
+  return { mes, primeiro: dias[0], ultimo: dias[dias.length - 1], uteis, feriados, feriadosFimSemana, naoUteis,
     conta: { dias_mes: dias.length, fim_semana: fimSemana, dias_semana: dias.length - fimSemana, feriados: feriados.length, uteis: uteis.length } };
 }
 const diasHomeOffice = txt => new Set(String(txt || '').split(',').map(s => Number(s.trim())).filter(n => n >= 1 && n <= 5));
@@ -44,7 +45,7 @@ function aplicarCatalogo(v, cat) {
 }
 
 // v: vínculo { admissao, desligamento, modelo_trabalho, vr_dia, home_office_dia, home_office_dias, ... }; ferias: [{ inicio, fim }] (programações ativas do vínculo)
-function calcularColaborador(v, cal, ferias) {
+function calcularColaborador(v, cal, ferias, sobreaviso) {
   const modelo = v.modelo_trabalho || 'presencial', vr = Number(v.vr_dia) || 0, ho = Number(v.home_office_dia) || 0;
   const sel = diasHomeOffice(v.home_office_dias);
   const diasVR = cal.uteis.length;
@@ -55,7 +56,11 @@ function calcularColaborador(v, cal, ferias) {
   const diasVT = !querVT ? 0 : modelo === 'presencial' ? cal.uteis.length : modelo === 'hibrido' ? cal.uteis.filter(d => !sel.has(dow(d))).length : 0;
   const vtTotal = r2(diasVT * vtDia);
   const descontoVT = vtTotal > 0 ? r2(Math.min(0.06 * (Number(v.salario) || 0), vtTotal)) : 0;   // até 6% do salário base, nunca mais que o próprio VT
+  // Sobreaviso: cada dia marcado que NÃO é dia útil (fim de semana/feriado) soma um dia de VR e um de home office (sem VT). Dia útil marcado já é pago normalmente: vira aviso.
+  const marcados = [...new Set((sobreaviso || []).map(d10))].filter(d => d >= cal.primeiro && d <= cal.ultimo);
+  const diasSobre = marcados.filter(d => !cal.uteis.includes(d)).length, sobreEmUtil = marcados.filter(d => cal.uteis.includes(d));
   const avisos = [];
+  if (sobreEmUtil.length) avisos.push('Sobreaviso marcado em dia útil (' + sobreEmUtil.map(brData).join(', ') + '): já é pago como dia útil, não foi somado de novo.');
   if (querVT && !vtDia) avisos.push('Quer vale-transporte, mas falta o valor por dia no vínculo.');
   if (querVT && vtDia && !diasVT) avisos.push('Quer vale-transporte, mas o modelo de trabalho (' + (modelo === 'externo' ? 'externo' : 'home office') + ') não tem dia presencial: o VT não foi contado.');
   if (!querVT && vtDia > 0) avisos.push('Tem valor de vale-transporte no vínculo, mas a opção não é "Deseja receber": o VT não foi contado.');
@@ -75,17 +80,17 @@ function calcularColaborador(v, cal, ferias) {
     if (n) avisos.push(`Férias de ${brData(f.inicio)} a ${brData(f.fim)} (${n} ${n > 1 ? 'dias úteis' : 'dia útil'} neste mês): o cálculo não desconta; confira.`);
   });
   const dif = (usado, cad) => cad && Math.abs(cad - usado) > 0.004;
-  const memoria = [vr ? `VR: ${diasVR} dias úteis × ${brl(vr)}` + (dif(vr, v.vr_cadastro) ? ` (o vínculo tinha ${brl(v.vr_cadastro)}/dia)` : '') : '', vtTotal ? `VT: ${diasVT} dia${diasVT > 1 ? 's' : ''} presencia${diasVT > 1 ? 'is' : 'l'} × ${brl(vtDia)}, desconto do colaborador ${brl(descontoVT)} (até 6% do salário)` : '', ho && diasHO ? `Home office: ${diasHO} dia${diasHO > 1 ? 's' : ''} × ${brl(ho)}` + (dif(ho, v.ho_cadastro) ? ` (o vínculo tinha ${brl(v.ho_cadastro)}/dia)` : '') : ''].filter(Boolean).join(' · ');
-  return { dias_uteis: diasVR, vr_dia: vr, vr_total: r2(diasVR * vr), dias_ho: diasHO, ho_dia: ho, ho_total: r2(diasHO * ho), dias_vt: diasVT, vt_dia: vtDia, vt_total: vtTotal, desconto_vt: descontoVT, total: r2(diasVR * vr + diasHO * ho + vtTotal),
+  const memoria = [diasSobre ? `Sobreaviso: ${diasSobre} dia${diasSobre > 1 ? 's' : ''} × (${brl(vr)} VR + ${brl(ho)} home office)` : '', vr ? `VR: ${diasVR} dias úteis × ${brl(vr)}` + (dif(vr, v.vr_cadastro) ? ` (o vínculo tinha ${brl(v.vr_cadastro)}/dia)` : '') : '', vtTotal ? `VT: ${diasVT} dia${diasVT > 1 ? 's' : ''} presencia${diasVT > 1 ? 'is' : 'l'} × ${brl(vtDia)}, desconto do colaborador ${brl(descontoVT)} (até 6% do salário)` : '', ho && diasHO ? `Home office: ${diasHO} dia${diasHO > 1 ? 's' : ''} × ${brl(ho)}` + (dif(ho, v.ho_cadastro) ? ` (o vínculo tinha ${brl(v.ho_cadastro)}/dia)` : '') : ''].filter(Boolean).join(' · ');
+  return { dias_uteis: diasVR, dias_sobreaviso: diasSobre, vr_dia: vr, vr_total: r2((diasVR + diasSobre) * vr), dias_ho: diasHO, ho_dia: ho, ho_total: r2((diasHO + diasSobre) * ho), dias_vt: diasVT, vt_dia: vtDia, vt_total: vtTotal, desconto_vt: descontoVT, total: r2((diasVR + diasSobre) * vr + (diasHO + diasSobre) * ho + vtTotal),
     vr_cadastro: v.vr_cadastro || 0, ho_cadastro: v.ho_cadastro || 0, divergente: dif(vr, v.vr_cadastro) || dif(ho, v.ho_cadastro), modelo, regime: v.regime || 'regular', dias_semana_ho: [...sel].sort().map(n => NOMES_DIA[n]).join(', '), avisos, memoria };
 }
 
-function calcularMes(mes, vinculos, feriasPorVinculo) {
+function calcularMes(mes, vinculos, feriasPorVinculo, sobrePorVinculo) {
   const cal = calendarioMes(mes);
   const linhas = vinculos.map(v => ({ vinculo_id: v.id, colaborador_id: v.colaborador_id, nome: v.colaborador_nome, departamento: v.departamento || '', cargo: v.cargo || '',
-    ...calcularColaborador(v, cal, (feriasPorVinculo || {})[v.id]) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    ...calcularColaborador(v, cal, (feriasPorVinculo || {})[v.id], (sobrePorVinculo || {})[v.id]) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const soma = k => r2(linhas.reduce((s, l) => s + (l[k] || 0), 0));
   return { mes, dias_uteis: cal.uteis.length, feriados: cal.feriados, feriados_fim_semana: cal.feriadosFimSemana, conta: cal.conta, linhas,
-    totais: { vr: soma('vr_total'), ho: soma('ho_total'), vt: soma('vt_total'), desconto_vt: soma('desconto_vt'), geral: soma('total'), pessoas: linhas.length, com_aviso: linhas.filter(l => l.avisos.length).length, divergentes: linhas.filter(l => l.divergente).length } };
+    totais: { vr: soma('vr_total'), ho: soma('ho_total'), vt: soma('vt_total'), dias_sobreaviso: soma('dias_sobreaviso'), desconto_vt: soma('desconto_vt'), geral: soma('total'), pessoas: linhas.length, com_aviso: linhas.filter(l => l.avisos.length).length, divergentes: linhas.filter(l => l.divergente).length } };
 }
 module.exports = { valoresDoCatalogo, aplicarCatalogo, calendarioMes, diasHomeOffice, calcularColaborador, calcularMes };
