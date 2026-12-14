@@ -413,3 +413,7 @@
 - Arquivos: supabase/migrations/2026-12-14-rh-sobreaviso.sql (NÃO executada); src/beneficios-mensal.js; api/index.js; public/app.js; scripts/2026-12-14_sobreaviso_aplicar.js, 2026-12-14_sobreaviso_correcao_seletor.js, 2026-12-14_testa_beneficios_mensal.js.
 - Estado: commitado localmente, NÃO publicado (o Pagamento do mês passaria a ler a tabela nova). Ordem: migração e depois push.
 - Pendente: autorização da migração; push; teste em produção; Marcelo lançar a escala dos técnicos.
+
+### 2026-12-14 (continuação) — migração do sobreaviso executada
+- Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome: CREATE TABLE IF NOT EXISTS erp_rh_sobreaviso + índice por data; resposta "Success". O Supabase perguntou sobre RLS; escolhido "Run without RLS" (o comando autorizado, igual às demais tabelas do ERP, cujo acesso é pelo servidor). Em seguida, push do código.
+- Pendente (decisão do Marcelo, opcional): ativar RLS nas tabelas do ERP como endurecimento geral, não só nesta.
