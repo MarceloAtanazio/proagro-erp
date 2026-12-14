@@ -394,3 +394,6 @@
 - Estado: commitado localmente, NÃO publicado (salvar vínculo gravaria a coluna nova). Ordem: migração e depois push.
 - Observação: o desconto de 6% usa o salário base cheio, sem proporcional de dias.
 - Pendente: autorização da migração; push; teste em produção; Marcelo preencher o valor/dia do VT de cada colaborador.
+
+### 2026-12-14 (continuação) — migração do vale-transporte executada
+- Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome: ALTER TABLE erp_rh_vinculos ADD COLUMN IF NOT EXISTS vt_dia numeric(10,2); resposta "Success". Em seguida, push do código.
