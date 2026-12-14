@@ -378,3 +378,6 @@
 
 ### 2026-12-14 (ajuste) — avisos de home office olham o vínculo, não o catálogo
 - Em produção, com o valor do catálogo para todos, os avisos subiram de 3 para 10 pessoas (falso alarme). Agora "tem valor de home office mas o modelo/regime não recebe" compara só com o digitado no vínculo. Script: scripts/2026-12-14_beneficios_catalogo_avisos.js.
+
+### 2026-12-14 (dados) — VR dos vínculos de R$ 31 para R$ 33
+- Autorizado pelo Marcelo ("Sim, pode atualizar para 33"; o R$ 31 era anterior ao ajuste). Via PUT /api/rh/vinculos/:id (só vr_dia), 17 vínculos (ids 6, 8, 20, 10, 5, 4, 12, 13, 14, 18, 3, 26, 15, 1, 16, 19, 21), todos "ok". Conferência: 0 vínculos com R$ 31 e 0 divergentes do catálogo; total de jan/2027 inalterado (R$ 18.640, pois o cálculo já usava o catálogo). Script/registro: scripts/2026-12-14_vr_31_para_33.js.
