@@ -17,7 +17,7 @@ const supBancoRotulo = r => (r.banco_numero ? r.banco_numero + ' — ' + (r.banc
 const PIX_TIPOS = `);
   s = troca(s, `    \${fldSel('s-status', 'Status', [{ v: 'ativo', t: 'Ativo' }, { v: 'inativo', t: 'Inativo' }], r.status || 'ativo')}
     \${fld('s-notes', 'Observações', 'text', r.notes || '')}`,
-`    \${fldSel('s-forma', 'Forma de pagamento padrão', [{ v: '', t: '— definir em cada título —' }, ...Object.entries(PM_LABELS).map(([v, t]) => ({ v, t }))], r.forma_pagamento || '')}
+`    \${fldSel('s-forma', 'Forma de pagamento padrão', [{ v: '', t: '— definir em cada título —' }, ...SUP_FORMAS], r.forma_pagamento || '')}
     <p class="rh-custo-nota" style="margin-top:-8px" id="s-forma-nota">Os novos títulos deste fornecedor já nascem com esta forma de pagamento.</p>
     <div id="s-banco-wrap" style="display:\${r.forma_pagamento === 'transferencia' || r.banco_numero ? 'block' : 'none'}">
       <div class="form-row">

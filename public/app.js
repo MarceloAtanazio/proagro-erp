@@ -1219,6 +1219,7 @@ function pagarLeiameES(d) {
 const SUP_BANCOS = [['001', 'Banco do Brasil'], ['033', 'Santander'], ['104', 'Caixa Econômica Federal'], ['237', 'Bradesco'], ['341', 'Itaú Unibanco'], ['260', 'Nubank'], ['077', 'Banco Inter'],
   ['756', 'Sicoob'], ['748', 'Sicredi'], ['336', 'C6 Bank'], ['422', 'Safra'], ['212', 'Banco Original'], ['623', 'Banco Pan'], ['655', 'Votorantim'], ['041', 'Banrisul'], ['070', 'BRB'],
   ['380', 'PicPay'], ['290', 'PagBank'], ['323', 'Mercado Pago'], ['197', 'Stone'], ['136', 'Unicred'], ['085', 'Ailos'], ['133', 'Cresol']];
+const SUP_FORMAS = [{ v: 'pix', t: 'PIX' }, { v: 'transferencia', t: 'Transferência' }, { v: 'boleto', t: 'Boleto' }];
 const SUP_CONTA_TIPOS = [{ v: 'corrente', t: 'Conta corrente' }, { v: 'poupanca', t: 'Conta poupança' }, { v: 'pagamento', t: 'Conta pagamento' }];
 const supBancoRotulo = r => (r.banco_numero ? r.banco_numero + ' — ' + (r.banco_nome || (SUP_BANCOS.find(b => b[0] === r.banco_numero) || [])[1] || '') : '');
 const PIX_TIPOS = [{ v: '', t: '— deduzir pelo formato —' }, { v: 'cpf', t: 'CPF' }, { v: 'cnpj', t: 'CNPJ' }, { v: 'telefone', t: 'Telefone' }, { v: 'email', t: 'E-mail' }, { v: 'aleatoria', t: 'Chave aleatória' }];
@@ -3548,7 +3549,7 @@ async function formFornecedor(r) {
       ${fld('s-pix', 'Chave PIX', 'text', r.pix_key || '', 'placeholder="CPF/CNPJ, e-mail, telefone ou chave aleatória"')}
       ${fldSel('s-pixtipo', 'Tipo da chave PIX', PIX_TIPOS, r.pix_key_tipo || '')}
     </div>
-    ${fldSel('s-forma', 'Forma de pagamento padrão', [{ v: '', t: '— definir em cada título —' }, ...Object.entries(PM_LABELS).map(([v, t]) => ({ v, t }))], r.forma_pagamento || '')}
+    ${fldSel('s-forma', 'Forma de pagamento padrão', [{ v: '', t: '— definir em cada título —' }, ...SUP_FORMAS], r.forma_pagamento || '')}
     <p class="rh-custo-nota" style="margin-top:-8px" id="s-forma-nota">Os novos títulos deste fornecedor já nascem com esta forma de pagamento.</p>
     <div id="s-banco-wrap" style="display:${r.forma_pagamento === 'transferencia' || r.banco_numero ? 'block' : 'none'}">
       <div class="form-row">
