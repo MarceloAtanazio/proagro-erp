@@ -202,6 +202,7 @@ async function loginRateLimit(req, res, next) {
 // vezes em edição automatizada, e o SQL saiu "coluna=1" em vez de "coluna=$1" —
 // erro que não aparece na revisão do código, só quando o banco recusa a query.
 const D = String.fromCharCode(36);
+const consultaCnpj = require('../src/consulta-cnpj');
 const sanitize = v => (typeof v === 'string' ? v.trim() : v);
 const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
@@ -553,6 +554,23 @@ app.get('/api/suppliers/colaboradores', requireAuth, requireViewAny(['fornecedor
 
 // Tipo da chave PIX: só os cinco que o banco reconhece; vazio = deduzir pelo formato na hora de gerar o lote.
 const pixTipoValido = v => (lote.TIPOS_CHAVE.includes(String(v || '')) ? String(v) : null);
+
+// Consulta o documento digitado no cadastro: valida os dígitos, avisa se já existe fornecedor com ele e, sendo CNPJ, busca os dados
+// abertos da Receita (BrasilAPI, reserva ReceitaWS). CPF só tem os dígitos conferidos: não há consulta gratuita de pessoa física.
+// Só o número do CNPJ sai para o serviço externo.
+app.get('/api/suppliers/consulta-documento/:doc', requireAuth, requireEdit('fornecedores'), h(async (req, res) => {
+  const d = consultaCnpj.digitos(req.params.doc);
+  const tipo = d.length === 14 ? 'cnpj' : d.length === 11 ? 'cpf' : null;
+  if (!tipo) return res.status(400).json({ error: 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos).' });
+  const valido = tipo === 'cnpj' ? consultaCnpj.cnpjValido(d) : consultaCnpj.cpfValido(d);
+  const existente = (await query("SELECT id, name FROM erp_suppliers WHERE regexp_replace(COALESCE(cnpj,''), '\\D', '', 'g') = $1 LIMIT 1", [d]))[0] || null;
+  const out = { tipo, valido, existente };
+  if (tipo === 'cnpj' && valido && !existente) {
+    const r = await consultaCnpj.consultarCnpj(d);
+    if (r.ok) out.dados = r.dados; else out.motivo = r.motivo;
+  }
+  res.json(out);
+}));
 
 app.post('/api/suppliers', requireAuth, requireEdit('fornecedores'), h(async (req, res) => {
   const b = req.body;

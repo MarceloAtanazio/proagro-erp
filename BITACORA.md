@@ -327,3 +327,11 @@
 - Decisões: a OT de origem agrupa a família (complementares), porque a comprovação é única e as despesas ficam na origem; OTs canceladas fora do solicitado; reembolso de km fora (não é despesa comprovada); OT sem detalhamento por categoria entra como "Sem detalhamento"; despesa sem previsão aparece com solicitado zero.
 - Testes: lógica em Node (OK). Verificação em produção após o deploy.
 - Pendentes: conferir em produção com os dados reais; o KPI "Solicitado" do topo ainda soma OTs canceladas (não alterado).
+
+## 2026-12-14 — Fornecedores: consulta automática de CNPJ no cadastro
+- Solicitante: Marcelo (admin). Objetivo: ao digitar CNPJ/CPF no novo fornecedor, buscar e preencher os dados em fonte gratuita.
+- Ações: src/consulta-cnpj.js (validação de CNPJ/CPF; BrasilAPI com reserva ReceitaWS); endpoint GET /api/suppliers/consulta-documento/:doc (valida, detecta duplicidade, consulta); formulário preenche razão social, telefone, e-mail e endereço/atividade nas observações só nos campos vazios, avisa situação cadastral não ativa, CNPJ inválido/duplicado. CPF: só validação de dígitos (não existe consulta gratuita).
+- Arquivos: src/consulta-cnpj.js, api/index.js, public/app.js; scripts/2026-12-14_fornecedor_consulta_cnpj_aplicar.js.
+- Decisões: consulta feita pelo servidor; só o CNPJ sai para o serviço externo; nunca sobrescreve o digitado; junta comercial descartada (sem API aberta unificada).
+- Testes: validadores e consulta real de um CNPJ público em Node (OK). Verificação em produção após deploy.
+- Pendentes: conferir na tela de produção.
