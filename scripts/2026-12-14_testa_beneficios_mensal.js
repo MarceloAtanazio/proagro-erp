@@ -35,4 +35,13 @@ assert.strictEqual(B.aplicarCatalogo({ ...base }, { vr: null, ho: null }).vr_dia
 c = B.calendarioMes('2026-12'); assert.deepStrictEqual(c.conta, { dias_mes: 31, fim_semana: 8, dias_semana: 23, feriados: 1, uteis: 22 }); assert.strictEqual(c.feriados[0].nome, 'Natal');
 // 2026: 01/05 é sexta e 07/09 é segunda; feriado em fim de semana vai para a lista própria (21/04/2029 é sábado)
 c = B.calendarioMes('2029-04'); assert.strictEqual(c.feriadosFimSemana.length, 1); assert.strictEqual(c.feriados.length, 0);
+// vale-transporte: só com opção 'sim'; presencial = todos os dias úteis; híbrido = dias fora do home office; remoto = nenhum; desconto = min(6% do salário, VT)
+const vt = { ...base, vt_opcao: 'sim', vt_dia: 12, salario: 3000 };
+r = B.calcularColaborador({ ...vt, modelo_trabalho: 'presencial' }, cal, []); assert.deepStrictEqual([r.dias_vt, r.vt_total, r.desconto_vt, r.total], [19, 228, 180, 627 + 228]);
+r = B.calcularColaborador({ ...vt, modelo_trabalho: 'presencial', salario: 2000 }, cal, []); assert.strictEqual(r.desconto_vt, 120);
+r = B.calcularColaborador({ ...vt, modelo_trabalho: 'presencial', salario: 1000 }, cal, []); assert.strictEqual(r.desconto_vt, 60);
+r = B.calcularColaborador({ ...vt, modelo_trabalho: 'hibrido', home_office_dias: '1,3,5' }, cal, []); assert.deepStrictEqual([r.dias_vt, r.vt_total], [8, 96]);   // 19 úteis - 11 de home office
+r = B.calcularColaborador({ ...vt, modelo_trabalho: 'externo' }, cal, []); assert.strictEqual(r.vt_total, 0); assert(r.avisos.some(a => /não tem dia presencial/.test(a)));
+r = B.calcularColaborador({ ...base, vt_opcao: 'nao', vt_dia: 12, modelo_trabalho: 'presencial' }, cal, []); assert.strictEqual(r.vt_total, 0); assert(r.avisos.some(a => /não é "Deseja receber"/.test(a)));
+r = B.calcularColaborador({ ...base, vt_opcao: 'sim', modelo_trabalho: 'presencial' }, cal, []); assert(r.avisos.some(a => /falta o valor por dia/.test(a)));
 console.log('OK');

@@ -2682,7 +2682,7 @@ const RH_SENSIVEIS = ['cpf', 'rg', 'rg_orgao', 'rg_uf', 'rg_emissao', 'pis', 'ti
   'ctps_emissao', 'endereco', 'endereco_numero', 'endereco_complemento', 'bairro', 'municipio',
   'uf', 'cep', 'nome_mae', 'nome_pai', 'raca_cor', 'banco_numero', 'banco_nome', 'agencia',
   'conta', 'conta_tipo', 'pix_chave'];
-const RH_REMUNERACAO = ['salario', 'periculosidade_pct', 'vr_dia', 'home_office_dia'];
+const RH_REMUNERACAO = ['salario', 'periculosidade_pct', 'vr_dia', 'home_office_dia', 'vt_dia'];
 
 // CPF e RG normalizados no SERVIDOR também: a máscara da tela é conveniência,
 // mas quem chama a API direto passaria por fora dela e o banco acabaria com
@@ -2825,10 +2825,10 @@ const RH_CAMPOS_VINCULO = ['tipo', 'admissao', 'desligamento', 'desligamento_mot
   'desligamento_tipo', 'desligamento_aviso', 'desligamento_aviso_em', 'desligamento_obs',
   'cargo', 'nivel', 'departamento', 'centro_custo', 'gestor_id', 'unidade',
   'regime', 'modelo_trabalho', 'controle_ponto', 'experiencia_fim', 'prorrogacao_fim', 'salario',
-  'periculosidade_pct', 'vr_dia', 'home_office_dia', 'home_office_dias', 'vt_opcao', 'totalpass', 'clube_saude',
+  'periculosidade_pct', 'vr_dia', 'home_office_dia', 'home_office_dias', 'vt_opcao', 'vt_dia', 'totalpass', 'clube_saude',
   'seguro_vida', 'cct', 'sindicato', 'observacao'];
 const RH_VINC_DATA = ['admissao', 'desligamento', 'desligamento_aviso_em', 'experiencia_fim', 'prorrogacao_fim'];
-const RH_VINC_NUM = ['salario', 'periculosidade_pct', 'vr_dia', 'home_office_dia', 'gestor_id'];
+const RH_VINC_NUM = ['salario', 'periculosidade_pct', 'vr_dia', 'home_office_dia', 'vt_dia', 'gestor_id'];
 const RH_VINC_BOOL = ['controle_ponto', 'totalpass', 'clube_saude', 'seguro_vida'];
 
 // Monta SET/valores a partir de uma lista fechada de colunas.
@@ -4077,7 +4077,7 @@ app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(asyn
     SELECT v.*, c.name AS colaborador_nome
       FROM erp_rh_vinculos v JOIN erp_colaboradores c ON c.id = v.colaborador_id
      WHERE c.ativo = true AND c.arquivado_em IS NULL AND v.admissao <= $2::date AND (v.desligamento IS NULL OR v.desligamento >= $1::date)
-       AND (COALESCE(v.vr_dia,0) > 0 OR COALESCE(v.home_office_dia,0) > 0 OR v.modelo_trabalho IN ('hibrido','home_office'))`, [cal.primeiro, cal.ultimo]);
+       AND (COALESCE(v.vr_dia,0) > 0 OR COALESCE(v.home_office_dia,0) > 0 OR v.vt_opcao = 'sim' OR v.modelo_trabalho IN ('hibrido','home_office'))`, [cal.primeiro, cal.ultimo]);
   const gozos = vinculos.length ? await query(`
     SELECT p.vinculo_id, g.inicio, g.fim FROM erp_rh_ferias_gozos g JOIN erp_rh_ferias_periodos p ON p.id = g.periodo_id
      WHERE p.vinculo_id = ANY($1::int[]) AND g.cancelado_em IS NULL AND COALESCE(g.abono_pecuniario,false) = false AND g.inicio <= $3::date AND g.fim >= $2::date`,

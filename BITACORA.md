@@ -386,3 +386,11 @@
 - Solicitante: Marcelo (achava 21 dias úteis em dezembro/2026 e queria ver quais feriados contam). Conferência: dez/2026 = 31 dias − 8 sábados/domingos = 23 dias de semana − 1 feriado (Natal, sexta 25/12, já descontado do VR e do home office) = 22. Os 21 dele provavelmente descontam 24/12 ou 31/12, que não são feriado nacional.
 - Ações: aviso acima dos indicadores com a conta e a lista de feriados nacionais (com nome e dia da semana, e os que caem em fim de semana); feriados com nome também no PDF/Excel. Arquivos: src/beneficios-mensal.js, public/app.js, public/styles.css, scripts/2026-12-14_beneficios_aviso_dias_uteis.js, scripts/2026-12-14_testa_beneficios_mensal.js.
 - Pendente: Marcelo confirmar se 24/12 e/ou 31/12 devem ser descontados (ponto facultativo/recesso).
+
+## 2026-12-14 — Pagamento do mês: vale-transporte
+- Solicitante: Marcelo. Objetivo: incluir o vale-transporte de quem o recebe. Decisões (perguntadas): valor por dia em cada vínculo; pago só nos dias presenciais (presencial = todos os dias úteis; híbrido = dias úteis fora do home office; home office e externo = nenhum); mostrar o desconto do colaborador (até 6% do salário base, limitado ao VT) e o líquido da empresa.
+- Ações: coluna vt_dia no vínculo (campo "Vale-transporte/dia", habilitado só com "Deseja receber"; restrito a quem vê remuneração); cálculo em src/beneficios-mensal.js; colunas Dias VT e Vale-transporte na tela, PDF e Excel; indicador com desconto e líquido; avisos (quer VT sem valor, VT em modelo sem dia presencial, valor com opção diferente de "sim", sem salário).
+- Arquivos: supabase/migrations/2026-12-14-rh-vt-dia.sql (NÃO executada); src/beneficios-mensal.js; api/index.js; public/app.js; scripts/2026-12-14_vale_transporte_aplicar.js, 2026-12-14_testa_beneficios_mensal.js.
+- Estado: commitado localmente, NÃO publicado (salvar vínculo gravaria a coluna nova). Ordem: migração e depois push.
+- Observação: o desconto de 6% usa o salário base cheio, sem proporcional de dias.
+- Pendente: autorização da migração; push; teste em produção; Marcelo preencher o valor/dia do VT de cada colaborador.
