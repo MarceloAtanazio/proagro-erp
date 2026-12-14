@@ -15245,9 +15245,12 @@ async function rhPagamentoMes(el) {
     corpo.innerHTML = '<p class="hint">Calculando…</p>';
     try {
       const r = await api('/api/rh/beneficios/mensal?mes=' + mes); ultimo = r;
-      const feriados = r.feriados.length ? r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ')').join(', ') : 'nenhum em dia de semana';
-      corpo.innerHTML = `<div class="rh-pm-kpis">
-          <div><small>Dias úteis</small><b>${r.dias_uteis}</b><span>feriados: ${esc(feriados)}</span></div>
+      const feriados = r.feriados.length ? r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ') ' + f.nome).join(', ') : 'nenhum em dia de semana';
+      const fer = x => brDate(x.data).slice(0, 5) + ' (' + x.dia + ') ' + esc(x.nome);
+      corpo.innerHTML = `<div class="rh-pm-aviso"><b>Dias úteis de ${esc(rhPmMesRotulo(r.mes))}: ${r.conta.dias_mes} dias no mês − ${r.conta.fim_semana} sábados e domingos = ${r.conta.dias_semana} dias de semana − ${r.conta.feriados} feriado${r.conta.feriados === 1 ? '' : 's'} = ${r.conta.uteis}.</b>
+          <span>Feriados nacionais descontados (não contam para VR nem home office): ${r.feriados.length ? r.feriados.map(fer).join(' · ') : 'nenhum em dia de semana'}.${r.feriados_fim_semana.length ? ' Caem em fim de semana e não alteram a conta: ' + r.feriados_fim_semana.map(fer).join(' · ') + '.' : ''} Datas como 24/12 e 31/12 não são feriado nacional e contam como dia útil.</span></div>
+        <div class="rh-pm-kpis">
+          <div><small>Dias úteis</small><b>${r.dias_uteis}</b><span>${r.conta.dias_semana} de semana − ${r.conta.feriados} feriado(s)</span></div>
           <div><small>Vale-refeição</small><b>${brl(r.totais.vr)}</b></div>
           <div><small>Home office</small><b>${brl(r.totais.ho)}</b></div>
           <div class="rh-pm-total"><small>Total a pagar</small><b>${brl(r.totais.geral)}</b><span>${r.totais.pessoas} pessoa(s)${r.totais.divergentes ? ' · ' + r.totais.divergentes + ' com valor do vínculo diferente da aba' : ''}${r.totais.com_aviso ? ' · ' + r.totais.com_aviso + ' com aviso' : ''}</span></div></div>
@@ -15279,7 +15282,7 @@ async function rhPagamentoMesPDF(r) {
   if (!window.jspdf) return toast('A biblioteca de PDF ainda está carregando. Tente novamente em instantes.');
   try {
     const { doc, pageW, rodape } = relatorioPDF('Pagamento de benefícios — ' + rhPmMesRotulo(r.mes), { modulo: 'Recursos Humanos', subtitulo: 'Vale-refeição e auxílio home office por dia útil' });
-    const feriados = r.feriados.length ? r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ')').join(', ') : 'nenhum em dia de semana';
+    const feriados = r.feriados.length ? r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ') ' + f.nome).join(', ') : 'nenhum em dia de semana';
     relatorioFaixa(doc, pageW, 29, `${r.dias_uteis} dias úteis (feriados: ${feriados})  ·  ${r.totais.pessoas} pessoa(s)`);
     relatorioFaixa(doc, pageW, 47, `Vale-refeição: ${brl(r.totais.vr)}  ·  Home office: ${brl(r.totais.ho)}  ·  TOTAL A PAGAR: ${brl(r.totais.geral)}`);
     const M = { halign: 'right' };
@@ -15322,7 +15325,7 @@ async function rhPagamentoMesExcel(r) {
     let L2 = aporteXlCabecalho(wb, ws2, sub, idLogo, [32, 60, 80], 'Memória de cálculo e pontos para conferir');
     aporteXlCabecalhoColunas(ws2, L2, ['Colaborador', 'Memória de cálculo', 'Avisos'], ['left', 'left', 'left']); L2++;
     L2 = aporteXlCorpo(ws2, L2, r.linhas.map(l => [l.nome, l.memoria || '—', l.avisos.join(' | ') || '—']), [], ['left', 'left', 'left']);
-    L2 += 1; ws2.getCell(L2, 1).value = `Dias úteis em ${rhPmMesRotulo(r.mes)}: ${r.dias_uteis}. Feriados nacionais em dia de semana: ${r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ')').join(', ') || 'nenhum'}.`;
+    L2 += 1; ws2.getCell(L2, 1).value = `Dias úteis em ${rhPmMesRotulo(r.mes)}: ${r.dias_uteis}. Feriados nacionais em dia de semana: ${r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ') ' + f.nome).join(', ') || 'nenhum'}.`;
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `beneficios_${r.mes}.xlsx`);
     toast('Excel gerado.');

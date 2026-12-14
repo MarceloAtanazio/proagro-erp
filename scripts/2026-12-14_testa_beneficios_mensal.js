@@ -31,4 +31,8 @@ assert.deepStrictEqual([cat.vr.valor, cat.ho.valor], [33, 10]);
 let v2 = B.aplicarCatalogo({ ...base, vr_dia: 31, home_office_dia: null, modelo_trabalho: 'externo' }, cat); r = B.calcularColaborador(v2, cal, []);
 assert.deepStrictEqual([r.vr_total, r.ho_total, r.divergente], [627, 190, true]); assert(/vínculo tinha R\$\s?31,00/.test(r.memoria));
 assert.strictEqual(B.aplicarCatalogo({ ...base }, { vr: null, ho: null }).vr_dia, 33);
+// dezembro/2026: 31 dias - 8 fins de semana = 23 - Natal (sex) = 22; Natal com nome
+c = B.calendarioMes('2026-12'); assert.deepStrictEqual(c.conta, { dias_mes: 31, fim_semana: 8, dias_semana: 23, feriados: 1, uteis: 22 }); assert.strictEqual(c.feriados[0].nome, 'Natal');
+// 2026: 01/05 é sexta e 07/09 é segunda; feriado em fim de semana vai para a lista própria (21/04/2029 é sábado)
+c = B.calendarioMes('2029-04'); assert.strictEqual(c.feriadosFimSemana.length, 1); assert.strictEqual(c.feriados.length, 0);
 console.log('OK');

@@ -381,3 +381,8 @@
 
 ### 2026-12-14 (dados) — VR dos vínculos de R$ 31 para R$ 33
 - Autorizado pelo Marcelo ("Sim, pode atualizar para 33"; o R$ 31 era anterior ao ajuste). Via PUT /api/rh/vinculos/:id (só vr_dia), 17 vínculos (ids 6, 8, 20, 10, 5, 4, 12, 13, 14, 18, 3, 26, 15, 1, 16, 19, 21), todos "ok". Conferência: 0 vínculos com R$ 31 e 0 divergentes do catálogo; total de jan/2027 inalterado (R$ 18.640, pois o cálculo já usava o catálogo). Script/registro: scripts/2026-12-14_vr_31_para_33.js.
+
+## 2026-12-14 — Pagamento do mês: aviso com a conta dos dias úteis e os feriados
+- Solicitante: Marcelo (achava 21 dias úteis em dezembro/2026 e queria ver quais feriados contam). Conferência: dez/2026 = 31 dias − 8 sábados/domingos = 23 dias de semana − 1 feriado (Natal, sexta 25/12, já descontado do VR e do home office) = 22. Os 21 dele provavelmente descontam 24/12 ou 31/12, que não são feriado nacional.
+- Ações: aviso acima dos indicadores com a conta e a lista de feriados nacionais (com nome e dia da semana, e os que caem em fim de semana); feriados com nome também no PDF/Excel. Arquivos: src/beneficios-mensal.js, public/app.js, public/styles.css, scripts/2026-12-14_beneficios_aviso_dias_uteis.js, scripts/2026-12-14_testa_beneficios_mensal.js.
+- Pendente: Marcelo confirmar se 24/12 e/ou 31/12 devem ser descontados (ponto facultativo/recesso).

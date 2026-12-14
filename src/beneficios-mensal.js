@@ -9,6 +9,9 @@ const NOMES_DIA = { 1: 'seg', 2: 'ter', 3: 'qua', 4: 'qui', 5: 'sex' };
 const brData = iso => d10(iso).split('-').reverse().join('/');
 const brl = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+const NOMES_FERIADO = { '01-01': 'Confraternização Universal', '04-21': 'Tiradentes', '05-01': 'Dia do Trabalho', '09-07': 'Independência', '10-12': 'Nossa Senhora Aparecida', '11-02': 'Finados', '11-15': 'Proclamação da República', '11-20': 'Consciência Negra', '12-25': 'Natal' };
+const nomeFeriado = iso => NOMES_FERIADO[iso.slice(5)] || 'Sexta-feira Santa';
+
 function diasDoMes(mes) {
   const [a, m] = mes.split('-').map(Number), n = new Date(Date.UTC(a, m, 0)).getUTCDate(), out = [];
   for (let d = 1; d <= n; d++) out.push(`${mes}-${String(d).padStart(2, '0')}`);
@@ -16,9 +19,15 @@ function diasDoMes(mes) {
 }
 // { uteis: [ISO], feriados: [{ data, nome_dia }] (só os que caem de segunda a sexta) }
 function calendarioMes(mes) {
-  const dias = diasDoMes(mes), uteis = [], feriados = [];
-  dias.forEach(d => { const w = dow(d); if (w === 0 || w === 6) return; if (ehFeriado(d)) feriados.push({ data: d, dia: NOMES_DIA[w] }); else uteis.push(d); });
-  return { mes, primeiro: dias[0], ultimo: dias[dias.length - 1], uteis, feriados };
+  const dias = diasDoMes(mes), uteis = [], feriados = [], feriadosFimSemana = [];
+  let fimSemana = 0;
+  dias.forEach(d => {
+    const w = dow(d);
+    if (w === 0 || w === 6) { fimSemana++; if (ehFeriado(d)) feriadosFimSemana.push({ data: d, dia: w === 0 ? 'dom' : 'sáb', nome: nomeFeriado(d) }); return; }
+    if (ehFeriado(d)) feriados.push({ data: d, dia: NOMES_DIA[w], nome: nomeFeriado(d) }); else uteis.push(d);
+  });
+  return { mes, primeiro: dias[0], ultimo: dias[dias.length - 1], uteis, feriados, feriadosFimSemana,
+    conta: { dias_mes: dias.length, fim_semana: fimSemana, dias_semana: dias.length - fimSemana, feriados: feriados.length, uteis: uteis.length } };
 }
 const diasHomeOffice = txt => new Set(String(txt || '').split(',').map(s => Number(s.trim())).filter(n => n >= 1 && n <= 5));
 
@@ -67,7 +76,7 @@ function calcularMes(mes, vinculos, feriasPorVinculo) {
   const linhas = vinculos.map(v => ({ vinculo_id: v.id, colaborador_id: v.colaborador_id, nome: v.colaborador_nome, departamento: v.departamento || '', cargo: v.cargo || '',
     ...calcularColaborador(v, cal, (feriasPorVinculo || {})[v.id]) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const soma = k => r2(linhas.reduce((s, l) => s + l[k], 0));
-  return { mes, dias_uteis: cal.uteis.length, feriados: cal.feriados, linhas,
+  return { mes, dias_uteis: cal.uteis.length, feriados: cal.feriados, feriados_fim_semana: cal.feriadosFimSemana, conta: cal.conta, linhas,
     totais: { vr: soma('vr_total'), ho: soma('ho_total'), geral: soma('total'), pessoas: linhas.length, com_aviso: linhas.filter(l => l.avisos.length).length, divergentes: linhas.filter(l => l.divergente).length } };
 }
 module.exports = { valoresDoCatalogo, aplicarCatalogo, calendarioMes, diasHomeOffice, calcularColaborador, calcularMes };

@@ -2312,3 +2312,7 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .rh-pm-kpis b { font-size: 20px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
 .rh-pm-kpis span { font-size: 11.5px; color: var(--muted); }
 .rh-pm-kpis .rh-pm-total { background: color-mix(in srgb, var(--verde-500, #3dae43) 14%, transparent); }
+
+.rh-pm-aviso { padding: 10px 14px; margin: 4px 0 12px; border-radius: 12px; background: color-mix(in srgb, #e0a82e 14%, transparent); font-size: 12.5px; line-height: 1.5; }
+.rh-pm-aviso b { display: block; margin-bottom: 2px; }
+.rh-pm-aviso span { color: var(--muted); }
