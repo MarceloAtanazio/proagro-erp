@@ -343,3 +343,6 @@
 - Decisões: arquivo separado para não arriscar o lote de PIX por chave já em uso; rótulos "Dados bancários" e "Conta corrente/poupança/pagamento" seguem o estilo textual dos modelos do banco, mas NÃO estão confirmados (precisam de uma importação de teste); ISPB resolvido por tabela de 23 bancos, com campo manual para os demais.
 - Estado: código commitado localmente, NÃO publicado: o salvar de fornecedor passaria a usar colunas novas e quebraria sem a migração. Ordem: migração (aditiva) e depois push.
 - Pendentes: autorização do Marcelo para rodar a migração; depois push, teste em produção e importação de uma linha de teste no Santander.
+
+### 2026-12-14 (continuação) — migração dos dados bancários executada
+- Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (projeto de produção) por Chrome, porque o MCP do Supabase não estava disponível nesta sessão: ALTER TABLE erp_suppliers ... ADD COLUMN IF NOT EXISTS (7 colunas). Conferido por consulta ao information_schema: 7 colunas presentes. Em seguida, push do código.
