@@ -15211,7 +15211,7 @@ async function rhBeneficios(c) {
   };
 
   c.innerHTML = rhAbasTopo() + `
-    <div class="rh-quadro-topo">
+    <div class="rh-quadro-topo rh-benef-topo">
       <div class="rh-quadro-dica">Os benefícios que a empresa oferece, com quem está inscrito em cada
         um. Clique num card para ver quem está inscrito. Desativar um benefício encerra as inscrições
         ativas — o histórico de quem já teve fica.</div>

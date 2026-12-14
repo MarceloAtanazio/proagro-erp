@@ -2325,3 +2325,9 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .rh-sb th.num, .rh-sb td.num { text-align: center; min-width: 54px; }
 .rh-sb .sb-dia { width: 18px; height: 18px; cursor: pointer; }
 .rh-sb td:last-child { min-width: 260px; }
+
+/* RH > Benefícios: texto de introdução acompanha a largura */
+.rh-benef-topo { flex-wrap: nowrap; }
+.rh-benef-topo .rh-quadro-dica { flex: 1; max-width: none; }
+.rh-benef-topo .btn { flex: none; white-space: nowrap; }
+@media (max-width: 760px) { .rh-benef-topo { flex-wrap: wrap; } }

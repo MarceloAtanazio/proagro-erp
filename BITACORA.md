@@ -420,3 +420,6 @@
 
 ### 2026-12-14 (ajuste) — modal da Escala de sobreaviso mais largo
 - Pedido do Marcelo: expandir a tela da escala para os lados, sem quebrar informação (botões de lote cortados, nome em várias linhas). Modal passa a xwide (até 1500px / 96% da tela), nome e botões sem quebra, checkboxes compactos. Arquivos: public/app.js, public/styles.css, scripts/2026-12-14_sobreaviso_modal_largo.js. Verificação visual em produção pendente (sessão do Chrome do agente expirada; precisa do login do Marcelo).
+
+### 2026-12-14 (ajuste) — texto da aba Benefícios na largura total
+- Pedido do Marcelo: o texto de introdução da aba Benefícios quebrava cedo; passa a acompanhar a largura (flex:1, sem max-width de 1100px; botão "+ Novo benefício" à direita; em telas estreitas volta a quebrar). Arquivos: public/app.js, public/styles.css, scripts/2026-12-14_beneficios_texto_largura.js.
