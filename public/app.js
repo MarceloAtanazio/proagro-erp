@@ -15314,7 +15314,7 @@ async function rhSobreavisoModal(mes, aoSalvar) {
         const escala = {}; d.pessoas.forEach(p => { escala[p.vinculo_id] = [...estado[p.vinculo_id]]; });
         try { const r = await api('/api/rh/sobreaviso', { method: 'PUT', body: { mes, escala } }); closeModal(); toast('Escala salva: ' + r.dias + ' dia(s) de sobreaviso.'); aoSalvar && aoSalvar(); }
         catch (e) { modalError(e.message); }
-     } }], { wide: true });
+     } }], { xwide: true });
   ligar();
 }
 const rhPmTotaisLinha = r => ['Total', '', r.dias_uteis, r.totais.vr, '', r.totais.ho, r.totais.geral];

@@ -2316,3 +2316,12 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .rh-pm-aviso { padding: 10px 14px; margin: 4px 0 12px; border-radius: 12px; background: color-mix(in srgb, #e0a82e 14%, transparent); font-size: 12.5px; line-height: 1.5; }
 .rh-pm-aviso b { display: block; margin-bottom: 2px; }
 .rh-pm-aviso span { color: var(--muted); }
+
+/* RH: escala de sobreaviso, modal largo e sem quebra de informação */
+.modal.modal-xwide:has(.rh-sb) { max-width: min(1500px, 96vw); width: min(1500px, 96vw); }
+.rh-sb { width: 100%; border-collapse: collapse; }
+.rh-sb th, .rh-sb td { white-space: nowrap; padding: 8px 10px; vertical-align: middle; }
+.rh-sb th:first-child, .rh-sb td:first-child { min-width: 260px; text-align: left; position: sticky; left: 0; background: var(--card, #fff); z-index: 1; }
+.rh-sb th.num, .rh-sb td.num { text-align: center; min-width: 54px; }
+.rh-sb .sb-dia { width: 18px; height: 18px; cursor: pointer; }
+.rh-sb td:last-child { min-width: 260px; }

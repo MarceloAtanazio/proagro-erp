@@ -417,3 +417,6 @@
 ### 2026-12-14 (continuação) — migração do sobreaviso executada
 - Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome: CREATE TABLE IF NOT EXISTS erp_rh_sobreaviso + índice por data; resposta "Success". O Supabase perguntou sobre RLS; escolhido "Run without RLS" (o comando autorizado, igual às demais tabelas do ERP, cujo acesso é pelo servidor). Em seguida, push do código.
 - Pendente (decisão do Marcelo, opcional): ativar RLS nas tabelas do ERP como endurecimento geral, não só nesta.
+
+### 2026-12-14 (ajuste) — modal da Escala de sobreaviso mais largo
+- Pedido do Marcelo: expandir a tela da escala para os lados, sem quebrar informação (botões de lote cortados, nome em várias linhas). Modal passa a xwide (até 1500px / 96% da tela), nome e botões sem quebra, checkboxes compactos. Arquivos: public/app.js, public/styles.css, scripts/2026-12-14_sobreaviso_modal_largo.js. Verificação visual em produção pendente (sessão do Chrome do agente expirada; precisa do login do Marcelo).
