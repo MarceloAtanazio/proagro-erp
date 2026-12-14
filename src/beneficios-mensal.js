@@ -22,6 +22,18 @@ function calendarioMes(mes) {
 }
 const diasHomeOffice = txt => new Set(String(txt || '').split(',').map(s => Number(s.trim())).filter(n => n >= 1 && n <= 5));
 
+// Valores por dia vindos da aba Benefícios: VR = benefício ativo de categoria alimentação cobrado por dia; home office = benefício ativo por dia com "home office" no nome.
+function valoresDoCatalogo(beneficios) {
+  const dia = (beneficios || []).filter(b => b.ativo !== false && b.periodicidade === 'dia');
+  const pega = b => b ? { id: b.id, nome: b.nome, valor: Number(b.custo_empresa) || 0 } : null;
+  return { vr: pega(dia.find(b => b.categoria === 'alimentacao')), ho: pega(dia.find(b => /home[\s-]*office/i.test(b.nome))) };
+}
+// Troca os valores do vínculo pelos do catálogo (o que estava no vínculo fica em *_cadastro, para conferência). Sem item no catálogo, mantém o do vínculo.
+function aplicarCatalogo(v, cat) {
+  return { ...v, vr_cadastro: Number(v.vr_dia) || 0, ho_cadastro: Number(v.home_office_dia) || 0,
+    vr_dia: cat && cat.vr ? cat.vr.valor : v.vr_dia, home_office_dia: cat && cat.ho ? cat.ho.valor : v.home_office_dia };
+}
+
 // v: vínculo { admissao, desligamento, modelo_trabalho, vr_dia, home_office_dia, home_office_dias, ... }; ferias: [{ inicio, fim }] (programações ativas do vínculo)
 function calcularColaborador(v, cal, ferias) {
   const modelo = v.modelo_trabalho || 'presencial', vr = Number(v.vr_dia) || 0, ho = Number(v.home_office_dia) || 0;
@@ -30,11 +42,11 @@ function calcularColaborador(v, cal, ferias) {
   const confianca = v.regime === 'confianca', remoto = modelo === 'home_office' || modelo === 'externo';
   const diasHO = remoto ? (confianca ? 0 : cal.uteis.length) : modelo === 'hibrido' ? cal.uteis.filter(d => sel.has(dow(d))).length : 0;
   const avisos = [];
-  if (!vr && !ho) avisos.push('Sem valor de vale-refeição nem de home office no cadastro.');
+  if (!vr && !ho) avisos.push('Sem valor de vale-refeição nem de home office na aba Benefícios.');
   if (modelo === 'hibrido' && !sel.size) avisos.push('Híbrido sem os dias de home office definidos: marque-os no vínculo (senão o auxílio sai zerado).');
   if (ho > 0 && remoto && confianca) avisos.push('Regime de confiança não recebe o auxílio home office, mas há valor cadastrado: o auxílio não foi contado. Confira o cadastro.');
   else if (ho > 0 && modelo === 'presencial') avisos.push('Tem valor de home office, mas o modelo de trabalho é presencial: o auxílio não foi contado.');
-  if (!ho && diasHO > 0) avisos.push('Modelo ' + (modelo === 'hibrido' ? 'híbrido' : modelo === 'externo' ? 'externo' : 'home office') + ' sem valor de home office/dia no cadastro.');
+  if (!ho && diasHO > 0) avisos.push('Modelo ' + (modelo === 'hibrido' ? 'híbrido' : modelo === 'externo' ? 'externo' : 'home office') + ' sem valor de home office/dia na aba Benefícios.');
   if (d10(v.admissao) > cal.primeiro) avisos.push(`Admitido em ${brData(v.admissao)}: o cálculo conta o mês inteiro; confira o proporcional.`);
   if (v.desligamento && d10(v.desligamento) <= cal.ultimo) avisos.push(`Desligamento em ${brData(v.desligamento)}: o cálculo conta o mês inteiro; confira o proporcional.`);
   (ferias || []).forEach(f => {
@@ -43,9 +55,10 @@ function calcularColaborador(v, cal, ferias) {
     const n = cal.uteis.filter(d => d >= ini && d <= fim).length;
     if (n) avisos.push(`Férias de ${brData(f.inicio)} a ${brData(f.fim)} (${n} ${n > 1 ? 'dias úteis' : 'dia útil'} neste mês): o cálculo não desconta; confira.`);
   });
-  const memoria = [vr ? `VR: ${diasVR} dias úteis × ${brl(vr)}` : '', ho && diasHO ? `Home office: ${diasHO} dia${diasHO > 1 ? 's' : ''} × ${brl(ho)}` : ''].filter(Boolean).join(' · ');
+  const dif = (usado, cad) => cad && Math.abs(cad - usado) > 0.004;
+  const memoria = [vr ? `VR: ${diasVR} dias úteis × ${brl(vr)}` + (dif(vr, v.vr_cadastro) ? ` (o vínculo tinha ${brl(v.vr_cadastro)}/dia)` : '') : '', ho && diasHO ? `Home office: ${diasHO} dia${diasHO > 1 ? 's' : ''} × ${brl(ho)}` + (dif(ho, v.ho_cadastro) ? ` (o vínculo tinha ${brl(v.ho_cadastro)}/dia)` : '') : ''].filter(Boolean).join(' · ');
   return { dias_uteis: diasVR, vr_dia: vr, vr_total: r2(diasVR * vr), dias_ho: diasHO, ho_dia: ho, ho_total: r2(diasHO * ho), total: r2(diasVR * vr + diasHO * ho),
-    modelo, regime: v.regime || 'regular', dias_semana_ho: [...sel].sort().map(n => NOMES_DIA[n]).join(', '), avisos, memoria };
+    vr_cadastro: v.vr_cadastro || 0, ho_cadastro: v.ho_cadastro || 0, divergente: dif(vr, v.vr_cadastro) || dif(ho, v.ho_cadastro), modelo, regime: v.regime || 'regular', dias_semana_ho: [...sel].sort().map(n => NOMES_DIA[n]).join(', '), avisos, memoria };
 }
 
 function calcularMes(mes, vinculos, feriasPorVinculo) {
@@ -54,6 +67,6 @@ function calcularMes(mes, vinculos, feriasPorVinculo) {
     ...calcularColaborador(v, cal, (feriasPorVinculo || {})[v.id]) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const soma = k => r2(linhas.reduce((s, l) => s + l[k], 0));
   return { mes, dias_uteis: cal.uteis.length, feriados: cal.feriados, linhas,
-    totais: { vr: soma('vr_total'), ho: soma('ho_total'), geral: soma('total'), pessoas: linhas.length, com_aviso: linhas.filter(l => l.avisos.length).length } };
+    totais: { vr: soma('vr_total'), ho: soma('ho_total'), geral: soma('total'), pessoas: linhas.length, com_aviso: linhas.filter(l => l.avisos.length).length, divergentes: linhas.filter(l => l.divergente).length } };
 }
-module.exports = { calendarioMes, diasHomeOffice, calcularColaborador, calcularMes };
+module.exports = { valoresDoCatalogo, aplicarCatalogo, calendarioMes, diasHomeOffice, calcularColaborador, calcularMes };

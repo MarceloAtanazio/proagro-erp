@@ -24,4 +24,11 @@ r = B.calcularColaborador({ ...base, modelo_trabalho: 'home_office', admissao: '
 assert.strictEqual(r.avisos.length, 3); assert(/Férias de 23\/11\/2026 a 30\/11\/2026 \(6 dias úteis/.test(r.avisos[2]));
 const m = B.calcularMes('2026-11', [{ ...base, modelo_trabalho: 'home_office' }, { ...base, id: 2, colaborador_nome: 'Beltrana', modelo_trabalho: 'presencial', home_office_dia: null }], {});
 assert.strictEqual(m.totais.vr, 1254); assert.strictEqual(m.totais.ho, 190); assert.strictEqual(m.totais.geral, 1444); assert.strictEqual(m.linhas[0].nome, 'Beltrana');
+// catálogo: VR = alimentação por dia; HO = "Home-Office" por dia; inativo/mensal ignorados
+const cat = B.valoresDoCatalogo([{ id: 5, nome: 'Auxílio Home-Office', categoria: 'bem_estar', periodicidade: 'dia', custo_empresa: 10, ativo: true }, { id: 1, nome: 'Flash Benefícios', categoria: 'alimentacao', periodicidade: 'dia', custo_empresa: 33, ativo: true },
+  { id: 9, nome: 'Outro alimentação', categoria: 'alimentacao', periodicidade: 'mensal', custo_empresa: 500, ativo: true }, { id: 8, nome: 'Home Office antigo', categoria: 'bem_estar', periodicidade: 'dia', custo_empresa: 99, ativo: false }]);
+assert.deepStrictEqual([cat.vr.valor, cat.ho.valor], [33, 10]);
+let v2 = B.aplicarCatalogo({ ...base, vr_dia: 31, home_office_dia: null, modelo_trabalho: 'externo' }, cat); r = B.calcularColaborador(v2, cal, []);
+assert.deepStrictEqual([r.vr_total, r.ho_total, r.divergente], [627, 190, true]); assert(/vínculo tinha R\$\s?31,00/.test(r.memoria));
+assert.strictEqual(B.aplicarCatalogo({ ...base }, { vr: null, ho: null }).vr_dia, 33);
 console.log('OK');

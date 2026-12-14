@@ -367,3 +367,11 @@
 - Externo = home office (auxílio em todos os dias úteis); regime de confiança não recebe o auxílio nos modelos home office e externo (sem aviso quando não há valor cadastrado; aviso se houver); híbrido segue pelos dias fixos marcados no vínculo (a preencher pelo Marcelo). Motivo: em janeiro/2027 o home office saiu subestimado (R$ 200) porque 12 externos ficavam de fora.
 - Arquivos: src/beneficios-mensal.js, public/app.js, scripts/2026-12-14_testa_beneficios_mensal.js, scripts/2026-12-14_beneficios_mensal_regras_v2.js.
 - Pendente: o regime de confiança no modelo híbrido foi deixado sem exclusão (não informado); confirmar com o Marcelo.
+
+## 2026-12-14 — Benefícios: valores sempre da aba Benefícios e pré-preenchimento do vínculo
+- Solicitante: Marcelo. Objetivo: puxar sempre o valor cadastrado do benefício na aba Benefícios e pré-preencher no vínculo, conforme o modelo de trabalho.
+- Ações: src/beneficios-mensal.js (valoresDoCatalogo, aplicarCatalogo); /api/rh/beneficios/mensal usa o catálogo (VR = benefício ativo de alimentação por dia; home office = benefício ativo por dia com "home office" no nome) e informa o que o vínculo tinha; GET /api/rh/beneficios/valores-dia; formulário do vínculo preenche VR e home office ao trocar modelo/regime (e na admissão nova): presencial e (home office/externo em regime de confiança) ficam sem auxílio home office.
+- Decisão: sem migração e sem alterar vínculos existentes (o cálculo ignora o valor digitado no vínculo; o do vínculo aparece só na memória de cálculo). Catálogo hoje: Flash Benefícios R$ 33/dia e Auxílio Home-Office R$ 10/dia; 17 vínculos têm VR de R$ 31 no cadastro, agora divergentes (o cálculo usa R$ 33).
+- Arquivos: src/beneficios-mensal.js, api/index.js, public/app.js, scripts/2026-12-14_beneficios_catalogo_aplicar.js, 2026-12-14_beneficios_catalogo_correcao_nota.js, 2026-12-14_testa_beneficios_mensal.js.
+- Erro: nota do card com interpolação em template literal inválida, corrigida antes de publicar.
+- Pendente: Marcelo decidir se os vínculos com R$ 31 devem ser atualizados para R$ 33 (ou se o 31 é intencional); atualizar em massa só com autorização.

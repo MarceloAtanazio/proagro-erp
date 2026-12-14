@@ -4072,6 +4072,7 @@ app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(asyn
   const mes = String(req.query.mes || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return res.status(400).json({ error: 'Informe o mês no formato AAAA-MM.' });
   const cal = beneficiosMensal.calendarioMes(mes);
+  const catalogo = beneficiosMensal.valoresDoCatalogo(await query('SELECT id, nome, categoria, periodicidade, custo_empresa, ativo FROM erp_rh_beneficios'));
   const vinculos = await query(`
     SELECT v.*, c.name AS colaborador_nome
       FROM erp_rh_vinculos v JOIN erp_colaboradores c ON c.id = v.colaborador_id
@@ -4083,7 +4084,13 @@ app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(asyn
     [vinculos.map(v => v.id), cal.primeiro, cal.ultimo]).catch(() => []) : [];
   const ferias = {};
   gozos.forEach(g => { (ferias[g.vinculo_id] ||= []).push({ inicio: g.inicio, fim: g.fim }); });
-  res.json(beneficiosMensal.calcularMes(mes, vinculos.map(v => ({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null })), ferias));
+  res.json({ catalogo, ...beneficiosMensal.calcularMes(mes, vinculos.map(v => beneficiosMensal.aplicarCatalogo({ ...v, admissao: String(v.admissao).slice(0, 10), desligamento: v.desligamento ? String(v.desligamento).slice(0, 10) : null }, catalogo)), ferias) });
+}));
+
+// Valores por dia da aba Benefícios (vale-refeição e home office), para pré-preencher o vínculo conforme o modelo de trabalho. Só quem vê remuneração.
+app.get('/api/rh/beneficios/valores-dia', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
+  if (!rhVeRemuneracao(req.user)) return res.status(403).json({ error: 'Os valores de benefício são restritos a quem vê remuneração.' });
+  res.json(beneficiosMensal.valoresDoCatalogo(await query('SELECT id, nome, categoria, periodicidade, custo_empresa, ativo FROM erp_rh_beneficios')));
 }));
 
 app.get('/api/rh/beneficios', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
