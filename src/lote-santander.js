@@ -6,6 +6,7 @@
 // "Número do pagamento" = ID do título em Contas a Pagar. Entrada: linhas {id, amount, due_date, payment_method, pix_key, pix_key_tipo,
 // boleto_line, description, supplier_name, supplier_doc, supplier_pix_key, supplier_pix_key_tipo, enviado_tesouraria_em}. Saída: { pix, boleto, problemas, ignorados }.
 
+const bancos = require('./bancos');
 const TIPOS_CHAVE = ['cpf', 'cnpj', 'telefone', 'email', 'aleatoria'];
 // Forma de iniciação (1 caractere, especificação do banco): 1 Telefone, 2 E-mail, 3 CPF ou CNPJ, 4 Chave aleatória.
 const ROTULO_INICIACAO = { cpf: '3', cnpj: '3', telefone: '1', email: '2', aleatoria: '4' };
@@ -62,18 +63,22 @@ const campo = v => String(v == null ? '' : v).replace(/[;\r\n]+/g, ' ').trim();
 const linhaCsv = cols => cols.map(campo).join(';');
 const arquivoCsv = (cab, linhas) => '﻿' + [cab, ...linhas].join('\r\n') + '\r\n';
 
+// PIX por dados bancários (sem chave): usa as colunas ISPB/Banco/Agência/Conta/Tipo de conta do próprio layout. Os rótulos abaixo seguem o texto dos modelos
+// do banco (que usa 'CPF', 'Telefone', 'E-mail', 'Copia e cola'); CONFIRMAR com uma importação de teste. Vai em arquivo separado para não afetar o lote de PIX por chave.
+const FORMA_DADOS_BANCARIOS = 'Dados bancários';
+const ROTULO_CONTA = { corrente: 'Conta corrente', poupanca: 'Conta poupança', pagamento: 'Conta pagamento' };
 const CAB_PIX = 'Forma de iniciação;Número do pagamento;Chave Pix;ISPB;Banco;Agência;Conta;Tipo de conta;Nome do fornecedor;Tipo documento;Documento;Valor a pagar;Data de pagamento;QR code (copia e cola);Informação ao recebedor';
 const CAB_BARRA = 'Codigo de barra;Numero do pagamento;Data de pagamento;Valor a pagar;Tipo documento do fornecedor;Documento do fornecedor;Nome do Fornecedor';
 
 // opts: { dataPagamento: 'AAAA-MM-DD' (opcional: vale para todos; senão cada título usa o vencimento), hoje: 'AAAA-MM-DD', reenviar: bool }
 function montarLote(rows, opts) {
   opts = opts || {};
-  const hoje = opts.hoje, problemas = [], pix = [], barra = [];
+  const hoje = opts.hoje, problemas = [], pix = [], barra = [], transf = [];
   let ignorados = 0;
   const ordenadas = (rows || []).slice().sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)) || a.id - b.id);
   for (const r of ordenadas) {
     const fm = r.payment_method;
-    if (fm !== 'pix' && fm !== 'boleto') { ignorados++; continue; }
+    if (fm !== 'pix' && fm !== 'boleto' && fm !== 'transferencia') { ignorados++; continue; }
     const prob = motivo => problemas.push({ id: r.id, descricao: r.description || '', fornecedor: r.supplier_name || '', forma: fm, motivo });
     if (r.status === 'pago') { ignorados++; continue; }
     if (r.enviado_tesouraria_em && !opts.reenviar) { prob('já enviado à tesouraria em ' + fmtDataBR(String(r.enviado_tesouraria_em).slice(0, 10))); continue; }
@@ -85,7 +90,13 @@ function montarLote(rows, opts) {
     const data = opts.dataPagamento || String(r.due_date).slice(0, 10);
     if (hoje && data < hoje) { prob('data de pagamento ' + fmtDataBR(data) + ' já passou'); continue; }
     const tipoDoc = doc.length === 11 ? 'PF' : 'PJ', docFmt = doc.length === 11 ? fmtCpf(doc) : fmtCnpj(doc);
-    if (fm === 'pix') {
+    if (fm === 'transferencia') {
+      const cod = soDigitos(r.supplier_banco_numero).padStart(3, '0'), ag = campo(r.supplier_agencia), conta = campo(r.supplier_conta);
+      if (!soDigitos(r.supplier_banco_numero) || !ag || !conta) { prob('fornecedor sem dados bancários (banco, agência e conta): cadastre no fornecedor'); continue; }
+      const ispb = soDigitos(r.supplier_banco_ispb) || bancos.ispbDe(cod);
+      if (!ispb) { prob('banco ' + cod + ' sem ISPB conhecido: informe o ISPB no cadastro do fornecedor'); continue; }
+      transf.push({ id: r.id, valor, linha: linhaCsv([FORMA_DADOS_BANCARIOS, r.id, '', ispb, cod, ag, conta, ROTULO_CONTA[r.supplier_conta_tipo] || ROTULO_CONTA.corrente, r.supplier_name, tipoDoc, docFmt, fmtValorPix(valor), fmtDataBR(data), '', r.description]) });
+    } else if (fm === 'pix') {
       if (!campo(r.pix_key)) { prob('sem chave PIX'); continue; }
       let tipo = TIPOS_CHAVE.includes(r.pix_key_tipo) ? r.pix_key_tipo : null;
       if (!tipo && r.supplier_pix_key && String(r.supplier_pix_key).trim().toLowerCase() === String(r.pix_key).trim().toLowerCase() && TIPOS_CHAVE.includes(r.supplier_pix_key_tipo)) tipo = r.supplier_pix_key_tipo;
@@ -104,6 +115,7 @@ function montarLote(rows, opts) {
   const soma = l => Math.round(l.reduce((s, x) => s + x.valor, 0) * 100) / 100;
   return {
     pix: { qtd: pix.length, total: soma(pix), ids: pix.map(x => x.id), csv: arquivoCsv(CAB_PIX, pix.map(x => x.linha)) },
+    transf: { qtd: transf.length, total: soma(transf), ids: transf.map(x => x.id), csv: arquivoCsv(CAB_PIX, transf.map(x => x.linha)) },
     boleto: { qtd: barra.length, total: soma(barra), ids: barra.map(x => x.id), csv: arquivoCsv(CAB_BARRA, barra.map(x => x.linha)) },
     problemas, ignorados
   };

@@ -1,0 +1,7 @@
+Registro (propósito: documentar o que foi aplicado no servidor; entradas: api/index.js, src/lote-santander.js; saídas: nenhuma; não executar).
+Aplicado por comando avulso em 2026-12-14 (o estado final está nos próprios arquivos, ver `git show`):
+- src/bancos.js (novo): lista COMPE -> nome/ISPB.
+- src/lote-santander.js: títulos "transferencia" viram linhas "Dados bancários" num terceiro arquivo (campo `transf`), com ISPB/Banco/Agência/Conta/Tipo de conta do fornecedor.
+- api/index.js: fornecedorBanco() sanitiza os campos novos; POST/PUT /api/suppliers gravam forma_pagamento, banco_numero, banco_nome, banco_ispb, agencia, conta, conta_tipo;
+  /api/payables/lote-santander lê os dados bancários do fornecedor, devolve `transf` e marca os incluídos como enviados à tesouraria.
+- Migração (NÃO executada em produção): supabase/migrations/2026-12-14-fornecedor-dados-bancarios.sql.

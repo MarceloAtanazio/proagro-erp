@@ -41,7 +41,7 @@ t('problemas: sem tipo, sem documento, sem chave, sem linha, já enviado, data p
   ], { hoje: '2026-10-01' });
   const m = Object.fromEntries(x.problemas.map(p => [p.id, p.motivo]));
   assert.ok(/tipo da chave/.test(m[1])); assert.ok(/sem CPF/.test(m[2])); assert.ok(/sem chave/.test(m[3])); assert.ok(/linha digitável/.test(m[4]));
-  assert.ok(/já enviado/.test(m[5])); assert.ok(/já passou/.test(m[6])); assert.strictEqual(m[7], undefined); assert.strictEqual(x.ignorados, 1); assert.strictEqual(x.pix.qtd, 0);
+  assert.ok(/já enviado/.test(m[5])); assert.ok(/já passou/.test(m[6])); assert.ok(/sem dados bancários/.test(m[7])); assert.strictEqual(x.ignorados, 0); assert.strictEqual(x.pix.qtd, 0);
 });
 t('data única sobrepõe o vencimento; reenviar libera', () => {
   const x = L.montarLote([r({ id: 5, amount: 10, payment_method: 'pix', pix_key: 'a@b.com', supplier_name: 'E', supplier_doc: '33570455831', enviado_tesouraria_em: '2026-10-02T10:00:00Z' })], { hoje: '2026-10-01', dataPagamento: '2026-10-20', reenviar: true });

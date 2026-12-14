@@ -203,6 +203,7 @@ async function loginRateLimit(req, res, next) {
 // erro que não aparece na revisão do código, só quando o banco recusa a query.
 const D = String.fromCharCode(36);
 const consultaCnpj = require('../src/consulta-cnpj');
+const bancosLista = require('../src/bancos');
 const sanitize = v => (typeof v === 'string' ? v.trim() : v);
 const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 
@@ -553,6 +554,14 @@ app.get('/api/suppliers/colaboradores', requireAuth, requireViewAny(['fornecedor
 }));
 
 // Tipo da chave PIX: só os cinco que o banco reconhece; vazio = deduzir pelo formato na hora de gerar o lote.
+const fornecedorBanco = b => {
+  const so = v => String(v == null ? '' : v).replace(/\D/g, '');
+  const cod = so(b.banco_numero).slice(0, 3);
+  return { forma: PAYMENT_METHODS.includes(b.forma_pagamento) ? b.forma_pagamento : null, cod: cod ? cod.padStart(3, '0') : null,
+    nome: cod ? (sanitize(b.banco_nome) || bancosLista.nomeDe(cod) || null) : null, ispb: so(b.banco_ispb).slice(0, 8) || null,
+    agencia: String(b.agencia || '').replace(/[^0-9xX-]/g, '') || null, conta: String(b.conta || '').replace(/[^0-9xX-]/g, '') || null,
+    tipo: ['corrente', 'poupanca', 'pagamento'].includes(b.conta_tipo) ? b.conta_tipo : null };
+};
 const pixTipoValido = v => (lote.TIPOS_CHAVE.includes(String(v || '')) ? String(v) : null);
 
 // Consulta o documento digitado no cadastro: valida os dígitos, avisa se já existe fornecedor com ele e, sendo CNPJ, busca os dados
@@ -589,11 +598,12 @@ app.post('/api/suppliers', requireAuth, requireEdit('fornecedores'), h(async (re
   // mas nenhum endpoint a escrevia: a única ligação possível era a semeadura por
   // nome daquela migração, e quem foi cadastrado depois ficava fora para sempre.
   // Sem essa ligação, a aba Financeiro da ficha não acha título nenhum.
-  const rows = await query(`INSERT INTO erp_suppliers (name, cnpj, category, contact_name, email, phone, payment_terms, pix_key, status, notes, colaborador_id, pix_key_tipo)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+  const bk = fornecedorBanco(b);
+  const rows = await query(`INSERT INTO erp_suppliers (name, cnpj, category, contact_name, email, phone, payment_terms, pix_key, status, notes, colaborador_id, pix_key_tipo, forma_pagamento, banco_numero, banco_nome, banco_ispb, agencia, conta, conta_tipo)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
     [sanitize(b.name), rhFormatarDocumento(sanitize(b.cnpj)), sanitize(b.category), sanitize(b.contact_name),
      sanitize(b.email), rhFormatarTelefone(sanitize(b.phone)), sanitize(b.payment_terms), sanitize(b.pix_key), b.status === 'inativo' ? 'inativo' : 'ativo', sanitize(b.notes),
-     Number(b.colaborador_id) > 0 ? Number(b.colaborador_id) : null, pixTipoValido(b.pix_key_tipo)]);
+     Number(b.colaborador_id) > 0 ? Number(b.colaborador_id) : null, pixTipoValido(b.pix_key_tipo), bk.forma, bk.cod, bk.nome, bk.ispb, bk.agencia, bk.conta, bk.tipo]);
   res.json({ ok: true, id: rows[0].id });
 }));
 
@@ -611,9 +621,10 @@ app.put('/api/suppliers/:id', requireAuth, requireEdit('fornecedores'), h(async 
                'Desfaça a ligação lá antes de criar outra — dois fornecedores para a mesma pessoa partem o histórico dela em dois.' });
     }
   }
-  await query(`UPDATE erp_suppliers SET name=$1, cnpj=$2, category=$3, contact_name=$4, email=$5, phone=$6, payment_terms=$7, pix_key=$8, status=$9, notes=$10, colaborador_id=$11, pix_key_tipo=$13 WHERE id=$12`,
+  const bk = fornecedorBanco(b);
+  await query(`UPDATE erp_suppliers SET name=$1, cnpj=$2, category=$3, contact_name=$4, email=$5, phone=$6, payment_terms=$7, pix_key=$8, status=$9, notes=$10, colaborador_id=$11, pix_key_tipo=$13, forma_pagamento=$14, banco_numero=$15, banco_nome=$16, banco_ispb=$17, agencia=$18, conta=$19, conta_tipo=$20 WHERE id=$12`,
     [sanitize(b.name), rhFormatarDocumento(sanitize(b.cnpj)), sanitize(b.category), sanitize(b.contact_name),
-     sanitize(b.email), rhFormatarTelefone(sanitize(b.phone)), sanitize(b.payment_terms), sanitize(b.pix_key), b.status === 'inativo' ? 'inativo' : 'ativo', sanitize(b.notes), dono, req.params.id, pixTipoValido(b.pix_key_tipo)]);
+     sanitize(b.email), rhFormatarTelefone(sanitize(b.phone)), sanitize(b.payment_terms), sanitize(b.pix_key), b.status === 'inativo' ? 'inativo' : 'ativo', sanitize(b.notes), dono, req.params.id, pixTipoValido(b.pix_key_tipo), bk.forma, bk.cod, bk.nome, bk.ispb, bk.agencia, bk.conta, bk.tipo]);
   res.json({ ok: true });
 }));
 
@@ -878,17 +889,18 @@ app.post('/api/payables/lote-santander', requireAuth, requireEdit('pagar'), h(as
   const dp = req.body.data_pagamento ? String(req.body.data_pagamento).slice(0, 10) : '';
   if (dp && !isDate(dp)) return res.status(400).json({ error: 'Data de pagamento inválida.' });
   const rows = await query(`SELECT p.id, p.amount, p.due_date, p.status, p.description, p.payment_method, p.pix_key, p.pix_key_tipo, p.boleto_line, p.enviado_tesouraria_em,
-      s.name AS supplier_name, s.cnpj AS supplier_doc, s.pix_key AS supplier_pix_key, s.pix_key_tipo AS supplier_pix_key_tipo
+      s.name AS supplier_name, s.cnpj AS supplier_doc, s.pix_key AS supplier_pix_key, s.pix_key_tipo AS supplier_pix_key_tipo,
+      s.banco_numero AS supplier_banco_numero, s.banco_ispb AS supplier_banco_ispb, s.agencia AS supplier_agencia, s.conta AS supplier_conta, s.conta_tipo AS supplier_conta_tipo
     FROM erp_payables p LEFT JOIN erp_suppliers s ON s.id = p.supplier_id WHERE p.id = ANY($1::int[])`, [ids]);
   rows.forEach(r => { r.due_date = r.due_date instanceof Date ? r.due_date.toLocaleDateString('en-CA', { timeZone: TZ_BR }) : r.due_date; r.amount = n(r.amount); });
   const out = lote.montarLote(rows, { dataPagamento: dp || null, hoje: hojeISO(), reenviar: !!req.body.reenviar });
   const resumo = x => ({ qtd: x.qtd, total: x.total });
-  if (req.body.simular) return res.json({ simular: true, pix: resumo(out.pix), boleto: resumo(out.boleto), problemas: out.problemas, ignorados: out.ignorados });
-  const incluidos = out.pix.ids.concat(out.boleto.ids);
+  if (req.body.simular) return res.json({ simular: true, pix: resumo(out.pix), transf: resumo(out.transf), boleto: resumo(out.boleto), problemas: out.problemas, ignorados: out.ignorados });
+  const incluidos = out.pix.ids.concat(out.boleto.ids, out.transf.ids);
   if (!incluidos.length) return res.status(400).json({ error: 'Nenhum título está completo para entrar no lote. Confira a lista de pendências.' });
   await query(`UPDATE erp_payables SET enviado_tesouraria_em = now(), enviado_tesouraria_por = $1 WHERE id = ANY($2::int[]) AND status = 'pendente'`, [req.user.id, incluidos]);
-  req.auditAction = `Gerou o lote Santander: ${out.pix.qtd} PIX e ${out.boleto.qtd} boleto(s) (títulos ${incluidos.join(', ')}), marcados como enviados à tesouraria`;
-  res.json({ ok: true, pix: { ...resumo(out.pix), csv: out.pix.csv }, boleto: { ...resumo(out.boleto), csv: out.boleto.csv }, problemas: out.problemas, ignorados: out.ignorados });
+  req.auditAction = `Gerou o lote Santander: ${out.pix.qtd} PIX, ${out.transf.qtd} por dados bancários e ${out.boleto.qtd} boleto(s) (títulos ${incluidos.join(', ')}), marcados como enviados à tesouraria`;
+  res.json({ ok: true, pix: { ...resumo(out.pix), csv: out.pix.csv }, transf: { ...resumo(out.transf), csv: out.transf.csv }, boleto: { ...resumo(out.boleto), csv: out.boleto.csv }, problemas: out.problemas, ignorados: out.ignorados });
 }));
 
 // Desfaz a marca de enviado (ex.: o lote não foi para o banco).

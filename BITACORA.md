@@ -335,3 +335,11 @@
 - Decisões: consulta feita pelo servidor; só o CNPJ sai para o serviço externo; nunca sobrescreve o digitado; junta comercial descartada (sem API aberta unificada).
 - Testes: validadores e consulta real de um CNPJ público em Node (OK). Verificação em produção após deploy.
 - Pendentes: conferir na tela de produção.
+
+## 2026-12-14 — Fornecedores: forma de pagamento padrão e dados bancários, ligados ao lote do Santander
+- Solicitante: Marcelo (admin). Objetivo: definir no fornecedor a forma de pagamento (nem tudo é PIX) e cadastrar dados bancários, levando isso ao arquivo de pagamento em lote.
+- Ações: fornecedor ganha "forma de pagamento padrão" (PIX / Transferência / Boleto) e banco, agência, conta, tipo de conta (e ISPB para banco fora da lista); o título herda a forma do fornecedor ao escolhê-lo e avisa se faltam dados bancários; o lote Santander passa a gerar um terceiro arquivo (planilhaPixDadosBancarios) com os títulos por transferência.
+- Arquivos: supabase/migrations/2026-12-14-fornecedor-dados-bancarios.sql; src/bancos.js; src/lote-santander.js; api/index.js; public/app.js; scripts/2026-12-14_fornecedor_dados_bancarios_front_aplicar.js, 2026-12-14_fornecedor_dados_bancarios_api_registro.txt, 2026-12-14_testa_lote_transferencia.js; scripts/2026-11-23_verifica_lote_santander.js (expectativa atualizada: transferência deixou de ser ignorada).
+- Decisões: arquivo separado para não arriscar o lote de PIX por chave já em uso; rótulos "Dados bancários" e "Conta corrente/poupança/pagamento" seguem o estilo textual dos modelos do banco, mas NÃO estão confirmados (precisam de uma importação de teste); ISPB resolvido por tabela de 23 bancos, com campo manual para os demais.
+- Estado: código commitado localmente, NÃO publicado: o salvar de fornecedor passaria a usar colunas novas e quebraria sem a migração. Ordem: migração (aditiva) e depois push.
+- Pendentes: autorização do Marcelo para rodar a migração; depois push, teste em produção e importação de uma linha de teste no Santander.
