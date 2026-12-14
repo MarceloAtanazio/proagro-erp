@@ -1,0 +1,7 @@
+/* RH > Benefícios: Pagamento do mês (indicadores) */
+.rh-pm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 4px 0 14px; }
+.rh-pm-kpis > div { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--muted) 7%, transparent); }
+.rh-pm-kpis small { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.rh-pm-kpis b { font-size: 20px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.rh-pm-kpis span { font-size: 11.5px; color: var(--muted); }
+.rh-pm-kpis .rh-pm-total { background: color-mix(in srgb, var(--verde-500, #3dae43) 14%, transparent); }
