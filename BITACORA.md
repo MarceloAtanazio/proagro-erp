@@ -359,3 +359,6 @@
 - Arquivos: supabase/migrations/2026-12-14-rh-home-office-dias.sql (NÃO executada); src/beneficios-mensal.js; api/index.js; public/app.js; scripts/2026-12-14_beneficios_mensal_aplicar.js, 2026-12-14_testa_beneficios_mensal.js.
 - Estado: commitado localmente, NÃO publicado: salvar um vínculo passaria a gravar a coluna nova e quebraria sem a migração. Ordem: migração (aditiva) e depois push.
 - Pendentes: autorização da migração; push; teste em produção; Marcelo marcar os dias de home office de quem é híbrido.
+
+### 2026-12-14 (continuação) — migração dos dias de home office executada
+- Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome (MCP do Supabase indisponível): ALTER TABLE erp_rh_vinculos ADD COLUMN IF NOT EXISTS home_office_dias text; resposta "Success". Em seguida, push do código.
