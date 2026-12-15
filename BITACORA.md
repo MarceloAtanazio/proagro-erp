@@ -431,3 +431,6 @@
 - Arquivos: supabase/migrations/2026-12-15-suprimentos-brinde.sql (NÃO executada); api/index.js; public/app.js; scripts/2026-12-15_suprimentos_brinde_aplicar.js.
 - Estado: commitado localmente, NÃO publicado (o resumo passaria a ler a coluna nova). Ordem: migração e depois push.
 - Pendente: autorização da migração; push; teste em produção.
+
+### 2026-12-15 (continuação) — migração do brinde executada
+- Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome: ALTER TABLE erp_estoque_movimentos ADD COLUMN IF NOT EXISTS finalidade text, ADD COLUMN IF NOT EXISTS motivo_brinde text; resposta "Success". Em seguida, push do código.
