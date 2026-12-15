@@ -464,3 +464,7 @@
 - **Arquivos:** api/index.js, public/app.js, supabase/migrations/2026-12-15-rh-movimentacao-tier.sql (tier_novo, tier_anterior em erp_rh_movimentacoes).
 - **Scripts:** scripts/2026-12-15_viaticos_cargo_rh_aplicar.js + blocos _helper.txt e _endpoints.txt.
 - **Pendentes:** autorização e execução da migração; publicar; Marcelo clicar em "Sincronizar cargos com o RH" e definir o Tier de Marcelo e Diego (Registrar movimentação ou Editar colaborador).
+
+## 2026-12-15 — Migração do Tier de movimentações executada e código publicado
+- **Solicitante:** Marcelo ("Sim, pode rodar"). Migração supabase/migrations/2026-12-15-rh-movimentacao-tier.sql executada no SQL Editor (navegador interno, Marcelo logou na aba): `Success. No rows returned`; conferidas as colunas tier_novo e tier_anterior em erp_rh_movimentacoes (2 linhas).
+- **Ação:** código de cargo/Tier de viáticos acompanhando o RH publicado em seguida. **Pendentes:** Marcelo usar "Sincronizar cargos com o RH" e definir o Tier dele e do Diego.
