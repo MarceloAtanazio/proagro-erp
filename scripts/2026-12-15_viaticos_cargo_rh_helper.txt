@@ -1,0 +1,12 @@
+// Cargo de viáticos acompanha o RH: o cadastro de viáticos (erp_colaboradores.cargo) é copiado do contrato em vigor
+// sempre que o cargo do vínculo muda (edição do vínculo, admissão ou movimentação de carreira aplicada).
+async function viaticosSincronizarCargo(colabId) {
+  try {
+    await query(
+      `UPDATE erp_colaboradores c SET cargo = v.cargo
+         FROM (SELECT cargo FROM erp_rh_vinculos WHERE colaborador_id=$1 AND desligamento IS NULL ORDER BY admissao DESC LIMIT 1) v
+        WHERE c.id=$1 AND COALESCE(btrim(v.cargo),'') <> '' AND c.cargo IS DISTINCT FROM v.cargo`, [colabId]);
+  } catch (e) { console.error('[viaticosSincronizarCargo]', e); }
+}
+
+async function rhAplicarMovimentacoes() {

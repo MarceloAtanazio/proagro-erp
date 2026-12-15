@@ -1,0 +1,20 @@
+// Viáticos > Configurações: confere o cargo dos colaboradores ativos com o do contrato em vigor no RH e, se pedido, corrige.
+const VIA_CARGOS_DIVERGENTES_SQL = `
+  SELECT c.id, c.name, c.cargo AS cargo_viaticos, v.cargo AS cargo_rh
+    FROM erp_colaboradores c
+    JOIN LATERAL (SELECT cargo FROM erp_rh_vinculos WHERE colaborador_id=c.id AND desligamento IS NULL ORDER BY admissao DESC LIMIT 1) v ON true
+   WHERE c.ativo IS NOT FALSE AND c.arquivado_em IS NULL AND COALESCE(btrim(v.cargo),'') <> '' AND c.cargo IS DISTINCT FROM v.cargo
+   ORDER BY c.name`;
+app.get('/api/viaticos/cargos-divergentes', requireAuth, requireViewAny(['viaticos']), h(async (req, res) => {
+  res.json(await query(VIA_CARGOS_DIVERGENTES_SQL));
+}));
+app.post('/api/viaticos/sincronizar-cargos', requireAuth, requireEdit('viaticos'), h(async (req, res) => {
+  const dif = await query(VIA_CARGOS_DIVERGENTES_SQL);
+  const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(Number) : dif.map(d => d.id);
+  const alvo = dif.filter(d => ids.includes(d.id));
+  for (const d of alvo) await query('UPDATE erp_colaboradores SET cargo=$1 WHERE id=$2', [d.cargo_rh, d.id]);
+  req.auditAction = `Sincronizou o cargo de viáticos com o RH para ${alvo.length} colaborador(es): ${alvo.map(d => `${d.name} (${d.cargo_viaticos || 'sem cargo'} → ${d.cargo_rh})`).join('; ')}`;
+  res.json({ ok: true, atualizados: alvo.length });
+}));
+
+app.get('/api/rh/colaboradores/:id/movimentacoes', requireAuth, requireViewAny(['rh']), h(async (req, res) => {

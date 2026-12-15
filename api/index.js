@@ -2883,7 +2883,7 @@ function rhDatasExperiencia(admissaoISO) {
 // Aplica as movimentações de carreira cuja data já chegou. Vale para qualquer tela de RH: quem abre a ficha no dia
 // 1º já vê o cargo e o salário novos. No máximo uma vez a cada 30s por instância; falha aqui nunca derruba a tela.
 let rhMovUltimaRodada = 0;
-app.use('/api/rh', (req, res, next) => {
+app.use(['/api/rh', '/api/colaboradores', '/api/viaticos'], (req, res, next) => {
   if (Date.now() - rhMovUltimaRodada < 30000) return next();
   rhMovUltimaRodada = Date.now();
   rhAplicarMovimentacoes().catch(e => console.error('[rhAplicarMovimentacoes]', e)).then(() => next());
@@ -3311,6 +3311,7 @@ app.post('/api/rh/colaboradores/:id/vinculos', requireAuth, requireEdit('rh'), h
   // O contrato nasce com a sua vigência inicial, na data da admissão.
   await rhRegistrarVigencia(ins[0].id, ins[0], String(corpo.admissao).slice(0, 10),
     'Vigência inicial (admissão)', req.user.id);
+  if (ins[0].cargo) await viaticosSincronizarCargo(id);
   res.json({ ok: true, id: ins[0].id });
 }));
 
@@ -3325,6 +3326,17 @@ app.post('/api/rh/colaboradores/:id/vinculos', requireAuth, requireEdit('rh'), h
 const RH_MOV_TIPOS = ['promocao', 'merito', 'dissidio', 'ajuste'];
 const RH_MOV_ROTULO = { promocao: 'Promoção', merito: 'Mérito', dissidio: 'Dissídio', ajuste: 'Ajuste' };
 const rhMovValor = v => { const x = rhNumOuNulo(v); return x != null && x > 0 && x < 10000000 ? Math.round(x * 100) / 100 : null; };
+
+// Cargo de viáticos acompanha o RH: o cadastro de viáticos (erp_colaboradores.cargo) é copiado do contrato em vigor
+// sempre que o cargo do vínculo muda (edição do vínculo, admissão ou movimentação de carreira aplicada).
+async function viaticosSincronizarCargo(colabId) {
+  try {
+    await query(
+      `UPDATE erp_colaboradores c SET cargo = v.cargo
+         FROM (SELECT cargo FROM erp_rh_vinculos WHERE colaborador_id=$1 AND desligamento IS NULL ORDER BY admissao DESC LIMIT 1) v
+        WHERE c.id=$1 AND COALESCE(btrim(v.cargo),'') <> '' AND c.cargo IS DISTINCT FROM v.cargo`, [colabId]);
+  } catch (e) { console.error('[viaticosSincronizarCargo]', e); }
+}
 
 async function rhAplicarMovimentacoes() {
   const hoje = hojeISO();
@@ -3356,11 +3368,14 @@ async function rhAplicarMovimentacoes() {
       const salAnt = emForca && emForca.salario != null ? emForca.salario : v.salario;
       await query(`UPDATE erp_rh_movimentacoes SET salario_anterior=$2, cargo_anterior=$3, departamento_anterior=$4 WHERE id=$1`,
         [m.id, salAnt, v.cargo, v.departamento]);
+      await query('UPDATE erp_rh_movimentacoes SET tier_anterior=(SELECT tier FROM erp_colaboradores WHERE id=$2) WHERE id=$1', [m.id, m.colaborador_id]);
       if (maisRecente) {
         await query(
           `UPDATE erp_rh_vinculos SET cargo=COALESCE($2,cargo), departamento=COALESCE($3,departamento),
                   salario=COALESCE($4,salario), updated_at=now() WHERE id=$1`,
           [v.id, m.cargo_novo, m.departamento_novo, m.salario_novo]);
+        // Viáticos acompanha o RH: o cargo (e o Tier, se a promoção trouxe) passam a valer no cadastro de viáticos.
+        await query('UPDATE erp_colaboradores SET cargo=COALESCE($2,cargo), tier=COALESCE($3,tier) WHERE id=$1', [m.colaborador_id, m.cargo_novo, m.tier_novo]);
       }
       if (m.salario_novo != null) {
         await rhRegistrarVigencia(v.id, { ...v, salario: m.salario_novo }, vig,
@@ -3381,6 +3396,25 @@ const rhMovPodeEscrever = (req, res) => {
   return true;
 };
 
+// Viáticos > Configurações: confere o cargo dos colaboradores ativos com o do contrato em vigor no RH e, se pedido, corrige.
+const VIA_CARGOS_DIVERGENTES_SQL = `
+  SELECT c.id, c.name, c.cargo AS cargo_viaticos, v.cargo AS cargo_rh
+    FROM erp_colaboradores c
+    JOIN LATERAL (SELECT cargo FROM erp_rh_vinculos WHERE colaborador_id=c.id AND desligamento IS NULL ORDER BY admissao DESC LIMIT 1) v ON true
+   WHERE c.ativo IS NOT FALSE AND c.arquivado_em IS NULL AND COALESCE(btrim(v.cargo),'') <> '' AND c.cargo IS DISTINCT FROM v.cargo
+   ORDER BY c.name`;
+app.get('/api/viaticos/cargos-divergentes', requireAuth, requireViewAny(['viaticos']), h(async (req, res) => {
+  res.json(await query(VIA_CARGOS_DIVERGENTES_SQL));
+}));
+app.post('/api/viaticos/sincronizar-cargos', requireAuth, requireEdit('viaticos'), h(async (req, res) => {
+  const dif = await query(VIA_CARGOS_DIVERGENTES_SQL);
+  const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(Number) : dif.map(d => d.id);
+  const alvo = dif.filter(d => ids.includes(d.id));
+  for (const d of alvo) await query('UPDATE erp_colaboradores SET cargo=$1 WHERE id=$2', [d.cargo_rh, d.id]);
+  req.auditAction = `Sincronizou o cargo de viáticos com o RH para ${alvo.length} colaborador(es): ${alvo.map(d => `${d.name} (${d.cargo_viaticos || 'sem cargo'} → ${d.cargo_rh})`).join('; ')}`;
+  res.json({ ok: true, atualizados: alvo.length });
+}));
+
 app.get('/api/rh/colaboradores/:id/movimentacoes', requireAuth, requireViewAny(['rh']), h(async (req, res) => {
   const id = Number(req.params.id);
   const colab = (await query('SELECT id, usuario_id FROM erp_colaboradores WHERE id=$1', [id]))[0];
@@ -3388,7 +3422,7 @@ app.get('/api/rh/colaboradores/:id/movimentacoes', requireAuth, requireViewAny([
   if (!(rhVeRemuneracao(req.user) || rhEhProprio(req.user, colab))) return res.status(403).json({ error: 'Sem acesso à remuneração.' });
   res.json(await query(
     `SELECT m.id, m.tipo, m.vigencia_inicio, m.status, m.cargo_novo, m.cargo_anterior, m.departamento_novo,
-            m.departamento_anterior, m.salario_novo, m.salario_anterior, m.percentual, m.motivo, m.obs, m.aplicada_em
+            m.departamento_anterior, m.salario_novo, m.salario_anterior, m.percentual, m.motivo, m.obs, m.aplicada_em, m.tier_novo, m.tier_anterior
        FROM erp_rh_movimentacoes m WHERE m.colaborador_id=$1 AND m.status <> 'cancelada'
       ORDER BY m.vigencia_inicio DESC, m.id DESC`, [id]));
 }));
@@ -3407,7 +3441,10 @@ app.post('/api/rh/colaboradores/:id/movimentacoes', requireAuth, requireEdit('rh
   if (b.salario_novo !== undefined && b.salario_novo !== null && b.salario_novo !== '' && salario == null)
     return res.status(400).json({ error: 'Salário novo inválido.' });
   const mudaCargo = cargo && cargo !== v.cargo, mudaDepto = depto && depto !== v.departamento;
-  if (!mudaCargo && !mudaDepto && salario == null) return res.status(400).json({ error: 'Informe o que muda: cargo, departamento ou salário.' });
+  const tierNovo = ['A', 'B'].includes(b.tier_novo) ? b.tier_novo : null;
+  const tierAtual = (await query('SELECT tier FROM erp_colaboradores WHERE id=$1', [id]))[0];
+  const mudaTier = tierNovo && (!tierAtual || tierNovo !== tierAtual.tier);
+  if (!mudaCargo && !mudaDepto && salario == null && !mudaTier) return res.status(400).json({ error: 'Informe o que muda: cargo, departamento, salário ou Tier de viáticos.' });
   const dup = await query(
     `SELECT 1 FROM erp_rh_movimentacoes WHERE vinculo_id=$1 AND tipo=$2 AND vigencia_inicio=$3 AND status <> 'cancelada'`,
     [v.id, b.tipo, b.vigencia_inicio]);
@@ -3415,10 +3452,10 @@ app.post('/api/rh/colaboradores/:id/movimentacoes', requireAuth, requireEdit('rh
   const perc = rhNumOuNulo(b.percentual);
   const ins = await query(
     `INSERT INTO erp_rh_movimentacoes (vinculo_id, colaborador_id, tipo, vigencia_inicio, cargo_novo, departamento_novo,
-        salario_novo, percentual, motivo, registrado_por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        salario_novo, percentual, motivo, registrado_por, tier_novo)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
     [v.id, id, b.tipo, b.vigencia_inicio, mudaCargo ? cargo : null, mudaDepto ? depto : null, salario,
-     perc != null && Math.abs(perc) < 1000 ? perc : null, sanitize(b.motivo) || null, req.user.id]);
+     perc != null && Math.abs(perc) < 1000 ? perc : null, sanitize(b.motivo) || null, req.user.id, mudaTier ? tierNovo : null]);
   const aplicadas = await rhAplicarMovimentacoes();
   res.json({ ok: true, id: ins[0].id, aplicada: b.vigencia_inicio <= hojeISO() && aplicadas > 0 });
 }));
@@ -3534,6 +3571,7 @@ app.put('/api/rh/vinculos/:id', requireAuth, requireEdit('rh'), h(async (req, re
 
   const set = cols.map((c, i) => c + '=' + D + (i + 1)).join(', ');
   await query(`UPDATE erp_rh_vinculos SET ${set}, updated_at=now() WHERE id=` + D + (cols.length + 1), [...vals, id]);
+  if (corpo.cargo !== undefined) await viaticosSincronizarCargo(atual[0].colaborador_id);
 
   // Vigência nova vale a partir de HOJE — o passado continua valendo o que
   // valia, que é a razão de a tabela existir.

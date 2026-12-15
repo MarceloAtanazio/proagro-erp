@@ -11390,6 +11390,7 @@ async function renderViaticosConfig() {
         <option value="inativos">Somente inativos (${nInativos})</option>
         <option value="todos">Todos (${colaboradores.length})</option>
       </select>
+      <button class="btn sm" id="cb-sync-rh" type="button" title="Copia o cargo do contrato em vigor no RH para o cadastro de viáticos">🔄 Sincronizar cargos com o RH</button>
       <span class="hint" style="margin:0">Inativar preserva o histórico e os dados do colaborador — só o esconde das novas solicitações. Excluir apaga o cadastro.</span>
     </div>
     <p class="hint" style="margin:10px 0 0"><strong>Dispensado (CNH, CRLV e seguro):</strong> marque para quem não usa carro a serviço. A pessoa deixa de constar como pendente e continua podendo
@@ -11460,6 +11461,21 @@ async function renderViaticosConfig() {
   };
   // Religados a cada redesenho da lista (o filtro reconstrói o tbody).
   function ligarAcoesColaboradores() {
+  const sync = $('#cb-sync-rh');
+  if (sync) sync.onclick = async () => {
+    try {
+      const dif = await api('/api/viaticos/cargos-divergentes');
+      if (!dif.length) return toast('Os cargos de viáticos já estão iguais aos do RH.');
+      openModal('Sincronizar cargos com o RH', `<p class="hint" style="margin-top:0">O cargo de viáticos de <strong>${dif.length}</strong> colaborador(es) ativo(s) difere do contrato em vigor no RH. Ao confirmar, o cadastro de viáticos passa a ter o cargo do RH. O Tier não é alterado.</p>
+        <div class="table-wrap"><table><thead><tr><th>Colaborador</th><th>Cargo em Viáticos</th><th>Cargo no RH</th></tr></thead>
+        <tbody>${dif.map(d => `<tr><td>${esc(d.name)}</td><td>${esc(d.cargo_viaticos || '—')}</td><td><strong>${esc(d.cargo_rh)}</strong></td></tr>`).join('')}</tbody></table></div>`,
+        [{ label: 'Cancelar', onClick: closeModal },
+         { label: 'Atualizar ' + dif.length + ' cargo(s)', cls: 'primary', onClick: async () => {
+            try { const r = await api('/api/viaticos/sincronizar-cargos', { method: 'POST', body: { ids: dif.map(d => d.id) } }); closeModal(); toast(r.atualizados + ' cargo(s) atualizado(s).'); renderViaticosConfig(); }
+            catch (e) { modalError(e.message); }
+         } }], { wide: true });
+    } catch (e) { toast(e.message); }
+  };
   document.querySelectorAll('[data-editar-colab]').forEach(b => b.onclick = () => {
     const c = colaboradores.find(x => x.id == b.dataset.editarColab);
     formEditarColaborador(c, usuarios);
@@ -17299,14 +17315,15 @@ async function rhQuadroCarreira(box, colabId, ed, v) {
     ${agendadas.map(m => `<div class="rh-nota aviso">📅 ${RH_MOV_TIPO[m.tipo] || 'Movimentação'} agendada para
       <strong>${rhData(m.vigencia_inicio)}</strong>:
       ${[m.cargo_novo ? 'cargo <strong>' + esc(m.cargo_novo) + '</strong>' : '',
-         m.salario_novo != null ? 'salário <strong>' + brl(Number(m.salario_novo)) + '</strong>' : ''].filter(Boolean).join(' · ')}.
+         m.salario_novo != null ? 'salário <strong>' + brl(Number(m.salario_novo)) + '</strong>' : '',
+         m.tier_novo ? 'Tier de viáticos <strong>' + esc(m.tier_novo) + '</strong>' : ''].filter(Boolean).join(' · ')}.
       Entra em vigor sozinha nessa data.</div>`).join('')}
     ${lista.length ? `<div class="table-wrap"><table class="tbl-rh-dep">
       <thead><tr><th>Vigência</th><th>Tipo</th><th>Cargo</th><th class="num">Salário</th><th>Situação</th><th></th></tr></thead>
       <tbody>${lista.map(m => `<tr>
         <td class="venc-cell">${rhData(m.vigencia_inicio)}</td>
         <td>${esc(RH_MOV_TIPO[m.tipo] || m.tipo)}${m.motivo ? `<div class="hint" style="margin:0">${esc(m.motivo)}</div>` : ''}</td>
-        <td>${m.cargo_novo ? mudanca(m.cargo_anterior, m.cargo_novo, x => x) : '—'}</td>
+        <td>${m.cargo_novo ? mudanca(m.cargo_anterior, m.cargo_novo, x => x) : '—'}${m.tier_novo ? `<div class="hint" style="margin:0">Tier de viáticos: ${m.tier_anterior ? esc(m.tier_anterior) + ' → ' : ''}<strong>${esc(m.tier_novo)}</strong></div>` : ''}</td>
         <td class="num">${m.salario_novo != null ? mudanca(m.salario_anterior, m.salario_novo, x => brl(Number(x))) : '—'}${
           m.percentual != null ? `<div class="hint" style="margin:0">${Number(m.percentual).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</div>` : ''}</td>
         <td><span class="badge ${m.status === 'agendada' ? 'pend' : 'ok'}">${m.status === 'agendada' ? 'Agendada' : 'Aplicada'}</span></td>
@@ -17339,13 +17356,17 @@ function rhFormMovimentacao(colabId, v) {
       ${fld('mv-salario', 'Novo salário base (R$)', 'number', '', 'step="0.01" min="0" placeholder="' + (v.salario != null ? 'hoje: ' + v.salario : '') + '"')}
       ${fld('mv-motivo', 'Motivo', 'text', '', 'placeholder="Ex.: Promoção a Gerente"')}
     </div>
+    <div class="form-row">
+      ${fldSel('mv-tier', 'Tier de viáticos (diárias)', [{ v: '', t: 'Manter o atual' }, { v: 'A', t: 'Tier A' }, { v: 'B', t: 'Tier B' }], '')}
+      <p class="hint" style="align-self:end; margin:0 0 8px">O cargo desta movimentação também passa a valer em Viáticos. O Tier só muda se você escolher aqui.</p>
+    </div>
     <div class="rh-nota" id="mv-resumo"></div>`,
     [{ label: 'Cancelar', onClick: closeModal },
      { label: 'Registrar', cls: 'primary', onClick: async () => {
         const sal = $('#mv-salario').value;
         const base = Number(v.salario) || 0;
         const body = { tipo: $('#mv-tipo').value, vigencia_inicio: $('#mv-vigencia').value, cargo_novo: $('#mv-cargo').value,
-          departamento_novo: $('#mv-depto').value, salario_novo: sal === '' ? null : Number(sal), motivo: $('#mv-motivo').value };
+          departamento_novo: $('#mv-depto').value, salario_novo: sal === '' ? null : Number(sal), motivo: $('#mv-motivo').value, tier_novo: $('#mv-tier').value || null };
         if (sal !== '' && base > 0) body.percentual = Math.round((Number(sal) / base - 1) * 100 * 10000) / 10000;
         if (!body.vigencia_inicio) return modalError('Informe a data a partir da qual vale.');
         try {

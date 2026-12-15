@@ -455,3 +455,12 @@
 - **Arquivos:** public/app.js, public/via-direcionador.js, api/index.js (cálculo por categoria no servidor e lista de categorias de despesa). Sem migração (valor no JSON transporte_detalhes).
 - **Script:** scripts/2026-12-15_viaticos_caucao_aplicar.js.
 - **Pendentes:** conferir em uma solicitação real; OTs antigas não têm caução. Estorno/devolução do caução na prestação de contas segue manual (lançar a despesa na categoria Caução).
+
+## 2026-12-15 — Viáticos: cargo e Tier acompanham as promoções do RH
+- **Solicitante:** Marcelo. **Objetivo:** cargo de Marcelo e Diego em Viáticos > Configurações não mudou após a promoção; o sistema deve entender as movimentações e alocar corretamente.
+- **Causa:** o cargo de viáticos (erp_colaboradores.cargo) é independente do cargo do vínculo no RH; a movimentação de carreira só atualizava o vínculo. O Tier (A/B, define a TUD) também era manual.
+- **Decisões (Marcelo):** campo opcional "Tier de viáticos" na movimentação (Tier muda na vigência); sincronizar o cargo de todos os ativos com o RH (com lista antes de confirmar).
+- **Ações (código pronto, NÃO publicado até a migração rodar):** movimentação aplicada atualiza cargo (e Tier) em viáticos; editar cargo no vínculo e admitir também sincronizam; botão "Sincronizar cargos com o RH" em Viáticos > Configurações (prévia + confirmação); a aplicação de movimentações agendadas também dispara ao abrir telas de viáticos; histórico mostra o Tier.
+- **Arquivos:** api/index.js, public/app.js, supabase/migrations/2026-12-15-rh-movimentacao-tier.sql (tier_novo, tier_anterior em erp_rh_movimentacoes).
+- **Scripts:** scripts/2026-12-15_viaticos_cargo_rh_aplicar.js + blocos _helper.txt e _endpoints.txt.
+- **Pendentes:** autorização e execução da migração; publicar; Marcelo clicar em "Sincronizar cargos com o RH" e definir o Tier de Marcelo e Diego (Registrar movimentação ou Editar colaborador).
