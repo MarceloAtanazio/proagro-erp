@@ -2331,3 +2331,8 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .rh-benef-topo .rh-quadro-dica { flex: 1; max-width: none; }
 .rh-benef-topo .btn { flex: none; white-space: nowrap; }
 @media (max-width: 760px) { .rh-benef-topo { flex-wrap: wrap; } }
+
+/* Novo título a pagar: bloco "Repetir todo mês" */
+.p-rep-box { margin: 14px 0 0; padding: 12px 14px; border: 1px dashed var(--border, #cfd8d3); border-radius: 12px; background: rgba(46,125,50,.04); }
+.p-rep-chk { display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0 0 8px; }
+.p-rep-chk input { width: auto; margin: 0; }

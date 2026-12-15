@@ -821,10 +821,28 @@ function validateTitle(b) {
   return null;
 }
 
+const recorrenciaTitulos = require('../src/recorrencia-titulos');
 app.post('/api/payables', requireAuth, requireEdit('pagar'), h(async (req, res) => {
   const b = req.body, err = validateTitle(b);
   if (err) return res.status(400).json({ error: err });
   const pm = b.payment_method || null;
+  // Recorrência mensal: cria a série inteira de uma vez (o 1º título leva a linha digitável do boleto; os demais não, pois cada boleto é um).
+  if (b.recorrencia && Number(b.recorrencia.quantidade) > 1) {
+    let serie;
+    try { serie = recorrenciaTitulos.gerarVencimentos(b.due_date, b.recorrencia.quantidade, b.recorrencia.ajuste); }
+    catch (e) { return res.status(400).json({ error: e.message }); }
+    const ids = [];
+    for (let i = 0; i < serie.length; i++) {
+      const desc = sanitize(b.description) + (b.recorrencia.mes_na_descricao ? ' – ' + serie[i].rotulo : '');
+      const r = await query(`INSERT INTO erp_payables (supplier_id, description, category, cost_center, document, amount, due_date, payment_method, pix_key, boleto_line, notes, created_by, pix_key_tipo)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        [b.supplier_id || null, desc, sanitize(b.category), sanitize(b.cost_center), sanitize(b.document), Number(b.amount), serie[i].vencimento, pm,
+         pm === 'pix' ? sanitize(b.pix_key) : null, i === 0 ? boletoLinhaDigitos(b, pm) : null, sanitize(b.notes), req.user.id, pm === 'pix' ? pixTipoValido(b.pix_key_tipo) : null]);
+      ids.push(r[0].id);
+    }
+    req.auditAction = `Criou ${ids.length} títulos a pagar recorrentes "${b.description}" (IDs ${ids[0]} a ${ids[ids.length - 1]}), de ${brDateBR(serie[0].vencimento)} a ${brDateBR(serie[serie.length - 1].vencimento)}`;
+    return res.json({ ok: true, id: ids[0], ids, criados: ids.length });
+  }
   const rows = await query(`INSERT INTO erp_payables (supplier_id, description, category, cost_center, document, amount, due_date, payment_method, pix_key, boleto_line, notes, created_by, pix_key_tipo)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [b.supplier_id || null, sanitize(b.description), sanitize(b.category), sanitize(b.cost_center),

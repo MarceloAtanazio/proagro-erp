@@ -1,0 +1,5 @@
+          let criados = 1;
+          if (!isEdit && $('#p-rep-chk') && $('#p-rep-chk').checked) body.recorrencia = { quantidade: Number($('#p-rep-qtd').value), ajuste: $('#p-rep-aj').value, mes_na_descricao: $('#p-rep-mes').checked };
+          if (isEdit) await api('/api/payables/' + r.id, { method: 'PUT', body });
+          else { const rs = await api('/api/payables', { method: 'POST', body }); criados = rs.criados || 1; }
+          closeModal(); toast(isEdit ? 'Título atualizado.' : criados > 1 ? criados + ' títulos criados.' : 'Título criado.'); renderPagar();

@@ -1,0 +1,13 @@
+    ${fld('p-notes', 'Observações', 'text', r.notes || '')}
+    ${isEdit ? '' : `<div class="p-rep-box">
+      <label class="p-rep-chk"><input type="checkbox" id="p-rep-chk"> 🔁 <strong>Repetir todo mês</strong> <span style="color:var(--muted)">(salário, aluguel, contabilidade…)</span></label>
+      <div id="p-rep-wrap" style="display:none">
+        <div class="form-row">
+          ${fld('p-rep-qtd', 'Quantos lançamentos (com este)', 'number', '12', 'min="2" max="36" step="1"')}
+          ${fldSel('p-rep-aj', 'Se o vencimento cair em fim de semana ou feriado', [{ v: 'manter', t: 'Manter o dia' }, { v: 'anterior', t: 'Antecipar para o dia útil anterior' }, { v: 'proximo', t: 'Passar para o próximo dia útil' }], 'manter')}
+        </div>
+        <label class="p-rep-chk"><input type="checkbox" id="p-rep-mes" checked> Colocar o mês na descrição (ex.: <em>Aluguel – jan/2027</em>)</label>
+        <p id="p-rep-previa" class="rh-custo-nota" style="margin:10px 0 0"></p>
+      </div></div>`}`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: isEdit ? 'Salvar alterações' : 'Criar título', cls: 'primary', onClick: async () => {

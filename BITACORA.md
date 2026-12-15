@@ -434,3 +434,12 @@
 
 ### 2026-12-15 (continuação) — migração do brinde executada
 - Autorizada pelo Marcelo ("Sim, pode rodar"). Executada no SQL Editor do Supabase (produção) via Chrome: ALTER TABLE erp_estoque_movimentos ADD COLUMN IF NOT EXISTS finalidade text, ADD COLUMN IF NOT EXISTS motivo_brinde text; resposta "Success". Em seguida, push do código.
+
+## 2026-12-15 — Contas a Pagar: lançamento recorrente (Repetir todo mês)
+- **Solicitante:** Marcelo (admin).
+- **Objetivo:** lançar de uma vez o contas a pagar de 2027 para contas fixas (salários, aluguel, contabilidade), dentro do "Novo título".
+- **Ações:** checkbox "Repetir todo mês" no formulário Novo título a pagar (só na criação): quantidade de 2 a 36 lançamentos, ajuste para fim de semana/feriado (manter / dia útil anterior / próximo dia útil) e mês na descrição ("Aluguel – jan/2027"). Prévia com período e total. O servidor cria a série inteira; dia 31 vira último dia do mês curto; linha digitável do boleto só no 1º título. Auditoria registra a série em uma linha. Sem migração (usa as mesmas colunas).
+- **Arquivos:** src/recorrencia-titulos.js (novo, lógica pura); api/index.js (POST /api/payables); public/app.js (formPagar); public/styles.css (.p-rep-box).
+- **Scripts:** scripts/2026-12-15_testa_recorrencia_titulos.js (teste, OK), scripts/2026-12-15_pagar_recorrencia_aplicar.js + blocos _api/_form/_salvar/_previa.txt.
+- **Decisões:** gerar tudo no servidor em uma chamada (evita série pela metade por falha de rede); feriados nacionais da mesma base do RH (não inclui municipais/estaduais).
+- **Pendentes:** Marcelo conferir a 1ª série real (a criação de série não foi testada em produção para não gerar títulos de teste); anexos/aprovação continuam por título.

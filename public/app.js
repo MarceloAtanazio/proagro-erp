@@ -1483,7 +1483,17 @@ function formPagar(r, sups) {
       <small style="color:var(--muted); display:block; margin:-8px 0 12px">Cole ou digite os 47 dígitos do boleto (48 nas contas de consumo). Opcional — pode ser preenchida depois.</small>
     </div>
     <div id="p-transf-wrap" style="display:${r.payment_method === 'transferencia' ? 'block' : 'none'}"><p id="p-transf-info" class="rh-custo-nota" style="margin:0 0 12px"></p></div>
-    ${fld('p-notes', 'Observações', 'text', r.notes || '')}`,
+    ${fld('p-notes', 'Observações', 'text', r.notes || '')}
+    ${isEdit ? '' : `<div class="p-rep-box">
+      <label class="p-rep-chk"><input type="checkbox" id="p-rep-chk"> 🔁 <strong>Repetir todo mês</strong> <span style="color:var(--muted)">(salário, aluguel, contabilidade…)</span></label>
+      <div id="p-rep-wrap" style="display:none">
+        <div class="form-row">
+          ${fld('p-rep-qtd', 'Quantos lançamentos (com este)', 'number', '12', 'min="2" max="36" step="1"')}
+          ${fldSel('p-rep-aj', 'Se o vencimento cair em fim de semana ou feriado', [{ v: 'manter', t: 'Manter o dia' }, { v: 'anterior', t: 'Antecipar para o dia útil anterior' }, { v: 'proximo', t: 'Passar para o próximo dia útil' }], 'manter')}
+        </div>
+        <label class="p-rep-chk"><input type="checkbox" id="p-rep-mes" checked> Colocar o mês na descrição (ex.: <em>Aluguel – jan/2027</em>)</label>
+        <p id="p-rep-previa" class="rh-custo-nota" style="margin:10px 0 0"></p>
+      </div></div>`}`,
     [{ label: 'Cancelar', onClick: closeModal },
      { label: isEdit ? 'Salvar alterações' : 'Criar título', cls: 'primary', onClick: async () => {
         const body = {
@@ -1492,11 +1502,26 @@ function formPagar(r, sups) {
           due_date: $('#p-due').value, payment_method: $('#p-pm').value, pix_key: $('#p-pix').value, pix_key_tipo: $('#p-pixtipo').value, boleto_line: $('#p-boleto').value, notes: $('#p-notes').value
         };
         try {
+          let criados = 1;
+          if (!isEdit && $('#p-rep-chk') && $('#p-rep-chk').checked) body.recorrencia = { quantidade: Number($('#p-rep-qtd').value), ajuste: $('#p-rep-aj').value, mes_na_descricao: $('#p-rep-mes').checked };
           if (isEdit) await api('/api/payables/' + r.id, { method: 'PUT', body });
-          else await api('/api/payables', { method: 'POST', body });
-          closeModal(); toast(isEdit ? 'Título atualizado.' : 'Título criado.'); renderPagar();
+          else { const rs = await api('/api/payables', { method: 'POST', body }); criados = rs.criados || 1; }
+          closeModal(); toast(isEdit ? 'Título atualizado.' : criados > 1 ? criados + ' títulos criados.' : 'Título criado.'); renderPagar();
         } catch (e) { modalError(e.message); }
      }}]);
+  if (!isEdit) {
+    const previa = () => {
+      const on = $('#p-rep-chk').checked; $('#p-rep-wrap').style.display = on ? 'block' : 'none';
+      const el = $('#p-rep-previa'); if (!on || !el) return;
+      const n = Math.floor(Number($('#p-rep-qtd').value)), v = Number($('#p-val').value), d = $('#p-due').value;
+      if (!(n >= 2 && n <= 36) || !d) { el.textContent = 'Informe de 2 a 36 lançamentos e o 1º vencimento.'; return; }
+      const [y, m, dia] = d.split('-').map(Number), fim = new Date(Date.UTC(y, m - 1 + n - 1, 1));
+      const u = new Date(Date.UTC(fim.getUTCFullYear(), fim.getUTCMonth() + 1, 0)).getUTCDate();
+      const fimISO = fim.getUTCFullYear() + '-' + String(fim.getUTCMonth() + 1).padStart(2, '0') + '-' + String(Math.min(dia, u)).padStart(2, '0');
+      el.innerHTML = 'Serão criados <strong>' + n + ' títulos</strong>, de ' + brDate(d) + ' a ' + brDate(fimISO) + (v > 0 ? ' — total <strong>' + brl(v * n) + '</strong>' : '') + '. A linha digitável do boleto fica só no 1º (cada boleto é um).';
+    };
+    ['p-rep-chk', 'p-rep-qtd', 'p-rep-aj', 'p-val', 'p-due'].forEach(id => { $('#' + id).addEventListener('input', previa); $('#' + id).addEventListener('change', previa); });
+  }
   rhLigarCampo('p-boleto', boletoFormatarLinha, boletoLinhaValida, 'Linha digitável incompleta: informe 47 dígitos (boleto) ou 48 (conta de consumo).');
   const transfInfo = () => {
     const sup = sups.find(x => String(x.id) === $('#p-sup').value), el = $('#p-transf-info'); if (!el) return;

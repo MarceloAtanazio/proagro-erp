@@ -1,0 +1,13 @@
+  if (!isEdit) {
+    const previa = () => {
+      const on = $('#p-rep-chk').checked; $('#p-rep-wrap').style.display = on ? 'block' : 'none';
+      const el = $('#p-rep-previa'); if (!on || !el) return;
+      const n = Math.floor(Number($('#p-rep-qtd').value)), v = Number($('#p-val').value), d = $('#p-due').value;
+      if (!(n >= 2 && n <= 36) || !d) { el.textContent = 'Informe de 2 a 36 lançamentos e o 1º vencimento.'; return; }
+      const [y, m, dia] = d.split('-').map(Number), fim = new Date(Date.UTC(y, m - 1 + n - 1, 1));
+      const u = new Date(Date.UTC(fim.getUTCFullYear(), fim.getUTCMonth() + 1, 0)).getUTCDate();
+      const fimISO = fim.getUTCFullYear() + '-' + String(fim.getUTCMonth() + 1).padStart(2, '0') + '-' + String(Math.min(dia, u)).padStart(2, '0');
+      el.innerHTML = 'Serão criados <strong>' + n + ' títulos</strong>, de ' + brDate(d) + ' a ' + brDate(fimISO) + (v > 0 ? ' — total <strong>' + brl(v * n) + '</strong>' : '') + '. A linha digitável do boleto fica só no 1º (cada boleto é um).';
+    };
+    ['p-rep-chk', 'p-rep-qtd', 'p-rep-aj', 'p-val', 'p-due'].forEach(id => { $('#' + id).addEventListener('input', previa); $('#' + id).addEventListener('change', previa); });
+  }
