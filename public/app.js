@@ -1508,7 +1508,7 @@ function formPagar(r, sups) {
           else { const rs = await api('/api/payables', { method: 'POST', body }); criados = rs.criados || 1; }
           closeModal(); toast(isEdit ? 'Título atualizado.' : criados > 1 ? criados + ' títulos criados.' : 'Título criado.'); renderPagar();
         } catch (e) { modalError(e.message); }
-     }}]);
+     }}], { wide: !isEdit });
   if (!isEdit) {
     const previa = () => {
       const on = $('#p-rep-chk').checked; $('#p-rep-wrap').style.display = on ? 'block' : 'none';

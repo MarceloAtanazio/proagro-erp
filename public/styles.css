@@ -2336,3 +2336,6 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .p-rep-box { margin: 14px 0 0; padding: 12px 14px; border: 1px dashed var(--border, #cfd8d3); border-radius: 12px; background: rgba(46,125,50,.04); }
 .p-rep-chk { display: flex; align-items: center; gap: 8px; cursor: pointer; margin: 0 0 8px; }
 .p-rep-chk input { width: auto; margin: 0; }
+.p-rep-box .form-row { gap: 16px; }
+.p-rep-box label { white-space: nowrap; }
+.p-rep-box .p-rep-chk { flex-wrap: wrap; white-space: normal; }

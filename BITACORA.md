@@ -443,3 +443,8 @@
 - **Scripts:** scripts/2026-12-15_testa_recorrencia_titulos.js (teste, OK), scripts/2026-12-15_pagar_recorrencia_aplicar.js + blocos _api/_form/_salvar/_previa.txt.
 - **Decisões:** gerar tudo no servidor em uma chamada (evita série pela metade por falha de rede); feriados nacionais da mesma base do RH (não inclui municipais/estaduais).
 - **Pendentes:** Marcelo conferir a 1ª série real (a criação de série não foi testada em produção para não gerar títulos de teste); anexos/aprovação continuam por título.
+
+## 2026-12-15 — Novo título a pagar: modal mais largo
+- **Solicitante:** Marcelo. **Objetivo:** textos do bloco "Repetir todo mês" quebravam/cortavam no modal estreito.
+- **Ações:** modal de novo título passa a 900px (opção wide, só na criação); rótulos do bloco sem quebra. **Arquivos:** public/app.js, public/styles.css. **Script:** scripts/2026-12-15_pagar_recorrencia_modal_largo.js.
+- **Pendentes:** Marcelo conferir visualmente.
