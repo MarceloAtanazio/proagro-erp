@@ -4645,6 +4645,7 @@ async function supRcOrcForm(r, o) {
 }
 
 // ---- Aba Envios a funcionários ----
+const SUP_BRINDE_MOTIVOS = ['Boas-vindas', 'Aniversário', 'Reconhecimento / premiação', 'Datas comemorativas', 'Outro'];
 const SUP_FORMAS_ENVIO = ['Entrega em mãos', 'Transportadora', 'Correios', 'Motoboy / entregador', 'Outro'];
 const SUP_ESTADO_UN = { em_estoque: ['ok', 'Em estoque'], em_custodia: ['warn', 'Em custódia'], baixado: ['off', 'Baixado'] };
 // Celular leva a linha telefônica junto: vale para a subcategoria "Celular" ou nome com celular/smartphone.
@@ -4669,19 +4670,20 @@ async function supRenderEnvios(panel) {
   panel.innerHTML = `
     <div class="toolbar">
       <input type="search" id="en-q" placeholder="Buscar colaborador, item, nº de série, patrimônio, rastreio…">
-      <select id="en-fstatus"><option value="">Todas as situações</option><option value="enviado">Enviado</option><option value="entregue">Entregue</option><option value="devolvido">Devolvido</option></select>
+      <select id="en-fstatus"><option value="">Todas as situações</option><option value="enviado">Enviado</option><option value="entregue">Entregue</option><option value="devolvido">Devolvido</option><option value="brinde">Brinde</option></select>
       <select id="en-fcolab" title="Filtrar pelo colaborador"><option value="">Todos os colaboradores</option>${colaboradores.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
       <div class="spacer"></div>${edit ? '<button class="btn btn-termo" id="en-termo-lote" disabled>📄 Gerar termo único</button><button class="btn primary" id="sup-new-envio">+ Registrar envio</button>' : ''}
     </div>
     <div class="table-wrap"><table id="en-tbl"></table></div>`;
   const draw = () => {
     const fs = $('#en-fstatus').value, fc = $('#en-fcolab').value, q = $('#en-q').value.toLowerCase().trim();
-    const rows = movs.filter(m => (!fs || m.status === fs) && (!fc || String(m.colaborador_id) === fc) && (!q ||
+    const rows = movs.filter(m => (!fs || (fs === 'brinde' ? m.finalidade === 'brinde' : m.status === fs && m.finalidade !== 'brinde')) && (!fc || String(m.colaborador_id) === fc) && (!q ||
       [m.item_nome, m.colaborador_name, m.unidade_serie, m.unidade_patrimonio, m.codigo_rastreio, m.forma_envio].join(' ').toLowerCase().includes(q)));
     $('#en-tbl').innerHTML = `
       <thead><tr>${edit ? '<th style="width:28px"><input type="checkbox" id="en-sel-todos" title="Marcar todos os equipamentos visíveis" aria-label="Marcar todos os equipamentos visíveis"></th>' : ''}<th>Data</th><th>Item</th><th class="num">Qtd</th><th>Colaborador</th><th>Envio</th><th>Situação</th><th>Termo</th><th class="actions">Ações</th></tr></thead>
       <tbody>${rows.map(m => {
-        const equip = m.item_tipo === 'equipamento', comTermo = equip || !!m.item_exige_termo, st = ST[m.status] || ['off', m.status];
+        const brinde = m.finalidade === 'brinde';
+        const equip = m.item_tipo === 'equipamento', comTermo = !brinde && (equip || !!m.item_exige_termo), st = brinde ? ['ok', '🎁 Brinde'] : (ST[m.status] || ['off', m.status]);
         const ident = [m.unidade_serie ? 'Série ' + esc(m.unidade_serie) : '', m.unidade_patrimonio ? 'Pat. ' + esc(m.unidade_patrimonio) : ''].filter(Boolean).join(' · ');
         const semUnidade = equip && !m.unidade_id;
         const envio = [m.forma_envio ? esc(m.forma_envio) : '', m.codigo_rastreio ? '<span class="mono">' + esc(m.codigo_rastreio) + '</span>' : ''].filter(Boolean).join('<br>');
@@ -4697,7 +4699,7 @@ async function supRenderEnvios(panel) {
           <td class="num">${supNum(m.quantidade)} ${esc(m.unidade)}</td>
           <td>${esc(m.colaborador_name || '—')}</td>
           <td>${envio || '<small style="color:var(--muted)">—</small>'}</td>
-          <td style="white-space:nowrap"><span class="badge ${st[0]}">${st[1]}</span>${m.data_devolucao ? ` <small style="color:var(--muted)">${brDate(m.data_devolucao)}</small>` : m.data_entrega ? ` <small style="color:var(--muted)">${brDate(m.data_entrega)}</small>` : ''}</td>
+          <td style="white-space:nowrap"><span class="badge ${st[0]}">${st[1]}</span>${brinde && m.motivo_brinde ? ` <small style="color:var(--muted)">${esc(m.motivo_brinde)}</small>` : ''}${m.data_devolucao ? ` <small style="color:var(--muted)">${brDate(m.data_devolucao)}</small>` : m.data_entrega ? ` <small style="color:var(--muted)">${brDate(m.data_entrega)}</small>` : ''}</td>
           <td style="white-space:nowrap">${m.termo_id ? `<span class="badge off" title="Termo único com ${rows.filter(x => x.termo_id === m.termo_id).length} equipamento(s) listado(s)">${supTermoNum(m.termo_id)}</span> ` : ''}${termo}</td>
           <td class="actions sup-acoes"><button class="btn-ic ok" data-det="${m.id}" title="Detalhes do envio (termo, etiqueta e histórico)" aria-label="Detalhes">👁</button><button class="btn-ic" data-etiq="${m.id}" title="Etiqueta de envio (PDF)" aria-label="Etiqueta">🖨</button>
             ${edit && m.status === 'enviado' ? `<button class="btn-ic" data-entregue="${m.id}" title="Marcar como entregue" aria-label="Marcar entregue">✓</button>` : (edit ? '<span class="sup-ic-vazio"></span>' : '')}
@@ -4712,7 +4714,7 @@ async function supRenderEnvios(panel) {
     atualizaSel();
     const cabSel = $('#en-sel-todos');
     if (cabSel) {
-      const vis = rows.filter(x => (x.item_tipo === 'equipamento' || x.item_exige_termo) && x.status !== 'devolvido' && !x.termo_id);
+      const vis = rows.filter(x => (x.item_tipo === 'equipamento' || x.item_exige_termo) && x.finalidade !== 'brinde' && x.status !== 'devolvido' && !x.termo_id);
       cabSel.disabled = !vis.length; cabSel.checked = vis.length > 0 && vis.every(x => SUP_TERMO_SEL.has(x.id));
       cabSel.onchange = () => { vis.forEach(x => { if (cabSel.checked) SUP_TERMO_SEL.add(x.id); else SUP_TERMO_SEL.delete(x.id); }); draw(); };
     }
@@ -4759,6 +4761,10 @@ async function supFormEnvio(itens, colaboradores) {
   const unids = await api('/api/suprimentos/unidades?estado=em_estoque');
   openModal('Registrar envio a funcionário', `
     ${fldSel('en-item', 'Item *', disp.map(i => ({ v: i.id, t: `${i.nome} — ${supNum(i.estoque_atual)} ${i.unidade} disp.` })), disp[0].id)}
+    <div class="form-row">
+      ${fldSel('en-fin', 'Tipo de saída', [{ v: '', t: 'Envio para uso do colaborador' }, { v: 'brinde', t: '🎁 Presente / brinde (sem devolução)' }], '')}
+      <div id="en-motivo-wrap" style="display:none">${fldSel('en-motivo', 'Ocasião *', [{ v: '', t: '— escolha —' }, ...SUP_BRINDE_MOTIVOS.map(x => ({ v: x, t: x }))], '')}</div>
+    </div>
     <div id="en-tam-wrap" style="display:none">${fldSel('en-tam', 'Tamanho *', [{ v: '', t: '— escolha —' }], '')}</div>
     <div id="en-unid-wrap" style="display:none">
       <div class="form-row">
@@ -4791,13 +4797,17 @@ async function supFormEnvio(itens, colaboradores) {
      { label: 'Registrar envio', cls: 'primary', onClick: async () => {
         try {
           const equip = (itens.find(i => i.id == $('#en-item').value) || {}).tipo === 'equipamento';
+          const brinde = $('#en-fin').value === 'brinde';
+          if (brinde && equip) return modalError('Brinde é só para material de consumo. Equipamento sai como envio, com nº de série e termo.');
+          if (brinde && !$('#en-motivo').value) return modalError('Escolha a ocasião do brinde.');
           if (equip && !$('#en-estado').value) return modalError('Escolha o estado do equipamento (Novo, Seminovo, Usado ou Recondicionado).');
           await api('/api/suprimentos/envios', { method: 'POST', body: {
             item_id: $('#en-item').value, numero_serie: equip ? $('#en-serie').value : null, patrimonio: equip ? $('#en-pat').value : null, linha_telefonica: supFone($('#en-linha').value), operadora: $('#en-operadora').value, quantidade: $('#en-qtd').value,
+            finalidade: brinde ? 'brinde' : undefined, motivo_brinde: brinde ? $('#en-motivo').value : undefined,
             colaborador_id: $('#en-colab').value, data: $('#en-data').value, forma_envio: $('#en-forma').value,
             codigo_rastreio: $('#en-rastreio').value, condicao_saida: $('#en-cond').value, estado_saida: equip ? $('#en-estado').value : undefined, notes: $('#en-notes').value,
             tamanho: $('#en-tam-wrap').style.display === 'none' ? undefined : $('#en-tam').value } });
-          closeModal(); toast(equip ? 'Envio registrado. Gere o termo de responsabilidade em Detalhes.' : 'Envio registrado.'); renderSuprimentos();
+          closeModal(); toast(brinde ? 'Brinde registrado: baixa definitiva no estoque.' : equip ? 'Envio registrado. Gere o termo de responsabilidade em Detalhes.' : 'Envio registrado.'); renderSuprimentos();
         } catch (e) { modalError(e.message); }
      }}]);
   const ajustar = () => {
@@ -4815,6 +4825,7 @@ async function supFormEnvio(itens, colaboradores) {
       $('#en-unid-hint').textContent = 'Digite o nº de série impresso no aparelho (o do modelo fica no cadastro do item). Ele fica registrado neste envio e no histórico do equipamento.';
     }
   };
+  $('#en-fin').onchange = () => { $('#en-motivo-wrap').style.display = $('#en-fin').value === 'brinde' ? '' : 'none'; };
   $('#en-item').onchange = ajustar;
   supMascararFone('en-linha');
   ajustar();
@@ -4837,7 +4848,7 @@ function supFormDevolucao(id) {
 
 // Ficha completa de um envio: tudo que foi registrado, mais o termo (PDF e anexo).
 function supDetalheEnvio(m, colaboradores) {
-  const edit = !READONLY, equip = m.item_tipo === 'equipamento', comTermo = equip || !!m.item_exige_termo;
+  const edit = !READONLY, equip = m.item_tipo === 'equipamento', comTermo = m.finalidade !== 'brinde' && (equip || !!m.item_exige_termo);
   const linha = (rot, val) => `<tr><td style="color:var(--muted);width:38%">${rot}</td><td><strong>${val}</strong></td></tr>`;
   const txt = v => (v == null || v === '') ? '—' : esc(v);
   const ST = { enviado: 'Enviado', entregue: 'Entregue', devolvido: 'Devolvido' };
@@ -4868,7 +4879,8 @@ function supDetalheEnvio(m, colaboradores) {
       ${m.termo_id ? linha('Termo único', supTermoNum(m.termo_id)) : ''}
       ${linha('Registrado por', txt(m.created_by_name))}
       <tr><td colspan="2">${supSecTitle('Situação')}</td></tr>
-      ${linha('Situação atual', ST[m.status] || txt(m.status))}
+      ${linha('Situação atual', m.finalidade === 'brinde' ? 'Brinde entregue (baixa definitiva, sem devolução)' : (ST[m.status] || txt(m.status)))}
+      ${m.finalidade === 'brinde' ? linha('Ocasião do brinde', txt(m.motivo_brinde)) : ''}
       ${linha('Entregue em', m.data_entrega ? brDate(m.data_entrega) : '—')}
       ${linha('Devolvido em', m.data_devolucao ? brDate(m.data_devolucao) : '—')}
       ${linha('Condição na devolução', txt(m.condicao_devolucao))}

@@ -423,3 +423,11 @@
 
 ### 2026-12-14 (ajuste) — texto da aba Benefícios na largura total
 - Pedido do Marcelo: o texto de introdução da aba Benefícios quebrava cedo; passa a acompanhar a largura (flex:1, sem max-width de 1100px; botão "+ Novo benefício" à direita; em telas estreitas volta a quebrar). Arquivos: public/app.js, public/styles.css, scripts/2026-12-14_beneficios_texto_largura.js.
+
+## 2026-12-15 — Suprimentos: saída como presente / brinde a funcionário
+- Solicitante: Marcelo. Objetivo: registrar corretamente as saídas de estoque entregues como presente/brinde (boas-vindas e similares), separadas dos envios de uso/custódia.
+- Decisão: em vez de nova origem de movimento (exigiria reescrever editar/excluir/lista), o envio ganha o campo "Tipo de saída" (envio para uso × presente/brinde) e a "Ocasião" (Boas-vindas, Aniversário, Reconhecimento / premiação, Datas comemorativas, Outro). Brinde: só material de consumo; baixa definitiva no estoque, status entregue, sem custódia, sem devolução e sem termo; fora do indicador "em custódia" e da trava de exclusão de item.
+- Ações: colunas finalidade e motivo_brinde em erp_estoque_movimentos; POST /api/suprimentos/envios valida e grava; lista mostra selo "🎁 Brinde" com a ocasião, filtro "Brinde" e detalhe com a ocasião.
+- Arquivos: supabase/migrations/2026-12-15-suprimentos-brinde.sql (NÃO executada); api/index.js; public/app.js; scripts/2026-12-15_suprimentos_brinde_aplicar.js.
+- Estado: commitado localmente, NÃO publicado (o resumo passaria a ler a coluna nova). Ordem: migração e depois push.
+- Pendente: autorização da migração; push; teste em produção.

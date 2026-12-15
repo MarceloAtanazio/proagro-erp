@@ -8692,7 +8692,7 @@ app.get('/api/suprimentos/colaboradores', requireAuth, SUP_VIEW, h(async (req, r
 
 app.get('/api/suprimentos/resumo', requireAuth, SUP_VIEW, h(async (req, res) => {
   const itens = await query(`${SUP_ESTOQUE_SELECT} WHERE i.ativo = true`);
-  const custodia = await query(`SELECT COALESCE(SUM(quantidade),0) AS q FROM erp_estoque_movimentos WHERE origem='envio' AND status <> 'devolvido'`);
+  const custodia = await query(`SELECT COALESCE(SUM(quantidade),0) AS q FROM erp_estoque_movimentos WHERE origem='envio' AND status <> 'devolvido' AND finalidade IS DISTINCT FROM 'brinde'`);
   res.json({
     totalItens: itens.length,
     valorEstoque: itens.reduce((s, i) => s + n(i.estoque_atual) * n(i.custo_medio), 0),
@@ -8802,7 +8802,7 @@ app.post('/api/suprimentos/itens/:id/excluir', requireAuth, SUP_EDIT, h(async (r
   const item = (await query('SELECT * FROM erp_estoque_itens WHERE id=$1', [req.params.id]))[0];
   if (!item) return res.status(404).json({ error: 'Item não encontrado.' });
   if (!item.ativo && /^\[Excluído/.test(String(item.notes || ''))) return res.status(409).json({ error: 'Este item já foi excluído.' });
-  const env = (await query("SELECT COUNT(*)::int AS n FROM erp_estoque_movimentos WHERE item_id=$1 AND origem='envio' AND status <> 'devolvido'", [item.id]))[0].n;
+  const env = (await query("SELECT COUNT(*)::int AS n FROM erp_estoque_movimentos WHERE item_id=$1 AND origem='envio' AND status <> 'devolvido' AND finalidade IS DISTINCT FROM 'brinde'", [item.id]))[0].n;
   const cust = (await query("SELECT COUNT(*)::int AS n FROM erp_estoque_unidades WHERE item_id=$1 AND estado='em_custodia'", [item.id]))[0].n;
   if (env > 0 || cust > 0) return res.status(409).json({ error: `Há ${Math.max(env, cust)} unidade(s) em custódia com colaboradores. Registre a devolução em "Envios a funcionários" antes de excluir.` });
   const movs = (await query('SELECT COUNT(*)::int AS n FROM erp_estoque_movimentos WHERE item_id=$1', [item.id]))[0].n;
@@ -8999,7 +8999,8 @@ async function unidadePorSerie(item, serie, patrimonio, userId, soExistente) {
   return { unidade: { id: r[0].id, item_id: item.id, numero_serie: serie, patrimonio, estado: 'em_estoque' } };
 }
 
-// Envio a colaborador: saída do estoque (checa saldo). Equipamento entra em custódia.
+const SUP_BRINDE_MOTIVOS = ['Boas-vindas', 'Aniversário', 'Reconhecimento / premiação', 'Datas comemorativas', 'Outro'];
+// Envio a colaborador: saída do estoque (checa saldo). Equipamento entra em custódia. Finalidade 'brinde' = presente: baixa definitiva, sem custódia, devolução nem termo.
 app.post('/api/suprimentos/envios', requireAuth, SUP_EDIT, h(async (req, res) => {
   const b = req.body;
   const item = (await query('SELECT * FROM erp_estoque_itens WHERE id=$1', [b.item_id]))[0];
@@ -9007,6 +9008,9 @@ app.post('/api/suprimentos/envios', requireAuth, SUP_EDIT, h(async (req, res) =>
   if (!b.colaborador_id) return res.status(400).json({ error: 'Selecione o colaborador destinatário.' });
   const colab = (await query('SELECT id FROM erp_colaboradores WHERE id=$1', [b.colaborador_id]))[0];
   if (!colab) return res.status(400).json({ error: 'Colaborador inválido.' });
+  const brinde = b.finalidade === 'brinde';
+  if (brinde && item.tipo === 'equipamento') return res.status(400).json({ error: 'Brinde é só para material de consumo. Equipamento sai como envio, com nº de série e termo.' });
+  if (brinde && !SUP_BRINDE_MOTIVOS.includes(b.motivo_brinde)) return res.status(400).json({ error: 'Escolha a ocasião do brinde.' });
   let qtd = Number(b.quantidade);
   // Equipamento sai por UNIDADE FÍSICA: é o número de série que permite
   // rastrear quem está com qual aparelho. Material de consumo só dá baixa.
@@ -9033,6 +9037,7 @@ app.post('/api/suprimentos/envios', requireAuth, SUP_EDIT, h(async (req, res) =>
      unidade ? unidade.id : null, sanitize(b.forma_envio), sanitize(b.codigo_rastreio), sanitize(b.condicao_saida),
      sanitize(b.linha_telefonica), sanitize(b.operadora), estadoSaida, tm.tamanho]);
   if (unidade) await query(`UPDATE erp_estoque_unidades SET estado='em_custodia' WHERE id=$1`, [unidade.id]);
+  if (brinde) await query("UPDATE erp_estoque_movimentos SET finalidade='brinde', motivo_brinde=$1, status='entregue', data_entrega=$2 WHERE id=$3", [b.motivo_brinde, data, mov[0].id]);
   res.json({ ok: true, id: mov[0].id });
 }));
 
