@@ -2339,3 +2339,4 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .p-rep-box .form-row { gap: 16px; }
 .p-rep-box label { white-space: nowrap; }
 .p-rep-box .p-rep-chk { flex-wrap: wrap; white-space: normal; }
+.via-item-row input[readonly] { background: #eef2ef; color: var(--muted, #5d6b63); cursor: not-allowed; }

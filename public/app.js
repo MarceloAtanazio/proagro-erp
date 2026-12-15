@@ -10180,6 +10180,9 @@ function viaRenderAluguelBlock() {
   const w = VIA_WIZ, box = $('#w3-aluguel-block');
   box.style.display = w.transporte.aluguel_carro ? '' : 'none';
   if (!w.transporte.aluguel_carro) { box.innerHTML = ''; return; }
+  // Modo "Carro" (beta): diária, nº de diárias e caução vêm do Direcionador de mobilidade e não podem ser alterados aqui.
+  const travaDir = typeof viaDirecionadorAtivo === 'function' && viaDirecionadorAtivo() && !!(w.dm && w.dm.carro);
+  const ro = travaDir ? ' readonly title="Preenchido pelo Direcionador de mobilidade"' : '';
   // Retirada/devolução por Estado + Município (não mais digitação livre): evita
   // erro de grafia e devolve um ponto que o cálculo de rota já sabe resolver,
   // do mesmo jeito que faz com os destinos da OT.
@@ -10197,12 +10200,12 @@ function viaRenderAluguelBlock() {
       <div class="via-item-row">
         <div class="field-row">
           ${fld(`al-locadora-${i}`, 'Locadora', 'text', a.locadora || '')}
-          <div class="field"><label for="al-diaria-${i}">Valor da diária (R$)</label><input id="al-diaria-${i}" type="text" inputmode="decimal" placeholder="0,00" value="${esc(a.valor_diaria || '')}"></div>
-          ${fld(`al-dias-${i}`, 'Nº de diárias', 'number', a.dias || 1, 'min="1"')}
+          <div class="field"><label for="al-diaria-${i}">Valor da diária (R$)</label><input id="al-diaria-${i}" type="text" inputmode="decimal" placeholder="0,00" value="${esc(a.valor_diaria || '')}"${ro}></div>
+          ${fld(`al-dias-${i}`, 'Nº de diárias', 'number', a.dias || 1, 'min="1"' + ro)}
         </div>
         <div class="field-row">
-          <div class="field"><label for="al-caucao-${i}">🔒 Caução da locadora (R$)</label><input id="al-caucao-${i}" type="text" inputmode="decimal" placeholder="0,00 (se não houver, deixe em branco)" value="${esc(a.caucao_valor || '')}"></div>
-          <p class="hint" style="align-self:end; margin:0 0 8px">Valor bloqueado ou pago na retirada do carro e devolvido pela locadora depois. Informe à parte da diária.</p>
+          <div class="field"><label for="al-caucao-${i}">🔒 Caução da locadora (R$)</label><input id="al-caucao-${i}" type="text" inputmode="decimal" placeholder="0,00 (se não houver, deixe em branco)" value="${esc(a.caucao_valor || '')}"${ro}></div>
+          <p class="hint" style="align-self:end; margin:0 0 8px">Valor bloqueado ou pago na retirada do carro e devolvido pela locadora depois. Informe à parte da diária.${travaDir ? '<br>🔒 Diária, nº de diárias e caução vêm do Direcionador de mobilidade e não podem ser alterados aqui.' : ''}</p>
         </div>
         ${temBase ? `<label class="check-chip" style="margin-bottom:10px"><input type="checkbox" id="al-localbase-${i}" ${a.local_base ? 'checked' : ''}> 🏠 Retirada e devolução ${w.complementar ? 'no local de partida' : 'na cidade-base'} (${esc(pp.municipio)}/${esc(pp.uf)})</label>` : ''}
         <div class="field-row">
@@ -10245,10 +10248,10 @@ function viaRenderAluguelBlock() {
         <div class="field-row">${fld(`al-estacqtd-${i}`, 'Estacionamento — Qtd.', 'number', a.estacionamento_qtd || 1, 'min="1"')}${fld(`al-estacvalor-${i}`, 'Valor unitário (R$)', 'number', a.estacionamento_valor || '', 'step="0.01" min="0"')}</div>
         <p style="font-weight:600">Total da diária: ${brl(viaNum(a.valor_diaria) * (Number(a.dias) || 0))}</p>
         ${viaNum(a.caucao_valor) > 0 ? `<p style="margin:-6px 0 10px; font-size:13px; color:var(--muted)">🔒 Caução: ${brl(viaNum(a.caucao_valor))} (devolvido pela locadora após a devolução do carro)</p>` : ''}
-        <button class="btn sm danger-ghost" data-rmaluguel="${i}" type="button">Remover aluguel</button>
+        ${travaDir ? '' : `<button class="btn sm danger-ghost" data-rmaluguel="${i}" type="button">Remover aluguel</button>`}
       </div>`;
     }).join('') || '<p class="hint">Nenhum aluguel adicionado ainda.</p>'}
-    <button class="btn" id="w3-add-aluguel" type="button">+ Adicionar aluguel</button>
+    <button class="btn" id="w3-add-aluguel" type="button"${travaDir ? ' style="display:none"' : ''}>+ Adicionar aluguel</button>
   </div>`;
   const campos = { locadora: 'locadora', dias: 'dias', retirada_data: 'retdata', devolucao_data: 'devdata', pedagio_valor: 'pedagio', estacionamento_qtd: 'estacqtd', estacionamento_valor: 'estacvalor' };
   w.transporte.alugueis.forEach((a, i) => {

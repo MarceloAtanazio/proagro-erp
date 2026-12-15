@@ -476,3 +476,9 @@
 - **Arquivos:** public/via-direcionador.js, public/app.js (viaWizStep3). Sem migração.
 - **Scripts:** scripts/2026-12-15_viaticos_carro_unico_aplicar.js + scripts/2026-12-15_viaticos_carro_unico_funcoes.txt. Verificação existente scripts/2026-11-18_verifica_direcionador_mobilidade.js: OK.
 - **Pendentes:** NÃO testado na tela (Chrome desconectado); Marcelo conferir o fluxo (carro locado, sem carro, avião + carro, desmarcar Carro). Caução 0,00 é aceito (campo só não pode ficar vazio).
+
+## 2026-12-15 — Viáticos (beta): diária, nº de diárias e caução do aluguel travados
+- **Solicitante:** Marcelo. **Objetivo:** ao cair em "Aluguel de Carro" pelo tile Carro, os 3 dados vêm do Direcionador e a pessoa não pode alterá-los.
+- **Ações:** no modo Carro (beta) os campos diária, nº de diárias e caução ficam somente leitura (fundo cinza, tooltip e aviso); botões de adicionar/remover aluguel somem (um único aluguel alimentado pelo Direcionador). Fora do beta nada muda.
+- **Arquivos:** public/app.js, public/styles.css. **Script:** scripts/2026-12-15_viaticos_aluguel_travado_aplicar.js.
+- **Pendentes:** Marcelo conferir na tela (não testado: Chrome desconectado).
