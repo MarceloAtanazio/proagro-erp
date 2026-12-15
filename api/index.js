@@ -7106,6 +7106,8 @@ function viaRecalcularPrevisao(b, colab, tud, complementar) {
     const diaria = String(a && a.valor_diaria || '').includes(',')
       ? Number(String(a.valor_diaria).replace(/\./g, '').replace(',', '.')) : Number(a && a.valor_diaria);
     add('aluguel_carro', (isFinite(diaria) ? diaria : 0) * (Number(a && a.dias) || 0));
+    const caucao = String(a && a.caucao_valor || '').includes(',') ? Number(String(a.caucao_valor).replace(/\./g, '').replace(',', '.')) : Number(a && a.caucao_valor);
+    add('caucao', isFinite(caucao) ? caucao : 0);
     add('combustivel', Number(a && a.combustivel_valor) || 0);
     add('pedagio', viaPedagioTotalServer(a));
     add('estacionamento', (Number(a && a.estacionamento_qtd) || 0) * (Number(a && a.estacionamento_valor) || 0));
@@ -8016,7 +8018,7 @@ app.get('/api/viaticos/solicitacoes/:id/despesas', requireAuth, requireViewAny([
 
 app.post('/api/viaticos/solicitacoes/:id/despesas', requireAuth, requireEdit('viaticos'), h(async (req, res) => {
   const b = req.body;
-  if (!['alimentacao', 'aluguel_carro', 'combustivel', 'estacionamento', 'hospedagem', 'outro', 'passagem_aviao', 'passagem_onibus', 'pedagio', 'taxi_uber', 'veiculo'].includes(b.categoria)) return res.status(400).json({ error: 'Categoria inválida.' });
+  if (!['alimentacao', 'aluguel_carro', 'caucao', 'combustivel', 'estacionamento', 'hospedagem', 'outro', 'passagem_aviao', 'passagem_onibus', 'pedagio', 'taxi_uber', 'veiculo'].includes(b.categoria)) return res.status(400).json({ error: 'Categoria inválida.' });
   if (!isDate(b.data)) return res.status(400).json({ error: 'Data inválida.' });
   const valor = Number(b.valor);
   if (!isFinite(valor) || valor <= 0) return res.status(400).json({ error: 'Valor deve ser maior que zero.' });
@@ -8036,7 +8038,7 @@ app.post('/api/viaticos/solicitacoes/:id/despesas', requireAuth, requireEdit('vi
 
 app.put('/api/viaticos/despesas/:id', requireAuth, requireEdit('viaticos'), h(async (req, res) => {
   const b = req.body;
-  if (!['alimentacao', 'aluguel_carro', 'combustivel', 'estacionamento', 'hospedagem', 'outro', 'passagem_aviao', 'passagem_onibus', 'pedagio', 'taxi_uber', 'veiculo'].includes(b.categoria)) return res.status(400).json({ error: 'Categoria inválida.' });
+  if (!['alimentacao', 'aluguel_carro', 'caucao', 'combustivel', 'estacionamento', 'hospedagem', 'outro', 'passagem_aviao', 'passagem_onibus', 'pedagio', 'taxi_uber', 'veiculo'].includes(b.categoria)) return res.status(400).json({ error: 'Categoria inválida.' });
   if (!isDate(b.data)) return res.status(400).json({ error: 'Data inválida.' });
   const valor = Number(b.valor);
   if (!isFinite(valor) || valor <= 0) return res.status(400).json({ error: 'Valor deve ser maior que zero.' });

@@ -448,3 +448,10 @@
 - **Solicitante:** Marcelo. **Objetivo:** textos do bloco "Repetir todo mês" quebravam/cortavam no modal estreito.
 - **Ações:** modal de novo título passa a 900px (opção wide, só na criação); rótulos do bloco sem quebra. **Arquivos:** public/app.js, public/styles.css. **Script:** scripts/2026-12-15_pagar_recorrencia_modal_largo.js.
 - **Pendentes:** Marcelo conferir visualmente.
+
+## 2026-12-15 — Viáticos: caução da locadora no aluguel de carro e no Direcionador
+- **Solicitante:** Marcelo. **Objetivo:** campo apartado para o colaborador informar o caução cobrado pela locadora, discriminado no resumo e na OT.
+- **Ações:** campo "Caução da locadora (R$)" em cada aluguel (etapa 3); soma no total solicitado em categoria própria "Caução (locadora)" (decisão do Marcelo: somar no total) com memória de cálculo, linha no resumo, coluna na tabela do resumo e no PDF da OT; categoria também disponível na prestação de contas (despesas). Direcionador de mobilidade (BETA): campo apartado só informativo (decisão: não altera custo nem opção indicada), exibido no resultado, no retrato salvo, na tela "Ver" da OT e no PDF.
+- **Arquivos:** public/app.js, public/via-direcionador.js, api/index.js (cálculo por categoria no servidor e lista de categorias de despesa). Sem migração (valor no JSON transporte_detalhes).
+- **Script:** scripts/2026-12-15_viaticos_caucao_aplicar.js.
+- **Pendentes:** conferir em uma solicitação real; OTs antigas não têm caução. Estorno/devolução do caução na prestação de contas segue manual (lançar a despesa na categoria Caução).

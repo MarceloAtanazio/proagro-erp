@@ -7475,6 +7475,7 @@ function viaCalcularCategoriaLocal(destinos, internacional) {
 const DESP_CAT_LABEL = {
   alimentacao: 'Alimentação',
   aluguel_carro: 'Aluguel de Carro',
+  caucao: 'Caução (locadora)',
   combustivel: 'Combustível',
   estacionamento: 'Estacionamento',
   hospedagem: 'Hospedagem',
@@ -9714,6 +9715,7 @@ function viaWizValidarEtapa3(t, colab, opcional) {
       if (!String(a.locadora || '').trim()) return { msg: `Aluguel ${n}: informe a locadora.` };
       if (!viaNumOk(a.valor_diaria)) return { msg: `Aluguel ${n}: informe o valor da diária.` };
       if (!viaNumOk(a.dias)) return { msg: `Aluguel ${n}: informe a quantidade de diárias.` };
+      if (String(a.caucao_valor || '').trim() && !(viaNum(a.caucao_valor) >= 0)) return { msg: `Aluguel ${n}: valor do caução inválido.` };
       if (!String(a.retirada_local || '').trim()) return { msg: `Aluguel ${n}: escolha o estado e o município de retirada.` };
       if (!a.retirada_data) return { msg: `Aluguel ${n}: informe a data de retirada.` };
       if (!String(a.devolucao_local || '').trim()) return { msg: `Aluguel ${n}: escolha o estado e o município de devolução.` };
@@ -10190,6 +10192,10 @@ function viaRenderAluguelBlock() {
           <div class="field"><label for="al-diaria-${i}">Valor da diária (R$)</label><input id="al-diaria-${i}" type="text" inputmode="decimal" placeholder="0,00" value="${esc(a.valor_diaria || '')}"></div>
           ${fld(`al-dias-${i}`, 'Nº de diárias', 'number', a.dias || 1, 'min="1"')}
         </div>
+        <div class="field-row">
+          <div class="field"><label for="al-caucao-${i}">🔒 Caução da locadora (R$)</label><input id="al-caucao-${i}" type="text" inputmode="decimal" placeholder="0,00 (se não houver, deixe em branco)" value="${esc(a.caucao_valor || '')}"></div>
+          <p class="hint" style="align-self:end; margin:0 0 8px">Valor bloqueado ou pago na retirada do carro e devolvido pela locadora depois. Informe à parte da diária.</p>
+        </div>
         ${temBase ? `<label class="check-chip" style="margin-bottom:10px"><input type="checkbox" id="al-localbase-${i}" ${a.local_base ? 'checked' : ''}> 🏠 Retirada e devolução ${w.complementar ? 'no local de partida' : 'na cidade-base'} (${esc(pp.municipio)}/${esc(pp.uf)})</label>` : ''}
         <div class="field-row">
           ${fldSel(`al-retuf-${i}`, 'Estado (retirada)', ufOpcoes, a.retirada_uf || '')}
@@ -10230,6 +10236,7 @@ function viaRenderAluguelBlock() {
           : 'Informe o pedágio de cada trecho na tabela acima: o total é somado automaticamente neste campo, que fica travado como a distância e o combustível. Para digitar o total à mão, marque "preencher manualmente".'}</p>
         <div class="field-row">${fld(`al-estacqtd-${i}`, 'Estacionamento — Qtd.', 'number', a.estacionamento_qtd || 1, 'min="1"')}${fld(`al-estacvalor-${i}`, 'Valor unitário (R$)', 'number', a.estacionamento_valor || '', 'step="0.01" min="0"')}</div>
         <p style="font-weight:600">Total da diária: ${brl(viaNum(a.valor_diaria) * (Number(a.dias) || 0))}</p>
+        ${viaNum(a.caucao_valor) > 0 ? `<p style="margin:-6px 0 10px; font-size:13px; color:var(--muted)">🔒 Caução: ${brl(viaNum(a.caucao_valor))} (devolvido pela locadora após a devolução do carro)</p>` : ''}
         <button class="btn sm danger-ghost" data-rmaluguel="${i}" type="button">Remover aluguel</button>
       </div>`;
     }).join('') || '<p class="hint">Nenhum aluguel adicionado ainda.</p>'}
@@ -10243,6 +10250,8 @@ function viaRenderAluguelBlock() {
     });
     const diariaInput = document.getElementById(`al-diaria-${i}`);
     if (diariaInput) diariaInput.oninput = () => { a.valor_diaria = diariaInput.value; };
+    const caucaoInput = document.getElementById(`al-caucao-${i}`);
+    if (caucaoInput) { caucaoInput.oninput = () => { a.caucao_valor = caucaoInput.value; }; caucaoInput.onblur = () => viaRenderAluguelBlock(); }
     diariaInput.onblur = () => viaRenderAluguelBlock(); // atualiza o "Total da diária" ao sair do campo
 
     // Estado → Município em cascata. `retirada_local` / `devolucao_local`
@@ -10347,7 +10356,7 @@ function viaRenderAluguelBlock() {
   box.querySelectorAll('[data-rmaluguel]').forEach(b => b.onclick = () => { w.transporte.alugueis.splice(Number(b.dataset.rmaluguel), 1); viaRenderAluguelBlock(); });
   $('#w3-add-aluguel').onclick = () => {
     w.transporte.alugueis.push({
-      locadora: '', valor_diaria: '', dias: 1,
+      locadora: '', valor_diaria: '', caucao_valor: '', dias: 1,
       local_base: false,
       retirada_uf: '', retirada_municipio: '', retirada_local: '', retirada_data: w.data_inicio, retirada_coord: null,
       devolucao_uf: '', devolucao_municipio: '', devolucao_local: '', devolucao_data: w.data_fim,
@@ -10425,6 +10434,7 @@ function viaWizStep4() {
   const aviaoTotal = w.transporte.aviao ? w.transporte.aviao_trechos.reduce((s, t) => s + (Number(t.valor) || 0), 0) : 0;
   const onibusTotal = w.transporte.onibus ? w.transporte.onibus_trechos.reduce((s, t) => s + (Number(t.valor) || 0), 0) : 0;
   const aluguelTotal = w.transporte.aluguel_carro ? w.transporte.alugueis.reduce((s, a) => s + viaNum(a.valor_diaria) * (Number(a.dias) || 0), 0) : 0;
+  const caucaoTotal = w.transporte.aluguel_carro ? w.transporte.alugueis.reduce((s, a) => s + viaNum(a.caucao_valor), 0) : 0;
   const combustivelTotal = (w.transporte.carro_proprio ? Number(w.transporte.carro_proprio_rota.combustivel_valor) || 0 : 0)
     + (w.transporte.aluguel_carro ? w.transporte.alugueis.reduce((s, a) => s + (Number(a.combustivel_valor) || 0), 0) : 0);
   const pedagioTotal = (w.transporte.carro_proprio ? viaPedagioTotal(w.transporte.carro_proprio_rota) : 0)
@@ -10434,7 +10444,7 @@ function viaWizStep4() {
   const taxiTotal = w.transporte.taxi_uber ? w.transporte.taxi_uber_corridas.reduce((s, t) => s + (Number(t.valor) || 0), 0) : 0;
 
   const linha = (emoji, label, valor) => `<div class="via-resumo-linha"><span>${emoji} ${label}</span><strong>${brl(valor)}</strong></div>`;
-  const total = totalHosp + totalAlim + aviaoTotal + onibusTotal + aluguelTotal + combustivelTotal + pedagioTotal + estacionamentoTotal + taxiTotal;
+  const total = totalHosp + totalAlim + aviaoTotal + onibusTotal + aluguelTotal + combustivelTotal + pedagioTotal + estacionamentoTotal + taxiTotal + caucaoTotal;
 
   c.innerHTML = `
     <div class="via-wiz-container">
@@ -10452,6 +10462,7 @@ function viaWizStep4() {
         ${combustivelTotal > 0 ? linha('⛽', 'Combustível (calculado na rota)', combustivelTotal) : ''}
         ${pedagioTotal > 0 ? linha('🛣️', 'Pedágio (informado na rota)', pedagioTotal) : ''}
         ${estacionamentoTotal > 0 ? linha('🅿️', 'Estacionamento', estacionamentoTotal) : ''}
+        ${caucaoTotal > 0 ? linha('🔒', 'Caução da locadora (devolvido após a devolução do carro)', caucaoTotal) : ''}
         ${w.transporte.taxi_uber ? linha('🚕', 'Táxi/Uber (soma das corridas)', taxiTotal) : ''}
         <div class="via-resumo-linha" style="border-top:2px solid var(--verde-700,#00783F); margin-top:10px; padding-top:12px; font-weight:700; font-size:15px">
           <span>Total previsto</span><span>${brl(total)}</span>
@@ -10477,6 +10488,7 @@ function viaComputeResumo(w) {
   if (w.transporte.onibus) add('passagem_onibus', w.transporte.onibus_trechos.reduce((s, t) => s + (Number(t.valor) || 0), 0));
   if (w.transporte.aluguel_carro) w.transporte.alugueis.forEach(a => {
     add('aluguel_carro', viaNum(a.valor_diaria) * (Number(a.dias) || 0));
+    add('caucao', viaNum(a.caucao_valor));
     add('combustivel', Number(a.combustivel_valor) || 0);
     add('pedagio', viaPedagioTotal(a));
     add('estacionamento', (Number(a.estacionamento_qtd) || 0) * (Number(a.estacionamento_valor) || 0));
@@ -10577,6 +10589,7 @@ function viaMemoriaCategorias(w, cat) {
     const qtd = blocos.reduce((s, b) => s + (Number(b.estacionamento_qtd) || 0), 0);
     m.estacionamento = `${qtd} diária(s) de estacionamento`;
   }
+  if (cat.caucao) m.caucao = 'Caução da locadora: bloqueado na retirada e devolvido após a devolução do carro';
   if (t.taxi_uber) m.taxi_uber = `${(t.taxi_uber_corridas || []).length} corrida(s)`;
   return m;
 }
@@ -10591,9 +10604,10 @@ function viaResumoTrechosHtml(titulo, trechos, campos) {
 function viaResumoAlugueisHtml(alugueis) {
   if (!alugueis.length) return '';
   return `<h4 style="margin:18px 0 8px">🚗 Aluguel de Carro</h4>
-    <div class="table-wrap"><table><thead><tr><th>Locadora</th><th>Retirada</th><th>Devolução</th><th class="num">Diária</th><th class="num">Dias</th><th class="num">Total</th></tr></thead>
+    <div class="table-wrap"><table><thead><tr><th>Locadora</th><th>Retirada</th><th>Devolução</th><th class="num">Diária</th><th class="num">Dias</th><th class="num">Total</th><th class="num">Caução</th></tr></thead>
     <tbody>${alugueis.map(a => `<tr><td>${esc(a.locadora || '—')}</td><td>${esc(a.retirada_local || '—')} (${brDate(a.retirada_data)})</td><td>${esc(a.devolucao_local || '—')} (${brDate(a.devolucao_data)})</td>
-    <td class="num">${brl(viaNum(a.valor_diaria))}</td><td class="num">${a.dias || 0}</td><td class="num">${brl(viaNum(a.valor_diaria) * (Number(a.dias) || 0))}</td></tr>`).join('')}</tbody></table></div>`;
+    <td class="num">${brl(viaNum(a.valor_diaria))}</td><td class="num">${a.dias || 0}</td><td class="num">${brl(viaNum(a.valor_diaria) * (Number(a.dias) || 0))}</td><td class="num">${viaNum(a.caucao_valor) > 0 ? brl(viaNum(a.caucao_valor)) : '—'}</td></tr>`).join('')}</tbody></table></div>
+    ${alugueis.some(a => viaNum(a.caucao_valor) > 0) ? '<p class="hint" style="margin:6px 0 0">🔒 O caução é bloqueado/pago na retirada e devolvido pela locadora depois; entra no total solicitado como adiantamento.</p>' : ''}`;
 }
 function viaResumoTaxiHtml(corridas) {
   return `<h4 style="margin:18px 0 8px">🚕 Táxi / Uber</h4>
@@ -11136,8 +11150,8 @@ async function viaGerarPDF(w, r, opts = {}) {
       w.transporte.aviao_trechos.map(t => [t.cia, t.numero_voo, t.origem, t.destino, brDate(t.data), t.saida, t.chegada, t.classe, brl(Number(t.valor) || 0)]));
     if (w.transporte.onibus && w.transporte.onibus_trechos.length) trechoTabela('Ônibus', ['Empresa', 'Origem', 'Destino', 'Data', 'Horário', 'Valor'],
       w.transporte.onibus_trechos.map(t => [t.empresa, t.origem, t.destino, brDate(t.data), t.horario, brl(Number(t.valor) || 0)]));
-    if (w.transporte.aluguel_carro && w.transporte.alugueis.length) trechoTabela('Aluguel de Carro', ['Locadora', 'Retirada', 'Devolução', 'Diária', 'Dias', 'Total'],
-      w.transporte.alugueis.map(a => [a.locadora, `${a.retirada_local} (${brDate(a.retirada_data)})`, `${a.devolucao_local} (${brDate(a.devolucao_data)})`, brl(viaNum(a.valor_diaria)), String(a.dias || 0), brl(viaNum(a.valor_diaria) * (Number(a.dias) || 0))]));
+    if (w.transporte.aluguel_carro && w.transporte.alugueis.length) trechoTabela('Aluguel de Carro', ['Locadora', 'Retirada', 'Devolução', 'Diária', 'Dias', 'Total', 'Caução (devolvido)'],
+      w.transporte.alugueis.map(a => [a.locadora, `${a.retirada_local} (${brDate(a.retirada_data)})`, `${a.devolucao_local} (${brDate(a.devolucao_data)})`, brl(viaNum(a.valor_diaria)), String(a.dias || 0), brl(viaNum(a.valor_diaria) * (Number(a.dias) || 0)), viaNum(a.caucao_valor) > 0 ? brl(viaNum(a.caucao_valor)) : '—']));
 
     // Trajeto completo da viagem (mapa + itinerário) — logo antes do detalhamento.
     y = await viaPdfTrajeto(doc, w, y, MARGIN, pageW, VERDE, VERDE_CLARO, CINZA);

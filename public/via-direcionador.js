@@ -54,6 +54,7 @@
     else linhas.push(`• Carro locado: ${moeda(r.locado.total)} (${r.locado.porCotacao ? 'valor cotado na locadora' : `${r.dias} diária${r.dias === 1 ? '' : 's'}`} ${moeda(r.locado.diarias)}; extras ${moeda(r.locado.extras)}; combustível ${moeda(r.locado.combustivel)}).`);
     linhas.push(r.semcarro ? '• Opção indicada: carro próprio, por não haver carro disponível para locação.'
       : `• Opção indicada: ${r.indicada === 'proprio' ? 'carro próprio' : 'carro locado'}, com economia de ${moeda(r.economia)}${r.economiaPct != null ? ` (${r.economiaPct.toFixed(1).replace('.', ',')}%)` : ''}.`);
+    if (num(p.caucao) > 0 && !r.semcarro) linhas.push(`• Caução da locadora: ${moeda(num(p.caucao))} (devolvido após a devolução do carro; não entra na comparação).`);
     if (r.kmEq != null) linhas.push(`• Quilometragem de equilíbrio: ${kmFmt(r.kmEq)} km (abaixo disso o carro próprio compensa; acima, o locado). Média desta viagem: ${kmFmt(r.kmDia)} km por dia.`);
     return linhas.join('\n');
   }
@@ -63,7 +64,7 @@
     if (!r || !r.pronto) return null;
     return { indicada: r.indicada, sem_carro: !!r.semcarro, km: Number(r.km.toFixed(1)), km_fonte: kmFonte === 'manual' ? 'manual' : 'auto', dias: r.dias, diaria: num(p.diaria), proprio_total: Number(r.proprio.total.toFixed(2)),
       locado_total: r.semcarro ? null : Number(r.locado.total.toFixed(2)), economia: r.economia != null ? Number(r.economia.toFixed(2)) : null, km_equilibrio: r.kmEq != null ? Number(r.kmEq.toFixed(1)) : null,
-      evidencia: !!evidenciaNome, evidencia_nome: evidenciaNome || null, calculado_em: quando || new Date().toISOString() };
+      caucao: num(p.caucao) > 0 && !r.semcarro ? num(p.caucao) : null, evidencia: !!evidenciaNome, evidencia_nome: evidenciaNome || null, calculado_em: quando || new Date().toISOString() };
   }
 
   // ---------------- tela (usa as globais de app.js) ----------------
@@ -82,8 +83,8 @@
     return f;
   }
   const chaveRota = () => { const w = VIA_WIZ, pp = typeof viaPontoPartida === 'function' ? viaPontoPartida(w) : {}; return JSON.stringify([pp.uf, pp.municipio, (w.destinos || []).map(d => [d.uf, d.municipio, d.endereco || ''])]); };
-  const entrada = () => { const w = VIA_WIZ, v = w.dm, q = parametros(); return { ini: w.data_inicio, fim: w.data_fim, diasManual: '', km: v.km, diaria: v.diaria, cotado: '', semcarro: v.semcarro, taxa: q.taxa, consProp: q.consProp, consLoc: q.consLoc, preco: q.preco, extras: q.extras }; };
-  const estadoInicial = () => ({ diaria: '', semcarro: false, km: '', kmFonte: '', kmChave: '', kmMsg: '', evidencia: null });
+  const entrada = () => { const w = VIA_WIZ, v = w.dm, q = parametros(); return { ini: w.data_inicio, fim: w.data_fim, diasManual: '', km: v.km, diaria: v.diaria, caucao: v.caucao, cotado: '', semcarro: v.semcarro, taxa: q.taxa, consProp: q.consProp, consLoc: q.consLoc, preco: q.preco, extras: q.extras }; };
+  const estadoInicial = () => ({ diaria: '', caucao: '', semcarro: false, km: '', kmFonte: '', kmChave: '', kmMsg: '', evidencia: null });
 
   function viaDirecionadorHtml() {
     if (!beta()) return '';
@@ -100,6 +101,7 @@
             <div class="field"><label for="dm-evid">Evidência (print ou cotação)</label>
               <div class="dm-anexo"><label class="btn sm" for="dm-evid">📎 Anexar</label><input id="dm-evid" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden><span id="dm-evid-nome" class="dm-evid-nome"></span></div></div>
           </div>
+          <div class="field" style="margin:4px 0 8px"><label for="dm-caucao">🔒 Caução da locadora (R$) <small style="color:var(--muted)">— informativo: não entra na comparação</small></label><input id="dm-caucao" type="text" inputmode="decimal" placeholder="0,00" value="${esc(v.caucao)}"></div>
           <label class="check-chip" style="margin:4px 0 6px"><input type="checkbox" id="dm-semcarro" ${v.semcarro ? 'checked' : ''}> Sem carro disponível para locação (nenhuma categoria)</label>
           <div id="dm-aviso"></div>
         </div>
@@ -167,6 +169,7 @@
         <div><span>Economia da opção indicada</span><b>${r.economia != null ? moeda(r.economia) : '—'}</b></div>
         <div title="Quilometragem em que as duas opções custam o mesmo: abaixo dela o carro próprio compensa; acima, o locado."><span>Quilometragem de equilíbrio</span><b>${r.kmEq != null ? kmFmt(r.kmEq) + ' km' : '—'}</b></div>
         <div><span>Média de km por dia</span><b>${kmFmt(r.kmDia)} km</b></div>
+        ${num(p.caucao) > 0 && !r.semcarro ? `<div title="Valor bloqueado/pago na retirada e devolvido pela locadora; não entra na comparação de custos."><span>Caução do carro locado</span><b>${moeda(num(p.caucao))}</b></div>` : ''}
       </div>
       <div class="dm-acoes"><button class="btn sm primary" id="dm-usar" type="button">Usar a opção indicada na solicitação</button></div>`;
     $('#dm-usar').onclick = () => {
@@ -183,6 +186,7 @@
     if (!beta() || !$('#via-dir')) return;
     const v = VIA_WIZ.dm;
     $('#dm-diaria').addEventListener('input', e => { v.diaria = e.target.value; desenhaEntrada(); desenha(); });
+    $('#dm-caucao').addEventListener('input', e => { v.caucao = e.target.value; desenha(); });
     $('#dm-semcarro').addEventListener('change', e => { v.semcarro = e.target.checked; desenhaEntrada(); desenha(); });
     $('#dm-evid').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -213,7 +217,7 @@
     openModal(`Direcionador de mobilidade — OT ${esc(s.ordem_trabalho || s.id)}`, `<p class="hint" style="margin-top:0">Cálculo feito no momento da solicitação (${d.calculado_em ? new Date(d.calculado_em).toLocaleString('pt-BR') : '—'}).</p>
       <div class="dm-ind" style="grid-template-columns:repeat(2,1fr)"><div><span>Indicada</span><b>${d.sem_carro ? 'Carro próprio (sem carro locado)' : d.indicada === 'locado' ? 'Carro locado' : 'Carro próprio'}</b></div><div><span>Economia</span><b>${d.economia != null ? brl(d.economia) : '—'}</b></div>
         <div><span>Carro próprio</span><b>${brl(d.proprio_total)}</b></div><div><span>Carro locado</span><b>${d.locado_total != null ? brl(d.locado_total) : '—'}</b></div>
-        <div><span>Quilometragem</span><b>${kmFmt(d.km)} km${d.km_fonte === 'manual' ? ' (informada à mão)' : ''}</b></div><div><span>Diária informada</span><b>${d.diaria ? brl(d.diaria) : '—'}</b></div></div>
+        <div><span>Quilometragem</span><b>${kmFmt(d.km)} km${d.km_fonte === 'manual' ? ' (informada à mão)' : ''}</b></div><div><span>Diária informada</span><b>${d.diaria ? brl(d.diaria) : '—'}</b></div>${d.caucao ? `<div><span>Caução da locadora</span><b>${brl(d.caucao)}</b></div>` : ''}</div>
       <p style="font-size:13px;margin:10px 0 0">${d.evidencia ? `Evidência anexada: <b>${esc(d.evidencia_nome || '')}</b>.` : 'Nenhuma evidência foi anexada.'}</p>`,
       [{ label: 'Fechar', onClick: closeModal }, ...(d.evidencia ? [{ label: '📎 Ver evidência', cls: 'primary', onClick: () => openAttachments('viatico_cotacao', s.id, `Evidência — OT ${s.ordem_trabalho || s.id}`) }] : [])]);
   }
@@ -242,6 +246,7 @@
       ['Economia da opção indicada', d.economia != null ? brl(d.economia) : '—'],
       ['Carro próprio', brl(d.proprio_total)],
       ['Carro locado', d.locado_total != null ? brl(d.locado_total) + (d.diaria ? ' (diária informada: ' + brl(d.diaria) + ' x ' + d.dias + ' dia(s))' : '') : 'sem carro disponível para locação'],
+      ...(d.caucao ? [['Caução da locadora', brl(d.caucao) + ' (devolvido após a devolução do carro; não entra na comparação)']] : []),
       ['Quilometragem', kmFmt(d.km) + ' km' + (d.km_fonte === 'manual' ? ' — INFORMADA À MÃO (o cálculo automático da rota falhou)' : ' — calculada pela rota dos municípios')]
     ];
     doc.autoTable({ startY: y, margin: { left: MARGIN, right: MARGIN }, body: linhas, theme: 'grid', styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.5, textColor: [40, 46, 42] }, columnStyles: { 0: { fontStyle: 'bold', fillColor: VERDE_CLARO, cellWidth: 52 } } });
