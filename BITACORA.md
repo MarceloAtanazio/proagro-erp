@@ -482,3 +482,6 @@
 - **Ações:** no modo Carro (beta) os campos diária, nº de diárias e caução ficam somente leitura (fundo cinza, tooltip e aviso); botões de adicionar/remover aluguel somem (um único aluguel alimentado pelo Direcionador). Fora do beta nada muda.
 - **Arquivos:** public/app.js, public/styles.css. **Script:** scripts/2026-12-15_viaticos_aluguel_travado_aplicar.js.
 - **Pendentes:** Marcelo conferir na tela (não testado: Chrome desconectado).
+
+## 2026-12-15 — Aluguel de carro: layout do campo de caução
+- **Solicitante:** Marcelo (título quebrado e texto largo). **Ação:** caução na mesma linha de locadora, diária e nº de diárias (título curto "🔒 Caução (R$)", sem quebra) e uma nota curta única abaixo. **Arquivos:** public/app.js, public/styles.css. **Script:** scripts/2026-12-15_viaticos_aluguel_caucao_layout.js. **Pendentes:** Marcelo conferir na tela.

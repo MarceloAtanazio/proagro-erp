@@ -10202,11 +10202,9 @@ function viaRenderAluguelBlock() {
           ${fld(`al-locadora-${i}`, 'Locadora', 'text', a.locadora || '')}
           <div class="field"><label for="al-diaria-${i}">Valor da diária (R$)</label><input id="al-diaria-${i}" type="text" inputmode="decimal" placeholder="0,00" value="${esc(a.valor_diaria || '')}"${ro}></div>
           ${fld(`al-dias-${i}`, 'Nº de diárias', 'number', a.dias || 1, 'min="1"' + ro)}
+          <div class="field"><label for="al-caucao-${i}" style="white-space:nowrap">🔒 Caução (R$)</label><input id="al-caucao-${i}" type="text" inputmode="decimal" placeholder="0,00" value="${esc(a.caucao_valor || '')}"${ro}></div>
         </div>
-        <div class="field-row">
-          <div class="field"><label for="al-caucao-${i}">🔒 Caução da locadora (R$)</label><input id="al-caucao-${i}" type="text" inputmode="decimal" placeholder="0,00 (se não houver, deixe em branco)" value="${esc(a.caucao_valor || '')}"${ro}></div>
-          <p class="hint" style="align-self:end; margin:0 0 8px">Valor bloqueado ou pago na retirada do carro e devolvido pela locadora depois. Informe à parte da diária.${travaDir ? '<br>🔒 Diária, nº de diárias e caução vêm do Direcionador de mobilidade e não podem ser alterados aqui.' : ''}</p>
-        </div>
+        <p class="hint via-aluguel-nota">${travaDir ? '🔒 Diária, nº de diárias e caução vêm do Direcionador de mobilidade e não podem ser alterados aqui. ' : ''}Caução: valor bloqueado ou pago na retirada e devolvido pela locadora depois.</p>
         ${temBase ? `<label class="check-chip" style="margin-bottom:10px"><input type="checkbox" id="al-localbase-${i}" ${a.local_base ? 'checked' : ''}> 🏠 Retirada e devolução ${w.complementar ? 'no local de partida' : 'na cidade-base'} (${esc(pp.municipio)}/${esc(pp.uf)})</label>` : ''}
         <div class="field-row">
           ${fldSel(`al-retuf-${i}`, 'Estado (retirada)', ufOpcoes, a.retirada_uf || '')}
