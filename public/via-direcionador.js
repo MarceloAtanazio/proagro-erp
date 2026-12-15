@@ -84,7 +84,7 @@
   }
   const chaveRota = () => { const w = VIA_WIZ, pp = typeof viaPontoPartida === 'function' ? viaPontoPartida(w) : {}; return JSON.stringify([pp.uf, pp.municipio, (w.destinos || []).map(d => [d.uf, d.municipio, d.endereco || ''])]); };
   const entrada = () => { const w = VIA_WIZ, v = w.dm, q = parametros(); return { ini: w.data_inicio, fim: w.data_fim, diasManual: '', km: v.km, diaria: v.diaria, caucao: v.caucao, cotado: '', semcarro: v.semcarro, taxa: q.taxa, consProp: q.consProp, consLoc: q.consLoc, preco: q.preco, extras: q.extras }; };
-  const estadoInicial = () => ({ diaria: '', caucao: '', semcarro: false, km: '', kmFonte: '', kmChave: '', kmMsg: '', evidencia: null });
+  const estadoInicial = () => ({ carro: false, escolha: null, nota: '', diaria: '', caucao: '', semcarro: false, km: '', kmFonte: '', kmChave: '', kmMsg: '', evidencia: null });
 
   function viaDirecionadorHtml() {
     if (!beta()) return '';
@@ -96,14 +96,17 @@
         <div class="via-dir-in">
           <div class="dm-info" id="dm-periodo"></div>
           <div class="dm-kmbox" id="dm-kmbox"></div>
-          <div class="dm-diaria-row">
-            <div class="field"><label for="dm-diaria">Custo da diária do carro locado (R$)</label><input id="dm-diaria" type="text" inputmode="decimal" placeholder="0,00" value="${esc(v.diaria)}"></div>
-            <div class="field"><label for="dm-evid">Evidência (print ou cotação)</label>
+          <div id="dm-bloco-loc"><div class="dm-diaria-row">
+            <div class="field"><label for="dm-diaria">Custo da diária do carro locado (R$) *</label><input id="dm-diaria" type="text" inputmode="decimal" placeholder="0,00" value="${esc(v.diaria)}"></div>
+            <div class="field"><label for="dm-evid">Evidência (print ou cotação) *</label>
               <div class="dm-anexo"><label class="btn sm" for="dm-evid">📎 Anexar</label><input id="dm-evid" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden><span id="dm-evid-nome" class="dm-evid-nome"></span></div></div>
           </div>
-          <div class="field" style="margin:4px 0 8px"><label for="dm-caucao">🔒 Caução da locadora (R$) <small style="color:var(--muted)">— informativo: não entra na comparação</small></label><input id="dm-caucao" type="text" inputmode="decimal" placeholder="0,00" value="${esc(v.caucao)}"></div>
+          <div class="field" style="margin:4px 0 8px"><label for="dm-caucao">🔒 Caução da locadora (R$) * <small style="color:var(--muted)">— não entra na comparação; vai para o aluguel se o locado for a opção (digite 0,00 se não houver)</small></label><input id="dm-caucao" type="text" inputmode="decimal" placeholder="0,00" value="${esc(v.caucao)}"></div>
+          </div>
+          <div id="dm-bloco-sem" style="display:none"><div class="alert-item warn" style="margin:4px 0 10px">🚫 <strong>Sem carro disponível para locação.</strong> Anexe o print ou a cotação que comprova a indisponibilidade em todas as categorias da locadora.<div class="dm-anexo" style="margin-top:8px"><label class="btn sm" for="dm-evid2">📎 Anexar evidência</label><input id="dm-evid2" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden><span id="dm-evid2-nome" class="dm-evid-nome"></span></div></div></div>
           <label class="check-chip" style="margin:4px 0 6px"><input type="checkbox" id="dm-semcarro" ${v.semcarro ? 'checked' : ''}> Sem carro disponível para locação (nenhuma categoria)</label>
           <div id="dm-aviso"></div>
+          <div id="dm-nota"></div>
         </div>
         <div class="via-dir-out" id="dm-res"></div>
       </div>
@@ -124,9 +127,16 @@
     const nome = $('#dm-evid-nome');
     nome.innerHTML = v.evidencia ? `<span class="dm-chip">📄 ${esc(v.evidencia.name)}<button type="button" id="dm-evid-x" title="Remover a evidência" aria-label="Remover a evidência">✕</button></span>` : '<span class="dm-sem">nenhum arquivo</span>';
     const x = $('#dm-evid-x'); if (x) x.onclick = () => { v.evidencia = null; $('#dm-evid').value = ''; desenhaEntrada(); desenha(); };
-    const falta = faltas(), av = $('#dm-aviso'), pedeEvid = (num(v.diaria) > 0 || v.semcarro) && !v.evidencia;
+    const falta = faltas(), av = $('#dm-aviso'), pedeEvid = num(v.diaria) > 0 && !v.semcarro && !v.evidencia;
     av.innerHTML = (falta.length ? `<div class="alert-item late">⚠️ Não dá para calcular: ${esc(falta.join('; '))}.</div>` : '')
       + (pedeEvid ? `<div class="alert-item warn">📎 Anexe a evidência ${v.semcarro ? '(print da indisponibilidade de carro)' : '(print ou cotação da diária)'} para a coordenação conferir.</div>` : '');
+    const sem = !!v.semcarro, bl = $('#dm-bloco-loc'), bs = $('#dm-bloco-sem');
+    if (bl) bl.style.display = sem ? 'none' : ''; if (bs) bs.style.display = sem ? '' : 'none';
+    const n2 = $('#dm-evid2-nome');
+    if (n2) {
+      n2.innerHTML = nome.innerHTML.replace('id="dm-evid-x"', 'id="dm-evid-x2"');
+      const x2 = $('#dm-evid-x2'); if (x2) x2.onclick = () => { v.evidencia = null; $('#dm-evid').value = ''; $('#dm-evid2').value = ''; desenhaEntrada(); desenha(); };
+    }
   }
 
   // Distância pela rota dos municípios da solicitação; refaz só quando partida ou destinos mudam (ou a pessoa pede).
@@ -151,6 +161,7 @@
     const v = VIA_WIZ.dm, box = $('#dm-res'); if (!box) return;
     const p = entrada(), r = viaDirecionadorCalc(p);
     const falta = faltas();
+    decidir(r, falta); notaEscolha();
     if (falta.length || !r.pronto) {
       box.innerHTML = `<div class="dm-espera"><b>${falta.length ? 'Faltam dados do cadastro' : v.kmFonte === 'calculando' ? 'Calculando…' : 'Aguardando dados'}</b><span>${falta.length ? esc(falta.join('; ')) + '.' : num(v.km) > 0 ? 'Informe o custo da diária (ou marque que não há carro disponível).' : 'Aguardando a distância da rota.'}</span></div>`;
       return;
@@ -171,12 +182,93 @@
         <div><span>Média de km por dia</span><b>${kmFmt(r.kmDia)} km</b></div>
         ${num(p.caucao) > 0 && !r.semcarro ? `<div title="Valor bloqueado/pago na retirada e devolvido pela locadora; não entra na comparação de custos."><span>Caução do carro locado</span><b>${moeda(num(p.caucao))}</b></div>` : ''}
       </div>
-      <div class="dm-acoes"><button class="btn sm primary" id="dm-usar" type="button">Usar a opção indicada na solicitação</button></div>`;
-    $('#dm-usar').onclick = () => {
-      const marca = (id, on) => { const el = $('#' + id); if (el && el.checked !== on) el.click(); return el; };
-      if (ind === 'proprio') { marca('w3-aluguel', false); const el = marca('w3-proprio', true); toast(el && !el.checked ? 'O carro próprio não pôde ser marcado: confira a documentação do colaborador (CNH, CRLV e seguro).' : 'Carro próprio marcado na solicitação.'); }
-      else { marca('w3-proprio', false); const el = marca('w3-aluguel', true); toast(el && !el.checked ? 'O aluguel de carro não pôde ser marcado: confira a documentação do colaborador.' : 'Aluguel de carro marcado na solicitação.'); }
-    };
+      `;
+  }
+
+  // ---------- etapa Transporte com tile único "Carro" (só no beta): o Direcionador abre ao marcar "Carro" e a opção indicada é aplicada sozinha ----------
+  const viaDirecionadorAtivo = () => beta();
+  function viaDirecionadorEstado(w) {
+    w = w || VIA_WIZ;
+    const v = w.dm || (w.dm = estadoInicial());
+    if (w.transporte && (w.transporte.aluguel_carro || w.transporte.carro_proprio)) v.carro = true;   // rascunho antigo com carro marcado
+    return v;
+  }
+  function viaDirecionadorMontar() {
+    const slot = $('#via-dir-slot'); if (!slot) { viaDirecionadorLigar(); return; }
+    const v = viaDirecionadorEstado();
+    if (!beta() || !v.carro) { slot.innerHTML = ''; return; }
+    slot.innerHTML = viaDirecionadorHtml();
+    viaDirecionadorLigar();
+  }
+  function viaDirecionadorDefinirCarro(on) {
+    const w = VIA_WIZ, v = viaDirecionadorEstado(w);
+    v.carro = !!on;
+    if (!on) {
+      w.transporte.aluguel_carro = false; w.transporte.carro_proprio = false; v.escolha = null; v.nota = '';
+      ['w3-aluguel', 'w3-proprio'].forEach(id => { const el = document.getElementById(id); if (el) el.checked = false; });
+      viaRenderAluguelBlock(); viaRenderProprioBlock(); viaAplicarTravasTransporte();
+    }
+    viaDirecionadorMontar();
+  }
+  // Decide qual carro vale (indicada pelo custo; sem carro disponível = próprio; com avião/ônibus/táxi só o locado combina) e aplica na solicitação.
+  function decidir(r, falta) {
+    const w = VIA_WIZ, v = w.dm, t = w.transporte;
+    if (!v || !v.carro) return;
+    const completo = !falta.length && r.pronto && num(v.km) > 0 &&
+      (v.semcarro ? !!v.evidencia : (num(v.diaria) > 0 && !!v.evidencia && String(v.caucao == null ? '' : v.caucao).trim() !== ''));
+    let alvo = null, nota = '';
+    if (completo) {
+      alvo = v.semcarro ? 'proprio' : r.indicada;
+      const outros = t.aviao || t.onibus || t.taxi_uber;
+      if (outros && alvo === 'proprio') {
+        if (v.semcarro) { alvo = null; nota = 'Sem carro para locação, o carro próprio é a única opção, mas ele não combina com avião, ônibus ou táxi/Uber. Desmarque o outro transporte ou revise a indisponibilidade.'; }
+        else { alvo = 'locado'; nota = 'Como há outro transporte marcado (avião, ônibus ou táxi/Uber), o carro próprio não pode ser combinado: foi aplicado o carro locado.'; }
+      }
+      if (alvo) {
+        const trav = viaTravasDocumentacao(), k = alvo === 'proprio' ? 'carro_proprio' : 'aluguel_carro', outroK = alvo === 'proprio' ? 'aluguel_carro' : 'carro_proprio';
+        if (trav[k]) {
+          const outroOk = !v.semcarro && !trav[outroK] && !(t.aviao || t.onibus || t.taxi_uber ? outroK === 'carro_proprio' : false);
+          if (outroOk) { nota = (alvo === 'proprio' ? 'O carro próprio não está liberado (' + trav[k].join('; ') + ')' : 'O aluguel de carro não está liberado (' + trav[k].join('; ') + ')') + ': foi aplicada a outra opção.'; alvo = alvo === 'proprio' ? 'locado' : 'proprio'; }
+          else { nota = 'Esta opção não está liberada pela documentação do colaborador: ' + trav[k].join('; ') + '.'; alvo = null; }
+        }
+      }
+    }
+    v.escolha = alvo; v.nota = nota;
+    const querProp = alvo === 'proprio', querAlu = alvo === 'locado';
+    if (!!t.carro_proprio !== querProp || !!t.aluguel_carro !== querAlu) {
+      t.carro_proprio = querProp; t.aluguel_carro = querAlu;
+      const cp = document.getElementById('w3-proprio'), ca = document.getElementById('w3-aluguel');
+      if (cp) cp.checked = querProp; if (ca) ca.checked = querAlu;
+      viaRenderAluguelBlock(); viaRenderProprioBlock(); viaAplicarTravasTransporte();
+      if (querAlu && !t.alugueis.length && $('#w3-add-aluguel')) $('#w3-add-aluguel').onclick();
+    }
+    if (querAlu && t.alugueis.length) {
+      const a = t.alugueis[0], dias = r.dias > 0 ? r.dias : a.dias;
+      if (String(a.valor_diaria) !== String(v.diaria) || String(a.caucao_valor || '') !== String(v.caucao || '') || Number(a.dias) !== Number(dias)) {
+        a.valor_diaria = v.diaria; a.caucao_valor = v.caucao; a.dias = dias; viaRenderAluguelBlock();
+      }
+    }
+  }
+  function notaEscolha() {
+    const el = $('#dm-nota'), v = VIA_WIZ.dm; if (!el || !v) return;
+    const nome = v.escolha === 'proprio' ? 'carro próprio' : v.escolha === 'locado' ? 'carro locado' : '';
+    el.innerHTML = (nome ? `<div class="alert-item ok">✅ Opção aplicada na solicitação: <strong>${nome}</strong>. Preencha abaixo os dados ${v.escolha === 'locado' ? 'do aluguel (locadora, retirada e devolução)' : 'do carro próprio'}.</div>` : '')
+      + (v.nota ? `<div class="alert-item warn">${esc(v.nota)}</div>` : '');
+  }
+  // Antes de avançar: o carro só passa com diária + evidência + caução, ou com "sem carro disponível" + evidência.
+  function viaDirecionadorValidar() {
+    if (!beta()) return null;
+    const v = VIA_WIZ.dm; if (!v || !v.carro) return null;
+    const f = faltas(); if (f.length) return 'Direcionador de mobilidade: ' + f.join('; ') + '.';
+    if (!(num(v.km) > 0)) return 'Aguarde o cálculo da distância (ou informe a quilometragem à mão) no Direcionador de mobilidade.';
+    if (v.semcarro) { if (!v.evidencia) return 'Anexe a evidência de que não há carro disponível para locação.'; }
+    else {
+      if (!(num(v.diaria) > 0)) return 'Informe o custo da diária do carro locado.';
+      if (!v.evidencia) return 'Anexe a evidência (print ou cotação) da diária.';
+      if (!String(v.caucao == null ? '' : v.caucao).trim()) return 'Informe o caução da locadora (digite 0,00 se não houver).';
+    }
+    if (!v.escolha) return v.nota || 'Complete o Direcionador de mobilidade para definir o carro da viagem.';
+    return null;
   }
 
   function lerArquivo(file) {
@@ -187,14 +279,15 @@
     const v = VIA_WIZ.dm;
     $('#dm-diaria').addEventListener('input', e => { v.diaria = e.target.value; desenhaEntrada(); desenha(); });
     $('#dm-caucao').addEventListener('input', e => { v.caucao = e.target.value; desenha(); });
-    $('#dm-semcarro').addEventListener('change', e => { v.semcarro = e.target.checked; desenhaEntrada(); desenha(); });
-    $('#dm-evid').addEventListener('change', async e => {
+    $('#dm-semcarro').addEventListener('change', e => { v.semcarro = e.target.checked; v.evidencia = null; $('#dm-evid').value = ''; $('#dm-evid2').value = ''; desenhaEntrada(); desenha(); });
+    const aoAnexar = async e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
       if (!TIPOS_EVID.includes(f.type)) { e.target.value = ''; return toast('Formato não permitido: envie PDF, PNG, JPG ou WEBP.'); }
       if (f.size > MAX_EVID) { e.target.value = ''; return toast('Arquivo acima de 3 MB.'); }
       try { v.evidencia = { name: f.name, mime: f.type, size: f.size, data: await lerArquivo(f) }; } catch (err) { return toast(err.message); }
-      desenhaEntrada();
-    });
+      desenhaEntrada(); desenha();
+    };
+    $('#dm-evid').addEventListener('change', aoAnexar); $('#dm-evid2').addEventListener('change', aoAnexar);
     desenhaEntrada(); desenha(); calcularKm(false);
   }
 
@@ -281,6 +374,7 @@
     return { total: Math.round(total * 100) / 100, ots, comRetrato, porColaborador: [...por.values()].sort((a, b) => b.economia - a.economia) };
   }
   if (typeof window !== 'undefined') {
+    window.viaDirecionadorAtivo = viaDirecionadorAtivo; window.viaDirecionadorEstado = viaDirecionadorEstado; window.viaDirecionadorMontar = viaDirecionadorMontar; window.viaDirecionadorDefinirCarro = viaDirecionadorDefinirCarro; window.viaDirecionadorValidar = viaDirecionadorValidar;
     window.viaDirecionadorHtml = viaDirecionadorHtml; window.viaDirecionadorLigar = viaDirecionadorLigar; window.viaDirecionadorPreEnvio = viaDirecionadorPreEnvio;
     window.viaDirecionadorPosEnvio = viaDirecionadorPosEnvio; window.viaDirecionadorVer = viaDirecionadorVer;
     window.viaDirecionadorCalc = viaDirecionadorCalc; window.viaDirecionadorResumo = viaDirecionadorResumo; window.viaDirecionadorSnapshot = viaDirecionadorSnapshot; window.viaEconomiaDirecionador = viaEconomiaDirecionador; window.viaDirecionadorPdf = viaDirecionadorPdf; window.viaDirecionadorEvidenciaSalva = viaDirecionadorEvidenciaSalva;

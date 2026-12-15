@@ -10033,10 +10033,14 @@ function viaWizStep3() {
   const travasDoc = viaGarantirTransportePermitido();
   const av = viaAvaliarDocumentacao(w.colab);
   const avisoDoc = viaPainelDocumentacao(av, { contexto: 'wizard' });
+  // Beta: um único tile "Carro" (abre o Direcionador de mobilidade, que decide entre próprio e locado).
+  const modoCarro = typeof viaDirecionadorAtivo === 'function' && viaDirecionadorAtivo();
+  if (modoCarro) viaDirecionadorEstado(w);
+  const trDoc = viaTravasDocumentacao(), carroBloq = !!(trDoc.carro_proprio && trDoc.aluguel_carro);
   c.innerHTML = `
     <div class="via-wiz-container-wide">
       ${viaWizProgress(3)}
-      ${typeof viaDirecionadorHtml === 'function' ? viaDirecionadorHtml() : ''}
+      <div id="via-dir-slot"></div>
       <div class="via-wiz-2col">
         <div class="card">
           <h3 style="margin-bottom:6px">Transporte</h3>
@@ -10046,8 +10050,9 @@ function viaWizStep3() {
           <div class="via-transport-grid">
             <label class="via-transport-tile"><input type="checkbox" id="w3-aviao" ${w.transporte.aviao ? 'checked' : ''}><span class="vt-icon">✈️</span><span class="vt-name">Avião</span></label>
             <label class="via-transport-tile"><input type="checkbox" id="w3-onibus" ${w.transporte.onibus ? 'checked' : ''}><span class="vt-icon">🚌</span><span class="vt-name">Ônibus</span></label>
-            <label class="via-transport-tile"><input type="checkbox" id="w3-aluguel" ${w.transporte.aluguel_carro ? 'checked' : ''}><span class="vt-icon">🚗</span><span class="vt-name">Aluguel de Carro</span></label>
-            <label class="via-transport-tile"><input type="checkbox" id="w3-proprio" ${w.transporte.carro_proprio ? 'checked' : ''}><span class="vt-icon">🚙</span><span class="vt-name">Carro Próprio</span></label>
+            ${modoCarro ? `<label class="via-transport-tile${carroBloq ? ' disabled' : ''}" ${carroBloq ? `title="Indisponível — ${esc([...(trDoc.carro_proprio || []), ...(trDoc.aluguel_carro || [])].join('; '))}."` : ''}><input type="checkbox" id="w3-carro" ${w.dm && w.dm.carro ? 'checked' : ''} ${carroBloq ? 'disabled' : ''}><span class="vt-icon">🚗</span><span class="vt-name">Carro</span></label>
+            <input type="checkbox" id="w3-aluguel" hidden ${w.transporte.aluguel_carro ? 'checked' : ''}><input type="checkbox" id="w3-proprio" hidden ${w.transporte.carro_proprio ? 'checked' : ''}>` : `<label class="via-transport-tile"><input type="checkbox" id="w3-aluguel" ${w.transporte.aluguel_carro ? 'checked' : ''}><span class="vt-icon">🚗</span><span class="vt-name">Aluguel de Carro</span></label>
+            <label class="via-transport-tile"><input type="checkbox" id="w3-proprio" ${w.transporte.carro_proprio ? 'checked' : ''}><span class="vt-icon">🚙</span><span class="vt-name">Carro Próprio</span></label>`}
             <label class="via-transport-tile"><input type="checkbox" id="w3-taxiuber" ${w.transporte.taxi_uber ? 'checked' : ''}><span class="vt-icon">🚕</span><span class="vt-name">Táxi / Uber</span></label>
           </div>
           <div id="w3-aviao-block"></div>
@@ -10067,15 +10072,18 @@ function viaWizStep3() {
 
   viaRenderAviaoBlock(); viaRenderOnibusBlock(); viaRenderAluguelBlock(); viaRenderProprioBlock(); viaRenderTaxiUberBlock();
   viaAplicarTravasTransporte();
-  if (typeof viaDirecionadorLigar === 'function') viaDirecionadorLigar();
+  if (typeof viaDirecionadorMontar === 'function') viaDirecionadorMontar();
 
   $('#w3-aviao').onchange = e => { w.transporte.aviao = e.target.checked; viaRenderAviaoBlock(); viaAplicarTravasTransporte(); viaAtualizarVisibilidadeUsoLocal(); };
   $('#w3-onibus').onchange = e => { w.transporte.onibus = e.target.checked; viaRenderOnibusBlock(); viaAplicarTravasTransporte(); };
   $('#w3-aluguel').onchange = e => { w.transporte.aluguel_carro = e.target.checked; viaRenderAluguelBlock(); viaAplicarTravasTransporte(); };
   $('#w3-proprio').onchange = e => { w.transporte.carro_proprio = e.target.checked; viaRenderProprioBlock(); viaAplicarTravasTransporte(); };
-  $('#w3-taxiuber').onchange = e => { w.transporte.taxi_uber = e.target.checked; viaRenderTaxiUberBlock(); viaAplicarTravasTransporte(); };
+  $('#w3-taxiuber').onchange = e => { w.transporte.taxi_uber = e.target.checked; viaRenderTaxiUberBlock(); viaAplicarTravasTransporte(); if (modoCarro && typeof viaDirecionadorMontar === 'function' && w.dm && w.dm.carro) viaDirecionadorMontar(); };
+  ['w3-aviao', 'w3-onibus'].forEach(id => { const el = $('#' + id); if (el) el.addEventListener('change', () => { if (modoCarro && w.dm && w.dm.carro && typeof viaDirecionadorMontar === 'function') viaDirecionadorMontar(); }); });
+  const tileCarro = $('#w3-carro'); if (tileCarro) tileCarro.onchange = e => viaDirecionadorDefinirCarro(e.target.checked);
   $('#wiz-back').onclick = () => viaWizStep2();
   $('#wiz-next').onclick = () => {
+    if (modoCarro && typeof viaDirecionadorValidar === 'function') { const msgCarro = viaDirecionadorValidar(); if (msgCarro) return viaWizAvisar({ msg: msgCarro }); }
     const conflitos = viaTransporteConflitos();
     if (conflitos.length) { toast(`Combinação de transportes não permitida: ${conflitos.join('; ')}. Ajuste antes de avançar.`); return; }
     const erro = viaWizValidarEtapa3(w.transporte, w.colab, !!w.complementar && w.complementar.tipo === 'extensao');

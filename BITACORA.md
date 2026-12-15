@@ -468,3 +468,11 @@
 ## 2026-12-15 — Migração do Tier de movimentações executada e código publicado
 - **Solicitante:** Marcelo ("Sim, pode rodar"). Migração supabase/migrations/2026-12-15-rh-movimentacao-tier.sql executada no SQL Editor (navegador interno, Marcelo logou na aba): `Success. No rows returned`; conferidas as colunas tier_novo e tier_anterior em erp_rh_movimentacoes (2 linhas).
 - **Ação:** código de cargo/Tier de viáticos acompanhando o RH publicado em seguida. **Pendentes:** Marcelo usar "Sincronizar cargos com o RH" e definir o Tier dele e do Diego.
+
+## 2026-12-15 — Viáticos: tile único "Carro" abre o Direcionador de mobilidade (beta)
+- **Solicitante:** Marcelo. **Objetivo:** na etapa Transporte, "Aluguel de Carro" e "Carro Próprio" viram "Carro"; ao marcar, abre o Direcionador; só avança com diária + evidência + caução, ou "Sem carro disponível" + evidência de indisponibilidade em caixa própria.
+- **Decisões (Marcelo):** vale só para o super admin por enquanto (demais colaboradores mantêm os dois tiles); escolha automática pela opção mais barata; com avião/ônibus/táxi marcados, o carro próprio não combina e é aplicado o carro locado.
+- **Ações:** tile "Carro" (+ checkboxes ocultos de aluguel/próprio para a lógica existente); Direcionador só aparece com Carro marcado; botão "Usar a opção indicada" removido (aplicação automática, com aviso da opção aplicada e de documentação/combinação); diária, nº de dias e caução alimentam o aluguel quando o locado é a opção; campos obrigatórios com validação ao Avançar; "sem carro" esconde diária/caução e pede a evidência de indisponibilidade (a evidência é zerada ao alternar).
+- **Arquivos:** public/via-direcionador.js, public/app.js (viaWizStep3). Sem migração.
+- **Scripts:** scripts/2026-12-15_viaticos_carro_unico_aplicar.js + scripts/2026-12-15_viaticos_carro_unico_funcoes.txt. Verificação existente scripts/2026-11-18_verifica_direcionador_mobilidade.js: OK.
+- **Pendentes:** NÃO testado na tela (Chrome desconectado); Marcelo conferir o fluxo (carro locado, sem carro, avião + carro, desmarcar Carro). Caução 0,00 é aceito (campo só não pode ficar vazio).
