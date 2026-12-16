@@ -530,3 +530,9 @@
 - **Ação:** removida do Fechamento de Viáticos e colocada em exportOrcamentoExcel (scripts/2026-12-16_orcamento_excel_bp_aba_local_correto.js). Novo teste de ponta a ponta com ExcelJS real (scripts/2026-12-16_testa_orcamento_excel_fluxo.js): abas na ordem Despesas x BP, Resumo, …, no Resumo e no Completo. Arquivo: public/app.js.
 - **Lição:** ao inserir por âncora de texto, conferir que a ocorrência está na função certa; o teste anterior chamava a aba diretamente e não pegou isso.
 - **Pendente:** Marcelo conferir o Excel do Orçamento e, por precaução, o Excel do Fechamento de Viáticos.
+
+## 2026-12-16 — Viáticos: categoria × mês e % sobre o mês (PDF e Excel)
+- **Solicitante:** Marcelo. **Objetivo:** análise de categoria × mês com a participação (%) sobre o total do mês.
+- **Ações:** além da grade de valores (agora também no Resumo do PDF), nova grade "Participação de cada categoria no total do mês" (cada coluna soma 100%, coluna Ano incluída), no PDF e na aba Viáticos do Excel (% como número formatado); linhas sem realizado (ex.: "Orçado sem detalhamento") saem das grades.
+- **Arquivos:** public/app.js. Scripts: scripts/2026-12-16_orcamento_viaticos_categoria_mes_pct.js e _viaticos_grade_so_com_realizado.js.
+- **Limitações:** não conferido visualmente; testado com ExcelJS real (valores lidos de volta) e jsPDF simulado.
