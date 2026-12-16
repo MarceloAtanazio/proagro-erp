@@ -1,0 +1,55 @@
+// Análise detalhada de Viáticos no PDF (a.extra.viaticos): indicadores, por categoria de despesa de viagem, mês a mês e grade mensal do realizado.
+function orcViaticosPdf(doc, a, secao, rodape, completo) {
+  const v = a.extra && a.extra.viaticos; if (!v) return;
+  const M = { halign: 'right' }, MESES_ = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const pc = x => (x == null || !isFinite(x)) ? '—' : x.toFixed(1).replace('.', ',') + '%';
+  const sg = x => (x >= 0 ? '+' : '-') + brl(Math.abs(x));
+  const n2 = x => x ? brl(x).replace(/^R\$\s*/, '') : '—';
+  const foot = { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 };
+  const mesFim = v.temRealizado ? MESES_[v.nowM - 1] : '';
+  const kv = [['Orçado de Viáticos no ano', brl(v.orcAno)]];
+  if (v.pesoDespesa != null) kv.push(['Peso na despesa orçada total', pc(v.pesoDespesa)]);
+  if (v.pctBP != null) kv.push(['Orçado sobre o Business Plan', pc(v.pctBP) + (v.pctTeto != null ? '  (' + pc(v.pctTeto) + ' do teto de despesas)' : '')]);
+  if (v.temRealizado) {
+    kv.push(['Orçado até ' + mesFim.toLowerCase(), brl(v.orcYtd)], ['Realizado até ' + mesFim.toLowerCase(), brl(v.real)], ['Diferença (realizado - orçado)', sg(v.dif)],
+      ['Execução do orçado até o mês', pc(v.pct)], ['Uso do orçamento do ano', pc(v.pctAnoUsado)], ['Média mensal realizada', brl(v.mediaMes)],
+      ['Projeção de fechamento (média x 12)', brl(v.fechamento)], ['Projeção x orçado do ano', pc(v.pctProj)]);
+    if (v.pctVendasReal != null) kv.push(['Realizado sobre vendas realizadas', pc(v.pctVendasReal)]);
+    if (v.ctx) {
+      kv.push(['Comprovado nas viagens', brl(v.ctx.comprovado)], ['Reembolsos pagos em Contas a Pagar', brl(v.ctx.reembolsado)]);
+      if (v.ctx.aguardando && v.ctx.aguardando.solicitacoes) kv.push(['Aguardando comprovação', `${v.ctx.aguardando.solicitacoes} viagem(ns) · ${brl(v.ctx.aguardando.valor_liberado)} liberados`]);
+    }
+  }
+  doc.autoTable(relatorioTabelaEstilo(rodape, { startY: secao('Viáticos — análise detalhada'), tableWidth: 190, head: [['Indicador', 'Valor']], body: kv, columnStyles: { 1: M } }));
+
+  if (v.categorias.length) {
+    const cab = v.temRealizado
+      ? [['Categoria', 'Orçado no ano', 'Orçado até ' + mesFim.toLowerCase(), 'Realizado', 'Diferença', '% exec.', '% do ano usado']]
+      : [['Categoria', 'Orçado no ano']];
+    const lin = c => v.temRealizado ? [c.cat, brl(c.orcAno), brl(c.orc), brl(c.real), sg(c.dif), pc(c.pct), pc(c.pctAnoUsado)] : [c.cat, brl(c.orcAno)];
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: secao('Viáticos por categoria de despesa'), head: cab, body: v.categorias.map(lin),
+      foot: [v.temRealizado ? ['Total', brl(v.orcAno), brl(v.orcYtd), brl(v.real), sg(v.dif), pc(v.pct), pc(v.pctAnoUsado)] : ['Total', brl(v.orcAno)]], footStyles: foot,
+      columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
+      didParseCell: h => { if (h.section === 'body' && h.column.index === 4 && v.categorias[h.row.index].dif > 0.004) h.cell.styles.textColor = REL_VERMELHO; if (h.section === 'body' && v.categorias[h.row.index].nota) h.cell.styles.fontStyle = 'italic'; }
+    }));
+  }
+  doc.autoTable(relatorioTabelaEstilo(rodape, {
+    startY: secao('Viáticos mês a mês'),
+    head: [['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado']],
+    body: v.mensal.map(m => [m.mes, brl(m.orc), m.real == null ? '—' : brl(m.real), m.dif == null ? '—' : sg(m.dif), pc(m.pct), brl(m.acumOrc), m.acumReal == null ? '—' : brl(m.acumReal)]),
+    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
+    didParseCell: h => { if (h.section === 'body' && h.column.index === 3 && v.mensal[h.row.index].dif > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
+  }));
+  if (completo && v.temRealizado && v.categorias.some(c => c.real)) {
+    const col = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [i + 1, { halign: 'right', cellWidth: 'wrap' }]));
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: secao('Realizado de Viáticos por categoria e mês (valores em R$)'),
+      head: [['Categoria', ...MESES_.slice(0, v.nowM), 'Total']], body: v.categorias.map(c => [c.cat, ...c.meses.slice(0, v.nowM).map(n2), n2(c.real)]),
+      foot: [['Total', ...v.mensal.slice(0, v.nowM).map(m => n2(m.real)), n2(v.real)]], footStyles: { ...foot, fontSize: 6.8 },
+      styles: { font: 'helvetica', fontSize: 6.8, cellPadding: 1.4, textColor: [40, 46, 42], lineColor: [225, 231, 227], lineWidth: 0.15 },
+      columnStyles: col
+    }));
+  }
+}
+

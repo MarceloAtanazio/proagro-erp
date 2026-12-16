@@ -1,0 +1,41 @@
+// Aba "Viáticos" do Excel (a.extra.viaticos): mesmas análises do PDF — indicadores, por categoria de despesa de viagem, mês a mês e grade mensal do realizado.
+function orcViaticosExcelAba(wb, a, sub, idLogo) {
+  const v = a.extra && a.extra.viaticos; if (!v) return;
+  const R = 'right', MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const ws = wb.addWorksheet('Viáticos', { views: [{ showGridLines: false }] });
+  const nm = Math.max(v.nowM, 1);
+  let L = aporteXlCabecalho(wb, ws, sub, idLogo, [38, 18, 18, 18, 18, 14, 16, 14, 14, 14, 14, 14, 14, 14, 16], `Viáticos — análise detalhada — ${a.ano}`);
+  const mesFim = v.temRealizado ? MES[v.nowM - 1].toLowerCase() : '';
+  const kv = [['Orçado de Viáticos no ano', v.orcAno, 'money']];
+  if (v.pesoDespesa != null) kv.push(['Peso na despesa orçada total', orcXlPc(v.pesoDespesa), 'pct']);
+  if (v.pctBP != null) kv.push(['Orçado sobre o Business Plan', orcXlPc(v.pctBP), 'pct']);
+  if (v.pctTeto != null) kv.push(['Orçado sobre o teto de despesas do BP', orcXlPc(v.pctTeto), 'pct']);
+  if (v.temRealizado) {
+    kv.push(['Orçado até ' + mesFim, v.orcYtd, 'money'], ['Realizado até ' + mesFim, v.real, 'money'], ['Diferença (realizado − orçado)', v.dif, 'money'],
+      ['Execução do orçado até o mês', orcXlPc(v.pct), 'pct'], ['Uso do orçamento do ano', orcXlPc(v.pctAnoUsado), 'pct'], ['Média mensal realizada', v.mediaMes, 'money'],
+      ['Projeção de fechamento (média × 12)', v.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(v.pctProj), 'pct']);
+    if (v.pctVendasReal != null) kv.push(['Realizado sobre vendas realizadas', orcXlPc(v.pctVendasReal), 'pct']);
+    if (v.ctx) {
+      kv.push(['Comprovado nas viagens', v.ctx.comprovado, 'money'], ['Reembolsos pagos em Contas a Pagar', v.ctx.reembolsado, 'money']);
+      if (v.ctx.aguardando && v.ctx.aguardando.solicitacoes) kv.push(['Aguardando comprovação (viagens)', v.ctx.aguardando.solicitacoes, 'txt'], ['Valor liberado aguardando comprovação', v.ctx.aguardando.valor_liberado, 'money']);
+    }
+  }
+  L = orcExtraXlKV(ws, L, 'Indicadores de Viáticos', kv);
+
+  if (v.categorias.length) {
+    const cab = ['Categoria', 'Orçado no ano', `Orçado até ${mesFim || 'o mês'}`, 'Realizado', 'Diferença', '% exec.', '% do ano usado'];
+    const lin = v.categorias.map(c => [c.cat, c.orcAno, c.orc, c.real, c.dif, orcXlPc(c.pct), orcXlPc(c.pctAnoUsado)]);
+    L = orcExtraXlTabela(ws, L, 'Viáticos por categoria de despesa', 7, cab, ['left', R, R, R, R, R, R], lin, [1, 2, 3, 4], [5, 6],
+      ['Total', v.orcAno, v.orcYtd, v.real, v.dif, orcXlPc(v.pct), orcXlPc(v.pctAnoUsado)]);
+  }
+  L = orcExtraXlTabela(ws, L, 'Viáticos mês a mês', 7, ['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado'], ['left', R, R, R, R, R, R],
+    v.mensal.map(m => [m.mes, m.orc, m.real, m.dif, orcXlPc(m.pct), m.acumOrc, m.acumReal]), [1, 2, 3, 5, 6], [4], null);
+  if (v.temRealizado && v.categorias.some(c => c.real)) {
+    const cab = ['Categoria', ...MES.slice(0, nm), 'Total'], n = cab.length;
+    L = orcExtraXlTabela(ws, L, 'Realizado de Viáticos por categoria e mês', n, cab, ['left', ...Array(n - 1).fill(R)],
+      v.categorias.map(c => [c.cat, ...c.meses.slice(0, nm), c.real]), Array.from({ length: n - 1 }, (_, i) => i + 1), [],
+      ['Total', ...v.mensal.slice(0, nm).map(m => m.real), v.real]);
+  }
+}
+
+function orcExtraExcelAbas(wb, a, sub, idLogo, completo) {

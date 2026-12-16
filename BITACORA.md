@@ -517,3 +517,10 @@
 ## 2026-12-16 — Orçamento Excel: aba BP revisada
 - **Solicitante:** Marcelo ("o Excel não está saindo conforme falamos"). **Ações:** gerado o Excel de verdade com ExcelJS num teste (scripts/2026-12-16_testa_orcamento_excel_real.js) — abas e conteúdo ok; "Previsto x Realizado" passa a sair também no Resumo; removido painel congelado com ySplit 0; cores da aba "Despesas x BP" suavizadas como no PDF (scripts/2026-12-16_orcamento_excel_resumo_extras.js e _bp_suaviza.js). Arquivo: public/app.js.
 - **Pendente:** entender com Marcelo o que ainda diverge (aguardando descrição/print); não conferido visualmente.
+
+## 2026-12-16 — Orçamento: Excel igual ao PDF + análise detalhada de Viáticos
+- **Solicitante:** Marcelo. **Objetivo:** Excel com as mesmas análises do PDF; incluir análise detalhada de Viáticos em ambos.
+- **Ações:** Resumo do Excel ganhou as tabelas "Receitas orçadas" e "Despesas orçadas" (total, %, média, meses com valor, maior mês) como no PDF e as notas explicativas nas abas BP e Previsto × Realizado. Nova análise de Viáticos (módulo orcamento-extra.js: viaticosAnalise): indicadores (orçado, peso na despesa, % do BP e do teto, realizado, execução, projeção, % sobre vendas realizadas, comprovado/reembolsado/aguardando comprovação), por categoria de despesa de viagem (usa o detalhamento do orçamento), mês a mês e grade mensal do realizado — no PDF (Resumo e Completo) e na aba "Viáticos" do Excel. Fonte: /api/budgets/:ano/subs + /api/reports/actuals.
+- **Arquivos:** public/app.js, public/orcamento-extra.js. Scripts: scripts/2026-12-16_orcamento_excel_igual_pdf.js, _orcamento_viaticos_{modulo,aplicar}.js, _viaticos_pdf.txt, _viaticos_excel.txt, _testa_orcamento_excel_real.js (gera xlsx com ExcelJS real), testes atualizados.
+- **Limitações:** não conferido visualmente (Chrome desconectado); testes com ExcelJS real e jsPDF simulado passaram.
+- **Pendente:** Marcelo reexportar e conferir.
