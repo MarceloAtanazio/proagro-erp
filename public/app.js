@@ -3358,9 +3358,6 @@ async function exportViaticosFechamentoExcel(f) {
     const k = f.kpis;
     const R = 'right', C = 'center';
 
-    // ---------- Destaque: Despesas x BP (primeira aba) ----------
-    orcBpExcelAba(wb, a, sub, idLogo);
-
     // ---------- Aba 1: Resumo ----------
     const ws1 = wb.addWorksheet('Resumo', { views: [{ showGridLines: false }] });
     let L = aporteXlCabecalho(wb, ws1, sub, idLogo, [34, 16, 18, 18, 18, 18], 'Fechamento de Viáticos — Resumo');
@@ -6275,6 +6272,9 @@ async function exportOrcamentoExcel(a, completo) {
     const idLogo = wb.addImage({ base64: LOGO_PROAGRO_PNG, extension: 'png' });
     const k = a.kpis, R = 'right', C = 'center';
     const PCT = '0.0%';
+
+    // ---------- Destaque: Despesas x BP (primeira aba) ----------
+    orcBpExcelAba(wb, a, sub, idLogo);
 
     // ---------- Aba 1: Resumo ----------
     const ws1 = wb.addWorksheet('Resumo', { views: [{ showGridLines: false }] });

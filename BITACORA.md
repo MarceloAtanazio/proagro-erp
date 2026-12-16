@@ -524,3 +524,9 @@
 - **Arquivos:** public/app.js, public/orcamento-extra.js. Scripts: scripts/2026-12-16_orcamento_excel_igual_pdf.js, _orcamento_viaticos_{modulo,aplicar}.js, _viaticos_pdf.txt, _viaticos_excel.txt, _testa_orcamento_excel_real.js (gera xlsx com ExcelJS real), testes atualizados.
 - **Limitações:** não conferido visualmente (Chrome desconectado); testes com ExcelJS real e jsPDF simulado passaram.
 - **Pendente:** Marcelo reexportar e conferir.
+
+## 2026-12-16 — CORREÇÃO: aba BP do Excel do Orçamento não saía
+- **Solicitante:** Marcelo ("onde está a análise do BP no Excel?"). **Causa:** erro meu — a chamada `orcBpExcelAba` foi inserida na função do Excel do **Fechamento de Viáticos** (primeira ocorrência do comentário "Aba 1: Resumo"), não em `exportOrcamentoExcel`. Efeito: o Excel do Orçamento não tinha a aba do BP e o Excel de Fechamento de Viáticos falhava ("a is not defined") desde a publicação 24819dc até esta correção.
+- **Ação:** removida do Fechamento de Viáticos e colocada em exportOrcamentoExcel (scripts/2026-12-16_orcamento_excel_bp_aba_local_correto.js). Novo teste de ponta a ponta com ExcelJS real (scripts/2026-12-16_testa_orcamento_excel_fluxo.js): abas na ordem Despesas x BP, Resumo, …, no Resumo e no Completo. Arquivo: public/app.js.
+- **Lição:** ao inserir por âncora de texto, conferir que a ocorrência está na função certa; o teste anterior chamava a aba diretamente e não pegou isso.
+- **Pendente:** Marcelo conferir o Excel do Orçamento e, por precaução, o Excel do Fechamento de Viáticos.
