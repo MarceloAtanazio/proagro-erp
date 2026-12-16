@@ -5673,18 +5673,20 @@ function orcBpPdf(doc, a, rodape, yIni) {
   const pc = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(1).replace('.', ',') + '%';
   const sg = v => (v >= 0 ? '+' : '-') + brl(Math.abs(v));
   const COR = { ok: [46, 125, 50], warn: [214, 150, 20], late: [178, 58, 47] }[b.estado];
+  const SUAVE = { ok: [150, 200, 156], warn: [236, 200, 125], late: [226, 150, 140] }[b.estado];
   const COR_CLARA = { ok: [232, 245, 233], warn: [253, 243, 220], late: [250, 232, 229] }[b.estado];
   const foot = { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 };
-  if (yIni + 100 > H - 18) { doc.addPage(); yIni = 22; }
+  if (yIni + 70 > H - 18) { doc.addPage(); yIni = 22; }
 
   // ---- faixa de título + selo da situação ----
   let y = yIni;
-  doc.setFillColor(...REL_VERDE); doc.roundedRect(X0, y, CW, 10, 1.5, 1.5, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(255, 255, 255);
+  doc.setFillColor(...REL_VERDE_CLARO); doc.roundedRect(X0, y, CW, 10, 1.5, 1.5, 'F');
+  doc.setFillColor(...REL_VERDE); doc.rect(X0, y, 1.6, 10, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...REL_VERDE);
   doc.text('ANÁLISE-CHAVE  ·  DESPESAS ORÇADAS × BUSINESS PLAN ' + a.ano, X0 + 5, y + 6.8);
   const selo = b.rotulo.toUpperCase(), tw = doc.getTextWidth(selo) + 10;
-  doc.setFillColor(...COR); doc.roundedRect(X0 + CW - tw - 3, y + 1.8, tw, 6.4, 1.5, 1.5, 'F');
-  doc.setFontSize(8.5); doc.text(selo, X0 + CW - tw / 2 - 3, y + 6.2, { align: 'center' });
+  doc.setFillColor(...COR_CLARA); doc.setDrawColor(...SUAVE); doc.setLineWidth(0.3); doc.roundedRect(X0 + CW - tw - 3, y + 1.8, tw, 6.4, 1.5, 1.5, 'FD');
+  doc.setTextColor(...COR); doc.setFontSize(8); doc.text(selo, X0 + CW - tw / 2 - 3, y + 6.2, { align: 'center' });
   y += 14;
 
   // ---- cartões ----
@@ -5694,85 +5696,55 @@ function orcBpPdf(doc, a, rodape, yIni) {
     ['DESPESA ORÇADA NO ANO', brl(b.orcado), pc(b.pct) + ' do BP', COR],
     [b.folga >= 0 ? 'FOLGA SOBRE O TETO' : 'EXCESSO SOBRE O TETO', brl(Math.abs(b.folga)), b.folga >= 0 ? 'dentro da meta' : pc(b.cortePct) + ' acima do que cabe no teto', COR]
   ];
-  const gap = 4, cw = (CW - gap * 3) / 4, ch = 25;
+  const gap = 4, cw = (CW - gap * 3) / 4, ch = 22;
   cartoes.forEach((c, i) => {
     const cx = X0 + i * (cw + gap), destaque = i === 3;
-    doc.setFillColor(...(destaque ? COR : [244, 248, 245])); doc.roundedRect(cx, y, cw, ch, 2, 2, 'F');
-    if (!destaque) { doc.setDrawColor(210, 222, 214); doc.setLineWidth(0.2); doc.roundedRect(cx, y, cw, ch, 2, 2, 'S'); }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.8); doc.setTextColor(...(destaque ? [255, 255, 255] : REL_CINZA));
-    doc.text(c[0], cx + 4, y + 6.5);
-    doc.setFontSize(15); doc.setTextColor(...(destaque ? [255, 255, 255] : (i === 2 ? COR : REL_VERDE)));
-    doc.text(c[1], cx + 4, y + 15.5);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.2); doc.setTextColor(...(destaque ? [255, 255, 255] : REL_CINZA));
-    doc.text(c[2], cx + 4, y + 21.5);
+    doc.setFillColor(...(destaque ? COR_CLARA : [247, 250, 248])); doc.roundedRect(cx, y, cw, ch, 2, 2, 'F');
+    doc.setDrawColor(...(destaque ? SUAVE : [218, 228, 221])); doc.setLineWidth(0.25); doc.roundedRect(cx, y, cw, ch, 2, 2, 'S');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.6); doc.setTextColor(...REL_CINZA);
+    doc.text(c[0], cx + 4, y + 6);
+    doc.setFontSize(13.5); doc.setTextColor(...(destaque || i === 2 ? COR : [60, 72, 64]));
+    doc.text(c[1], cx + 4, y + 14);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...REL_CINZA);
+    doc.text(c[2], cx + 4, y + 19);
   });
-  y += ch + 8;
+  y += ch + 7;
 
   // ---- medidor: despesa orçada (% do BP) × meta ----
-  const esc = Math.max(b.pct, b.meta) * 1.25, px = v => X0 + (v / esc) * CW, bh = 7;
+  const esc = Math.max(b.pct, b.meta) * 1.25, px = v => X0 + (v / esc) * CW, bh = 5;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(40, 46, 42);
   doc.text('Despesa orçada em % do Business Plan', X0, y - 2.2);
-  doc.setFillColor(232, 238, 234); doc.roundedRect(X0, y, CW, bh, 1.5, 1.5, 'F');
+  doc.setFillColor(238, 242, 239); doc.roundedRect(X0, y, CW, bh, 1.5, 1.5, 'F');
   const ate = Math.min(b.pct, b.meta);
-  doc.setFillColor(46, 125, 50); doc.rect(X0, y, Math.max(0.5, px(ate) - X0), bh, 'F');
-  if (b.pct > b.meta) { doc.setFillColor(...(b.estado === 'warn' ? [214, 150, 20] : [178, 58, 47])); doc.rect(px(b.meta), y, px(b.pct) - px(b.meta), bh, 'F'); }
-  doc.setDrawColor(30, 38, 32); doc.setLineWidth(0.7); doc.line(px(b.meta), y - 2, px(b.meta), y + bh + 2);
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(30, 38, 32);
+  doc.setFillColor(150, 200, 156); doc.rect(X0, y, Math.max(0.5, px(ate) - X0), bh, 'F');
+  if (b.pct > b.meta) { doc.setFillColor(...SUAVE); doc.rect(px(b.meta), y, px(b.pct) - px(b.meta), bh, 'F'); }
+  doc.setDrawColor(90, 100, 94); doc.setLineWidth(0.5); doc.line(px(b.meta), y - 1.5, px(b.meta), y + bh + 1.5);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(90, 100, 94);
   doc.text('Meta ' + pc(b.meta), px(b.meta), y + bh + 6, { align: 'center' });
   doc.setTextColor(...COR); doc.text('Orçado ' + pc(b.pct), Math.min(px(b.pct), X0 + CW - 12), y - 2.2, { align: b.pct > b.meta ? 'center' : 'right' });
-  y += bh + 12;
+  y += bh + 10;
 
   // ---- veredito ----
   const verdes = b.folga >= 0
     ? `A despesa orçada cabe na meta, com folga de ${brl(b.folga)} sobre o teto de ${brl(b.teto)}.`
     : `Para caber na meta de ${pc(b.meta)}, a despesa orçada precisa cair ${brl(-b.folga)} (${pc(b.cortePct)}) ou as vendas do BP precisariam chegar a ${brl(b.vendasNecessarias)} (hoje ${brl(b.vendas)}).`;
   const top = b.porCategoria.slice(0, 3).map(c => `${c.cat} (${pc(c.pctBP)} do BP)`).join(', ');
-  const linhas = doc.splitTextToSize(verdes + (top ? '  Maiores pesos: ' + top + '.' : ''), CW - 10);
-  const vh = linhas.length * 4.4 + 6;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+  const linhas = doc.splitTextToSize(verdes + (top ? '  Maiores pesos: ' + top + '.' : ''), CW - 14);
+  const vh = linhas.length * 4.3 + 5;
   doc.setFillColor(...COR_CLARA); doc.roundedRect(X0, y, CW, vh, 1.5, 1.5, 'F');
-  doc.setFillColor(...COR); doc.rect(X0, y, 1.6, vh, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(8.8); doc.setTextColor(40, 46, 42);
-  doc.text(linhas, X0 + 5, y + 5.2);
+  doc.setFillColor(...SUAVE); doc.rect(X0, y, 1.6, vh, 'F');
+  doc.setTextColor(50, 58, 53);
+  doc.text(linhas, X0 + 6, y + 5);
   doc.lastAutoTable = { finalY: y + vh };
 
-  const sec = t => { let yy = doc.lastAutoTable.finalY + 9; if (yy + 40 > H - 18) { doc.addPage(); yy = 22; } return relatorioSecao(doc, yy, t); };
+  const sec = t => { let yy = doc.lastAutoTable.finalY + 8; if (yy + 28 > H - 18) { doc.addPage(); yy = 22; } return relatorioSecao(doc, yy, t); };
   const barra = (cell, frac, cor, marca, off = 0.42, larg = 0.54) => {
     const bx = cell.x + cell.width * off, bw = cell.width * larg, by = cell.y + cell.height / 2 - 1.3;
     doc.setFillColor(228, 234, 230); doc.rect(bx, by, bw, 2.6, 'F');
     doc.setFillColor(...cor); doc.rect(bx, by, Math.max(0.3, bw * Math.min(1, Math.max(0, frac))), 2.6, 'F');
     if (marca != null) { doc.setDrawColor(30, 38, 32); doc.setLineWidth(0.4); doc.line(bx + bw * marca, by - 1, bx + bw * marca, by + 3.6); }
   };
-
-  // ---- por categoria ----
-  const maxPeso = Math.max(...b.porCategoria.map(c => c.peso), 1);
-  doc.autoTable(relatorioTabelaEstilo(rodape, {
-    startY: sec('Onde a despesa pesa sobre o BP — por categoria'),
-    head: [['Categoria', 'Orçado no ano', '% do BP', '% do teto', 'Meta proporcional', 'Reduzir p/ caber', 'Peso na despesa']],
-    body: b.porCategoria.map(c => [c.cat, brl(c.orcado), pc(c.pctBP), pc(c.pctTeto), brl(c.alvo), c.reduzir > 0.004 ? brl(c.reduzir) : '—', pc(c.peso)]),
-    foot: [['Total', brl(b.orcado), pc(b.pct), pc(b.teto ? b.orcado / b.teto * 100 : null), brl(Math.min(b.orcado, b.teto)), b.folga < 0 ? brl(-b.folga) : '—', '100,0%']], footStyles: foot,
-    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: { halign: 'left', cellWidth: 48 } },
-    didParseCell: h => {
-      if (h.section !== 'body') return; const c = b.porCategoria[h.row.index];
-      if (h.column.index === 3 && c.pctTeto > 100) { h.cell.styles.textColor = REL_VERMELHO; h.cell.styles.fontStyle = 'bold'; }
-      if (h.column.index === 5 && c.reduzir > 0.004) h.cell.styles.textColor = REL_VERMELHO;
-    },
-    didDrawCell: h => { if (h.section === 'body' && h.column.index === 6) barra(h.cell, b.porCategoria[h.row.index].peso / maxPeso, COR); }
-  }));
-
-  // ---- mês a mês ----
-  const maxM = Math.max(...b.mensal.map(m => Math.max(m.despesa, m.tetoMes)), 1);
-  doc.autoTable(relatorioTabelaEstilo(rodape, {
-    startY: sec('Mês a mês: despesa orçada × teto do BP'),
-    head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada - teto', 'Mês × teto do mês']],
-    body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.tetoMes), pc(m.pctBP), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum), '']),
-    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M, 7: { cellWidth: 40 } },
-    didParseCell: h => { if (h.section === 'body' && [3, 6].includes(h.column.index) && b.mensal[h.row.index].difTetoAcum > 0.004) { h.cell.styles.textColor = REL_VERMELHO; } },
-    didDrawCell: h => { if (h.section === 'body' && h.column.index === 7) { const m = b.mensal[h.row.index]; barra(h.cell, m.despesa / maxM, m.despesa > m.tetoMes + 0.004 ? [178, 58, 47] : [46, 125, 50], m.tetoMes / maxM, 0.04, 0.92); } }
-  }));
-  const yn = doc.lastAutoTable.finalY + 3;
-  doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(...REL_CINZA);
-  doc.text('O BP é anual: o teto de cada mês é o teto anual ÷ 12. A barra mostra a despesa do mês; o traço preto marca o teto do mês.', X0, yn + 2);
-  doc.lastAutoTable.finalY = yn + 3;
 
   // ---- cenários de meta ----
   doc.autoTable(relatorioTabelaEstilo(rodape, {
@@ -5787,6 +5759,38 @@ function orcBpPdf(doc, a, rodape, yIni) {
       if (h.column.index === 3 && c.folga >= 0) h.cell.styles.textColor = REL_VERDE;
     }
   }));
+
+  // ---- por categoria ----
+  const maxPeso = Math.max(...b.porCategoria.map(c => c.peso), 1);
+  doc.autoTable(relatorioTabelaEstilo(rodape, {
+    startY: sec('Onde a despesa pesa sobre o BP — por categoria'),
+    head: [['Categoria', 'Orçado no ano', '% do BP', '% do teto', 'Meta proporcional', 'Reduzir p/ caber', 'Peso na despesa']],
+    body: b.porCategoria.map(c => [c.cat, brl(c.orcado), pc(c.pctBP), pc(c.pctTeto), brl(c.alvo), c.reduzir > 0.004 ? brl(c.reduzir) : '—', pc(c.peso)]),
+    foot: [['Total', brl(b.orcado), pc(b.pct), pc(b.teto ? b.orcado / b.teto * 100 : null), brl(Math.min(b.orcado, b.teto)), b.folga < 0 ? brl(-b.folga) : '—', '100,0%']], footStyles: foot,
+    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: { halign: 'left', cellWidth: 48 } },
+    didParseCell: h => {
+      if (h.section !== 'body') return; const c = b.porCategoria[h.row.index];
+      if (h.column.index === 3 && c.pctTeto > 100) { h.cell.styles.textColor = REL_VERMELHO; h.cell.styles.fontStyle = 'bold'; }
+      if (h.column.index === 5 && c.reduzir > 0.004) h.cell.styles.textColor = REL_VERMELHO;
+    },
+    didDrawCell: h => { if (h.section === 'body' && h.column.index === 6) barra(h.cell, b.porCategoria[h.row.index].peso / maxPeso, SUAVE); }
+  }));
+
+  // ---- mês a mês ----
+  const maxM = Math.max(...b.mensal.map(m => Math.max(m.despesa, m.tetoMes)), 1);
+  doc.autoTable(relatorioTabelaEstilo(rodape, {
+    startY: sec('Mês a mês: despesa orçada × teto do BP'),
+    head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada - teto', 'Mês × teto do mês']],
+    body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.tetoMes), pc(m.pctBP), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum), '']),
+    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M, 7: { cellWidth: 40 } },
+    didParseCell: h => { if (h.section === 'body' && [3, 6].includes(h.column.index) && b.mensal[h.row.index].difTetoAcum > 0.004) { h.cell.styles.textColor = REL_VERMELHO; } },
+    didDrawCell: h => { if (h.section === 'body' && h.column.index === 7) { const m = b.mensal[h.row.index]; barra(h.cell, m.despesa / maxM, m.despesa > m.tetoMes + 0.004 ? [226, 150, 140] : [150, 200, 156], m.tetoMes / maxM, 0.04, 0.92); } }
+  }));
+  const yn = doc.lastAutoTable.finalY + 3;
+  doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(...REL_CINZA);
+  doc.text('O BP é anual: o teto de cada mês é o teto anual ÷ 12. A barra mostra a despesa do mês; o traço preto marca o teto do mês.', X0, yn + 2);
+  doc.lastAutoTable.finalY = yn + 3;
+
 }
 
 function orcExtraPdf(doc, a, secao, rodape, completo) {

@@ -507,3 +507,9 @@
 - **Decisões:** meta proporcional = orçado × (teto ÷ despesa orçada), corte linear; BP sai do bloco genérico e vira abertura.
 - **Limitações:** não conferido visualmente (Chrome desconectado); testes com doc/planilha simulados passaram.
 - **Pendentes:** Marcelo reexportar e conferir o layout.
+
+## 2026-12-16 — Orçamento PDF: painel BP mais suave e sem vazio
+- **Solicitante:** Marcelo. **Objetivo:** cores menos fortes, texto do veredito vazando da caixa e espaço em branco na 1ª página.
+- **Ações/causas:** cores em tons claros (faixa, selo, cartão de excesso, medidor, barras); texto era medido com fonte diferente da usada ao escrever (agora medido em normal 8,5 com margem); painel compactado e tabela de cenários movida para logo após o veredito, e limite de quebra de página reduzido (a seção ia inteira para a página 2 deixando vazio).
+- **Arquivos:** public/app.js; scripts/2026-12-16_orcamento_bp_destaque_suaviza.js (+ atualiza _pdf.txt).
+- **Pendente:** Marcelo reexportar e conferir (não verificado visualmente).
