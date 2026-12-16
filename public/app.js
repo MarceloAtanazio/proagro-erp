@@ -5634,6 +5634,7 @@ function exportOrcamentoResumoPDF(a) {
     };
     bloco('Receitas orçadas', a.receitas);
     bloco('Despesas orçadas', a.despesas);
+    orcExtraPdf(doc, a, secao, rodape, false);
 
     doc.autoTable(relatorioTabelaEstilo(rodape, {
       startY: secao('Resultado mês a mês'),
@@ -5655,6 +5656,120 @@ function exportOrcamentoResumoPDF(a) {
     doc.save(`orcamento_${a.ano}_resumo_${todayISO()}.pdf`);
     toast('PDF gerado com sucesso.');
   } catch (e) { console.error(e); toast('Não foi possível gerar o PDF: ' + e.message); }
+}
+
+// Análises extras do orçamento no PDF (Resumo e Completo): despesas × Business Plan, previsto × realizado e comparativo com o ano anterior.
+// Os números vêm de orcamentoExtra (public/orcamento-extra.js); aqui só desenha.
+function orcExtraPdf(doc, a, secao, rodape, completo) {
+  const x = a.extra; if (!x) return;
+  const M = { halign: 'right' }, C = { halign: 'center' };
+  const pc = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(1).replace('.', ',') + '%';
+  const sg = v => (v >= 0 ? '+' : '−') + brl(Math.abs(v));
+  const foot = { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 };
+  const corSit = s => s === 'Acima do orçado' || s === 'Abaixo do orçado' ? REL_VERMELHO : s && s.indexOf('Atenção') === 0 ? [138, 100, 20] : s === 'Dentro do orçado' ? REL_VERDE : REL_CINZA;
+  const nota = (texto) => {
+    const y = doc.lastAutoTable.finalY + 3;
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(...REL_CINZA);
+    doc.text(doc.splitTextToSize(texto, doc.internal.pageSize.getWidth() - REL_MARGIN * 2), REL_MARGIN, y + 2);
+    doc.lastAutoTable.finalY = y + 3;
+  };
+  const kv = (titulo, linhas) => doc.autoTable(relatorioTabelaEstilo(rodape, {
+    startY: secao(titulo), tableWidth: 170, head: [['Indicador', 'Valor']], body: linhas, columnStyles: { 1: M }
+  }));
+
+  // ---- Despesas orçadas × Business Plan ----
+  const b = x.bp;
+  if (b) {
+    kv('Despesas orçadas × Business Plan', [
+      ['Vendas previstas no BP', brl(b.vendas)],
+      ['Meta de despesas (% do BP)', pc(b.meta)],
+      ['Teto de despesas (BP × meta)', brl(b.teto)],
+      ['Despesa orçada no ano', brl(b.orcado)],
+      ['Despesa orçada sobre o BP', pc(b.pct)],
+      [b.folga >= 0 ? 'Folga em relação ao teto' : 'Excesso em relação ao teto', brl(Math.abs(b.folga))],
+      ['Situação', b.rotulo]
+    ]);
+    if (completo) {
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Despesa orçada por categoria sobre o BP'),
+        head: [['Categoria', 'Orçado no ano', '% do BP', '% do teto']],
+        body: b.porCategoria.map(c => [c.cat, brl(c.orcado), pc(c.pctBP), pc(c.pctTeto)]),
+        foot: [['Total', brl(b.orcado), pc(b.pct), pc(b.teto ? b.orcado / b.teto * 100 : null)]], footStyles: foot,
+        columnStyles: { 1: M, 2: M, 3: M }
+      }));
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Despesa orçada mês a mês × teto do BP'),
+        head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto']],
+        body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.tetoMes), pc(m.pctBP), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum)]),
+        columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
+        didParseCell: h => { if (h.section === 'body' && h.column.index === 6 && b.mensal[h.row.index].difTetoAcum > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
+      }));
+      nota('O BP é informado para o ano inteiro: o teto de cada mês é o teto anual dividido por 12 (distribuição linear), e "% do BP do mês" compara a despesa do mês com 1/12 das vendas previstas.');
+    }
+  }
+
+  // ---- Previsto × Realizado ----
+  const e = x.exec, mesFim = e ? ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][e.ate - 1] : '';
+  if (e) {
+    const pe = e.projecao;
+    kv(`Previsto × realizado — resumo (jan a ${mesFim.toLowerCase()})`, [
+      ['Despesa orçada até o mês', brl(e.totDespesa.orc)],
+      ['Despesa realizada até o mês', brl(e.totDespesa.real)],
+      ['Diferença (realizado − orçado)', sg(e.totDespesa.dif)],
+      ['Execução do orçado até o mês', pc(e.totDespesa.pct)],
+      ['Uso do orçamento do ano', pc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null)],
+      ['Projeção de fechamento (média mensal × 12)', brl(pe.fechamento)],
+      ['Projeção × orçado do ano', pc(pe.pctProj)],
+      ...(pe.tetoBP != null ? [['Projeção × teto do BP', sg(pe.difTeto)]] : []),
+      ...(e.vendasReal ? [['Despesa realizada sobre vendas realizadas', pc(e.vendasReal.pctDespesa) + (e.vendasReal.meta ? ' (meta ' + pc(e.vendasReal.meta) + ')' : '')]] : [])
+    ]);
+    const tabelaCat = (titulo, lista, tot) => {
+      if (!lista.length) return;
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao(titulo),
+        head: [['Categoria', 'Orçado até ' + mesFim.toLowerCase(), 'Realizado', 'Diferença', '% exec.', 'Situação', 'Orçado no ano', '% do ano usado']],
+        body: lista.map(l => [l.cat, brl(l.orc), brl(l.real), sg(l.dif), pc(l.pct), l.situacao, brl(l.orcAno), pc(l.pctAnoUsado)]),
+        foot: [['Total', brl(tot.orc), brl(tot.real), sg(tot.dif), pc(tot.pct), '', brl(tot.orcAno), pc(tot.orcAno ? tot.real / tot.orcAno * 100 : null)]], footStyles: foot,
+        columnStyles: { 1: M, 2: M, 3: M, 4: M, 6: M, 7: M },
+        didParseCell: h => {
+          if (h.section !== 'body') return;
+          const l = lista[h.row.index];
+          if (h.column.index === 5) { h.cell.styles.textColor = corSit(l.situacao); h.cell.styles.fontStyle = 'bold'; }
+        }
+      }));
+    };
+    if (completo) {
+      tabelaCat('Previsto × realizado — despesas por categoria', e.despesas, e.totDespesa);
+      tabelaCat('Previsto × realizado — receitas por categoria', e.receitas, e.totReceita);
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Previsto × realizado — despesas mês a mês'),
+        head: [['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado']],
+        body: e.mensal.map(m => [m.mes, brl(m.orc), brl(m.real), sg(m.dif), pc(m.pct), brl(m.acumOrc), brl(m.acumReal)]),
+        columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
+        didParseCell: h => { if (h.section === 'body' && h.column.index === 3 && e.mensal[h.row.index].dif > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
+      }));
+      nota('Realizado = despesas pagas no ano (Contas a Pagar) mais os Viáticos comprovados; o repasse à carteira Flash não conta como despesa. Mesma base da tela Orçado × Realizado.');
+    }
+  } else if (completo) {
+    kv('Previsto × realizado', [['Situação', x.nowM === 0 ? 'O exercício ainda não começou: não há realizado.' : 'Sem permissão para ler o realizado.']]);
+  }
+
+  // ---- Comparativo com o ano anterior ----
+  const p = x.anoAnterior;
+  if (p && completo) {
+    const tab = (titulo, g) => {
+      if (!g.lista.length) return;
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao(titulo),
+        head: [['Categoria', `Orçado ${a.ano}`, `Realizado ${p.ano}`, 'Diferença', 'Variação']],
+        body: g.lista.map(l => [l.cat, brl(l.orcado), brl(l.anterior), sg(l.dif), l.pct == null ? '—' : (l.pct >= 0 ? '+' : '') + pc(l.pct)]),
+        foot: [['Total', brl(g.orcado), brl(g.anterior), sg(g.dif), g.pct == null ? '—' : (g.pct >= 0 ? '+' : '') + pc(g.pct)]], footStyles: foot,
+        columnStyles: { 1: M, 2: M, 3: M, 4: M }
+      }));
+    };
+    tab(`Despesas: orçado ${a.ano} × realizado ${p.ano}`, p.despesas);
+    tab(`Receitas: orçado ${a.ano} × realizado ${p.ano}`, p.receitas);
+  }
 }
 
 function exportOrcamentoCompletoPDF(a) {
@@ -5680,7 +5795,9 @@ function exportOrcamentoCompletoPDF(a) {
       headStyles: { fillColor: REL_VERDE, textColor: 255, fontStyle: 'bold', fontSize: 6.3 },
       footStyles: { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 6.3 }
     };
-    const colunasNum = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, M]));
+    // Colunas ajustadas ao conteúdo e sem "R$" nas células (o título diz "valores em R$"): os totais grandes deixam de quebrar em duas linhas.
+    const colunasNum = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [i + 1, { halign: 'right', cellWidth: 'wrap' }]));
+    const n2 = v => brl(v).replace(/^R\$\s*/, '');
 
     // ---- 1 e 2. Grades mensais ----
     const grade = (titulo, g) => {
@@ -5688,13 +5805,13 @@ function exportOrcamentoCompletoPDF(a) {
       doc.autoTable(relatorioTabelaEstilo(rodape, Object.assign({
         startY: secao(titulo),
         head: [['Categoria', ...MESES, 'Total', '%']],
-        body: g.lista.map(c => [c.cat, ...c.meses.map(v => v ? brl(v) : '—'), brl(c.total), orcPct(c.pct)]),
-        foot: [['Total', ...g.totalMes.map(v => v ? brl(v) : '—'), brl(g.total), '100,0%']],
+        body: g.lista.map(c => [c.cat, ...c.meses.map(v => v ? n2(v) : '—'), n2(c.total), orcPct(c.pct)]),
+        foot: [['Total', ...g.totalMes.map(v => v ? n2(v) : '—'), n2(g.total), '100,0%']],
         columnStyles: colunasNum(14)
       }, estiloGrade)));
     };
-    grade('Receitas orçadas — grade mensal', a.receitas);
-    grade('Despesas orçadas — grade mensal', a.despesas);
+    grade('Receitas orçadas — grade mensal (valores em R$)', a.receitas);
+    grade('Despesas orçadas — grade mensal (valores em R$)', a.despesas);
 
     // ---- 3. Resultado mensal ----
     doc.autoTable(relatorioTabelaEstilo(rodape, {
@@ -5711,6 +5828,9 @@ function exportOrcamentoCompletoPDF(a) {
         }
       }
     }));
+
+    // ---- 3b. Business Plan, previsto x realizado e ano anterior ----
+    orcExtraPdf(doc, a, secao, rodape, true);
 
     // ---- 4. Curva ABC ----
     if (a.abc.length) {
@@ -5760,6 +5880,97 @@ function exportOrcamentoCompletoPDF(a) {
 
 // Excel do orcamento, no mesmo padrao do fechamento de Viaticos: cabecalho com
 // a identidade da ProAgro por aba, tabelas com zebra e linha de total.
+// Análises extras do orçamento no Excel: abas "Despesas x BP", "Previsto x Realizado" e "Ano anterior" (análise completa) e bloco do BP no Resumo.
+// Percentuais saem como fração com formato % (dá para usar em fórmula). Números vêm de orcamentoExtra (public/orcamento-extra.js).
+const orcXlPc = v => (v == null || !isFinite(v)) ? null : v / 100;
+
+// Tabela com título, cabeçalho, corpo (zebra), % formatados e total opcional. Devolve a próxima linha livre.
+function orcExtraXlTabela(ws, L, titulo, nCols, cab, alin, linhas, moeda, pcts, total) {
+  aporteXlTituloTabela(ws, L, titulo, nCols); L++;
+  aporteXlCabecalhoColunas(ws, L, cab, alin); L++;
+  const ini = L;
+  L = aporteXlCorpo(ws, L, linhas, moeda, alin);
+  linhas.forEach((_, i) => pcts.forEach(ci => { ws.getCell(ini + i, ci + 1).numFmt = '0.0%'; }));
+  if (total) { aporteXlTotal(ws, L, total, moeda, alin); pcts.forEach(ci => { ws.getCell(L, ci + 1).numFmt = '0.0%'; }); L++; }
+  return L + 2;
+}
+// Indicador/valor: cada linha é [rótulo, valor, tipo] com tipo 'money' | 'pct' | 'txt'.
+function orcExtraXlKV(ws, L, titulo, linhas) {
+  aporteXlTituloTabela(ws, L, titulo, 2); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Indicador', 'Valor'], ['left', 'right']); L++;
+  const ini = L;
+  L = aporteXlCorpo(ws, L, linhas.map(l => [l[0], l[1]]), [], ['left', 'right']);
+  linhas.forEach((l, i) => {
+    const c = ws.getCell(ini + i, 2);
+    if (l[2] === 'pct') c.numFmt = '0.0%';
+    else if (l[2] === 'money') { c.numFmt = APORTE_MONEY_FMT; if (l[1] < 0) c.font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: APORTE_XL.vermelho } }; }
+  });
+  return L + 2;
+}
+
+function orcExtraKVBP(b) {
+  return [['Vendas previstas no BP', b.vendas, 'money'], ['Meta de despesas (% do BP)', orcXlPc(b.meta), 'pct'], ['Teto de despesas (BP × meta)', b.teto, 'money'],
+    ['Despesa orçada no ano', b.orcado, 'money'], ['Despesa orçada sobre o BP', orcXlPc(b.pct), 'pct'],
+    [b.folga >= 0 ? 'Folga em relação ao teto' : 'Excesso em relação ao teto', Math.abs(b.folga), 'money'], ['Situação', b.rotulo, 'txt']];
+}
+
+function orcExtraExcelResumo(ws, L, x) {
+  if (!x || !x.bp) return L;
+  return orcExtraXlKV(ws, L, 'Despesas orçadas × Business Plan', orcExtraKVBP(x.bp));
+}
+
+function orcExtraExcelAbas(wb, a, sub, idLogo) {
+  const x = a.extra; if (!x) return;
+  const R = 'right', C = 'center', MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const ABA = { views: [{ showGridLines: false }] };
+
+  // ---------- Despesas x BP ----------
+  if (x.bp) {
+    const b = x.bp, ws = wb.addWorksheet('Despesas x BP', ABA);
+    let L = aporteXlCabecalho(wb, ws, sub, idLogo, [34, 18, 18, 18, 18, 18, 18], `Despesas orçadas × Business Plan — ${a.ano}`);
+    L = orcExtraXlKV(ws, L, 'Indicadores', orcExtraKVBP(b));
+    L = orcExtraXlTabela(ws, L, 'Despesa orçada por categoria sobre o BP', 4, ['Categoria', 'Orçado no ano', '% do BP', '% do teto'], ['left', R, R, R],
+      b.porCategoria.map(c => [c.cat, c.orcado, orcXlPc(c.pctBP), orcXlPc(c.pctTeto)]), [1], [2, 3], ['Total', b.orcado, orcXlPc(b.pct), orcXlPc(b.teto ? b.orcado / b.teto * 100 : null)]);
+    L = orcExtraXlTabela(ws, L, 'Despesa orçada mês a mês × teto do BP (teto anual ÷ 12)', 7, ['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto'], ['left', R, R, R, R, R, R],
+      b.mensal.map(m => [m.mes, m.despesa, m.tetoMes, orcXlPc(m.pctBP), m.acumulada, m.tetoAcum, m.difTetoAcum]), [1, 2, 4, 5, 6], [3], null);
+  }
+
+  // ---------- Previsto x Realizado ----------
+  const e = x.exec, ws2 = wb.addWorksheet('Previsto x Realizado', ABA);
+  let L2 = aporteXlCabecalho(wb, ws2, sub, idLogo, [34, 18, 18, 18, 12, 20, 18, 14], `Previsto × realizado — ${a.ano}`);
+  if (!e) {
+    L2 = orcExtraXlTabela(ws2, L2, 'Situação', 1, ['Aviso'], ['left'], [[x.nowM === 0 ? 'O exercício ainda não começou: não há realizado.' : 'Sem permissão para ler o realizado.']], [], [], null);
+  } else {
+    const mesFim = MES[e.ate - 1], pe = e.projecao;
+    L2 = orcExtraXlKV(ws2, L2, `Resumo (jan a ${mesFim.toLowerCase()})`, [
+      ['Despesa orçada até o mês', e.totDespesa.orc, 'money'], ['Despesa realizada até o mês', e.totDespesa.real, 'money'], ['Diferença (realizado − orçado)', e.totDespesa.dif, 'money'],
+      ['Execução do orçado até o mês', orcXlPc(e.totDespesa.pct), 'pct'], ['Uso do orçamento do ano', orcXlPc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null), 'pct'],
+      ['Média mensal realizada', pe.mediaMes, 'money'], ['Projeção de fechamento (média × 12)', pe.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(pe.pctProj), 'pct'],
+      ...(pe.tetoBP != null ? [['Teto de despesas do BP', pe.tetoBP, 'money'], ['Projeção − teto do BP', pe.difTeto, 'money']] : []),
+      ...(e.vendasReal ? [['Despesa realizada sobre vendas realizadas', orcXlPc(e.vendasReal.pctDespesa), 'pct']] : [])
+    ]);
+    const catCab = ['Categoria', `Orçado até ${mesFim.toLowerCase()}`, 'Realizado', 'Diferença', '% exec.', 'Situação', 'Orçado no ano', '% do ano usado'];
+    const cat = lista => lista.map(l => [l.cat, l.orc, l.real, l.dif, orcXlPc(l.pct), l.situacao, l.orcAno, orcXlPc(l.pctAnoUsado)]);
+    const totC = t => ['Total', t.orc, t.real, t.dif, orcXlPc(t.pct), '', t.orcAno, orcXlPc(t.orcAno ? t.real / t.orcAno * 100 : null)];
+    L2 = orcExtraXlTabela(ws2, L2, 'Despesas por categoria', 8, catCab, ['left', R, R, R, R, C, R, R], cat(e.despesas), [1, 2, 3, 6], [4, 7], totC(e.totDespesa));
+    L2 = orcExtraXlTabela(ws2, L2, 'Receitas por categoria', 8, catCab, ['left', R, R, R, R, C, R, R], cat(e.receitas), [1, 2, 3, 6], [4, 7], totC(e.totReceita));
+    L2 = orcExtraXlTabela(ws2, L2, 'Despesas mês a mês', 7, ['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado'], ['left', R, R, R, R, R, R],
+      e.mensal.map(m => [m.mes, m.orc, m.real, m.dif, orcXlPc(m.pct), m.acumOrc, m.acumReal]), [1, 2, 3, 5, 6], [4], null);
+  }
+
+  // ---------- Ano anterior ----------
+  const p = x.anoAnterior;
+  if (p) {
+    const ws3 = wb.addWorksheet('Ano anterior', ABA);
+    let L3 = aporteXlCabecalho(wb, ws3, sub, idLogo, [34, 20, 20, 20, 14], `Orçado ${a.ano} × realizado ${p.ano}`);
+    const cab = ['Categoria', `Orçado ${a.ano}`, `Realizado ${p.ano}`, 'Diferença', 'Variação'];
+    const lin = g => g.lista.map(l => [l.cat, l.orcado, l.anterior, l.dif, orcXlPc(l.pct)]);
+    const tot = g => ['Total', g.orcado, g.anterior, g.dif, orcXlPc(g.pct)];
+    L3 = orcExtraXlTabela(ws3, L3, 'Despesas', 5, cab, ['left', R, R, R, R], lin(p.despesas), [1, 2, 3], [4], tot(p.despesas));
+    orcExtraXlTabela(ws3, L3, 'Receitas', 5, cab, ['left', R, R, R, R], lin(p.receitas), [1, 2, 3], [4], tot(p.receitas));
+  }
+}
+
 async function exportOrcamentoExcel(a, completo) {
   if (!window.ExcelJS) return exportOrcamentoExcelSimples(a, completo);
   try {
@@ -5799,6 +6010,8 @@ async function exportOrcamentoExcel(a, completo) {
     a.resultado.forEach((_, i) => { ws1.getCell(l1 + i, 6).numFmt = PCT; });
     aporteXlTotal(ws1, L, ['Ano', k.receita, k.despesa, k.resultado, k.resultado, k.margem], [1, 2, 3, 4], ['left', R, R, R, R, R]);
     ws1.getCell(L, 6).numFmt = PCT;
+    L += 3;
+    L = orcExtraExcelResumo(ws1, L, a.extra);
 
     // ---------- Grades mensais (uma aba por tipo) ----------
     const abaGrade = (nome, titulo, g) => {
@@ -5821,6 +6034,8 @@ async function exportOrcamentoExcel(a, completo) {
     abaGrade('Despesas', 'Despesas orçadas — grade mensal', a.despesas);
 
     if (completo) {
+      orcExtraExcelAbas(wb, a, sub, idLogo);
+
       // ---------- Curva ABC ----------
       const ws4 = wb.addWorksheet('Curva ABC', { views: [{ showGridLines: false }] });
       L = aporteXlCabecalho(wb, ws4, sub, idLogo, [10, 32, 18, 12, 14, 18, 14], 'Concentração da despesa — curva ABC');
@@ -6683,6 +6898,12 @@ async function renderOrcamento() {
       if (!rows.length) return toast('Não há orçamento gravado para ' + year + '.');
       toast('Montando o relatório…');
       const a = orcamentoAnalise(year, rows);
+      // Análises extras: BP, realizado do ano e realizado do ano anterior (quem não pode ler o realizado recebe só o que for possível).
+      let actuals = null; try { actuals = await api('/api/reports/actuals/' + year); } catch (e) { /* sem permissão para o realizado */ }
+      if (typeof orcamentoExtra === 'function') {
+        a.extra = orcamentoExtra({ ano: year, linhas: rows, bp, actuals, prev });
+        a.alertas = a.alertas.concat(a.extra.alertas);
+      }
       if (formato === 'excel') return exportOrcamentoExcel(a, tipo === 'completo');
       return tipo === 'completo' ? exportOrcamentoCompletoPDF(a) : exportOrcamentoResumoPDF(a);
     } catch (e) {

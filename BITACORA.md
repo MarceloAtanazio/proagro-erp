@@ -485,3 +485,12 @@
 
 ## 2026-12-15 — Aluguel de carro: layout do campo de caução
 - **Solicitante:** Marcelo (título quebrado e texto largo). **Ação:** caução na mesma linha de locadora, diária e nº de diárias (título curto "🔒 Caução (R$)", sem quebra) e uma nota curta única abaixo. **Arquivos:** public/app.js, public/styles.css. **Script:** scripts/2026-12-15_viaticos_aluguel_caucao_layout.js. **Pendentes:** Marcelo conferir na tela.
+
+## 2026-12-16 — Orçamento Anual: exportações com análises BP × gastos
+- **Solicitante:** Marcelo (admin).
+- **Objetivo:** corrigir a quebra dos números nas colunas Total do PDF (grade mensal) e incluir mais análises no PDF e no Excel, principalmente previsto no BP × gastos.
+- **Ações:** módulo puro `public/orcamento-extra.js` (despesa × BP: teto, % do BP, folga/excesso, por categoria e mês a mês; previsto × realizado por categoria/mês com projeção de fechamento e % sobre vendas realizadas; orçado × realizado do ano anterior). PDF: grade sem "R$" nas células, colunas ajustadas (`cellWidth: 'wrap'`), título "valores em R$"; seções novas no Resumo e no Completo. Excel: bloco BP no Resumo e abas "Despesas x BP", "Previsto x Realizado", "Ano anterior" (completo). Alertas novos entram nas Observações.
+- **Arquivos:** public/orcamento-extra.js (novo), public/app.js, public/index.html. Scripts: scripts/2026-12-16_orcamento_extra_aplicar.js (+ _pdf.txt, _excel.txt), scripts/2026-12-16_testa_orcamento_extra.js, scripts/2026-12-16_testa_orcamento_extra_render.js.
+- **Decisões:** teto mensal = teto anual ÷ 12 (BP é anual); realizado = mesma base da tela Orçado × Realizado; sem migração.
+- **Erros/limitações:** não verificado visualmente (Chrome desconectado); testes com doc/planilha simulados passaram.
+- **Pendentes:** Marcelo conferir o PDF/Excel exportados.

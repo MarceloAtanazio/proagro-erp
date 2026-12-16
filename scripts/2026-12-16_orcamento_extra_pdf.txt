@@ -1,0 +1,115 @@
+// Análises extras do orçamento no PDF (Resumo e Completo): despesas × Business Plan, previsto × realizado e comparativo com o ano anterior.
+// Os números vêm de orcamentoExtra (public/orcamento-extra.js); aqui só desenha.
+function orcExtraPdf(doc, a, secao, rodape, completo) {
+  const x = a.extra; if (!x) return;
+  const M = { halign: 'right' }, C = { halign: 'center' };
+  const pc = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(1).replace('.', ',') + '%';
+  const sg = v => (v >= 0 ? '+' : '−') + brl(Math.abs(v));
+  const foot = { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 };
+  const corSit = s => s === 'Acima do orçado' || s === 'Abaixo do orçado' ? REL_VERMELHO : s && s.indexOf('Atenção') === 0 ? [138, 100, 20] : s === 'Dentro do orçado' ? REL_VERDE : REL_CINZA;
+  const nota = (texto) => {
+    const y = doc.lastAutoTable.finalY + 3;
+    doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(...REL_CINZA);
+    doc.text(doc.splitTextToSize(texto, doc.internal.pageSize.getWidth() - REL_MARGIN * 2), REL_MARGIN, y + 2);
+    doc.lastAutoTable.finalY = y + 3;
+  };
+  const kv = (titulo, linhas) => doc.autoTable(relatorioTabelaEstilo(rodape, {
+    startY: secao(titulo), tableWidth: 170, head: [['Indicador', 'Valor']], body: linhas, columnStyles: { 1: M }
+  }));
+
+  // ---- Despesas orçadas × Business Plan ----
+  const b = x.bp;
+  if (b) {
+    kv('Despesas orçadas × Business Plan', [
+      ['Vendas previstas no BP', brl(b.vendas)],
+      ['Meta de despesas (% do BP)', pc(b.meta)],
+      ['Teto de despesas (BP × meta)', brl(b.teto)],
+      ['Despesa orçada no ano', brl(b.orcado)],
+      ['Despesa orçada sobre o BP', pc(b.pct)],
+      [b.folga >= 0 ? 'Folga em relação ao teto' : 'Excesso em relação ao teto', brl(Math.abs(b.folga))],
+      ['Situação', b.rotulo]
+    ]);
+    if (completo) {
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Despesa orçada por categoria sobre o BP'),
+        head: [['Categoria', 'Orçado no ano', '% do BP', '% do teto']],
+        body: b.porCategoria.map(c => [c.cat, brl(c.orcado), pc(c.pctBP), pc(c.pctTeto)]),
+        foot: [['Total', brl(b.orcado), pc(b.pct), pc(b.teto ? b.orcado / b.teto * 100 : null)]], footStyles: foot,
+        columnStyles: { 1: M, 2: M, 3: M }
+      }));
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Despesa orçada mês a mês × teto do BP'),
+        head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto']],
+        body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.tetoMes), pc(m.pctBP), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum)]),
+        columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
+        didParseCell: h => { if (h.section === 'body' && h.column.index === 6 && b.mensal[h.row.index].difTetoAcum > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
+      }));
+      nota('O BP é informado para o ano inteiro: o teto de cada mês é o teto anual dividido por 12 (distribuição linear), e "% do BP do mês" compara a despesa do mês com 1/12 das vendas previstas.');
+    }
+  }
+
+  // ---- Previsto × Realizado ----
+  const e = x.exec, mesFim = e ? ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][e.ate - 1] : '';
+  if (e) {
+    const pe = e.projecao;
+    kv(`Previsto × realizado — resumo (jan a ${mesFim.toLowerCase()})`, [
+      ['Despesa orçada até o mês', brl(e.totDespesa.orc)],
+      ['Despesa realizada até o mês', brl(e.totDespesa.real)],
+      ['Diferença (realizado − orçado)', sg(e.totDespesa.dif)],
+      ['Execução do orçado até o mês', pc(e.totDespesa.pct)],
+      ['Uso do orçamento do ano', pc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null)],
+      ['Projeção de fechamento (média mensal × 12)', brl(pe.fechamento)],
+      ['Projeção × orçado do ano', pc(pe.pctProj)],
+      ...(pe.tetoBP != null ? [['Projeção × teto do BP', sg(pe.difTeto)]] : []),
+      ...(e.vendasReal ? [['Despesa realizada sobre vendas realizadas', pc(e.vendasReal.pctDespesa) + (e.vendasReal.meta ? ' (meta ' + pc(e.vendasReal.meta) + ')' : '')]] : [])
+    ]);
+    const tabelaCat = (titulo, lista, tot) => {
+      if (!lista.length) return;
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao(titulo),
+        head: [['Categoria', 'Orçado até ' + mesFim.toLowerCase(), 'Realizado', 'Diferença', '% exec.', 'Situação', 'Orçado no ano', '% do ano usado']],
+        body: lista.map(l => [l.cat, brl(l.orc), brl(l.real), sg(l.dif), pc(l.pct), l.situacao, brl(l.orcAno), pc(l.pctAnoUsado)]),
+        foot: [['Total', brl(tot.orc), brl(tot.real), sg(tot.dif), pc(tot.pct), '', brl(tot.orcAno), pc(tot.orcAno ? tot.real / tot.orcAno * 100 : null)]], footStyles: foot,
+        columnStyles: { 1: M, 2: M, 3: M, 4: M, 6: M, 7: M },
+        didParseCell: h => {
+          if (h.section !== 'body') return;
+          const l = lista[h.row.index];
+          if (h.column.index === 5) { h.cell.styles.textColor = corSit(l.situacao); h.cell.styles.fontStyle = 'bold'; }
+        }
+      }));
+    };
+    if (completo) {
+      tabelaCat('Previsto × realizado — despesas por categoria', e.despesas, e.totDespesa);
+      tabelaCat('Previsto × realizado — receitas por categoria', e.receitas, e.totReceita);
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao('Previsto × realizado — despesas mês a mês'),
+        head: [['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado']],
+        body: e.mensal.map(m => [m.mes, brl(m.orc), brl(m.real), sg(m.dif), pc(m.pct), brl(m.acumOrc), brl(m.acumReal)]),
+        columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
+        didParseCell: h => { if (h.section === 'body' && h.column.index === 3 && e.mensal[h.row.index].dif > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
+      }));
+      nota('Realizado = despesas pagas no ano (Contas a Pagar) mais os Viáticos comprovados; o repasse à carteira Flash não conta como despesa. Mesma base da tela Orçado × Realizado.');
+    }
+  } else if (completo) {
+    kv('Previsto × realizado', [['Situação', x.nowM === 0 ? 'O exercício ainda não começou: não há realizado.' : 'Sem permissão para ler o realizado.']]);
+  }
+
+  // ---- Comparativo com o ano anterior ----
+  const p = x.anoAnterior;
+  if (p && completo) {
+    const tab = (titulo, g) => {
+      if (!g.lista.length) return;
+      doc.autoTable(relatorioTabelaEstilo(rodape, {
+        startY: secao(titulo),
+        head: [['Categoria', `Orçado ${a.ano}`, `Realizado ${p.ano}`, 'Diferença', 'Variação']],
+        body: g.lista.map(l => [l.cat, brl(l.orcado), brl(l.anterior), sg(l.dif), l.pct == null ? '—' : (l.pct >= 0 ? '+' : '') + pc(l.pct)]),
+        foot: [['Total', brl(g.orcado), brl(g.anterior), sg(g.dif), g.pct == null ? '—' : (g.pct >= 0 ? '+' : '') + pc(g.pct)]], footStyles: foot,
+        columnStyles: { 1: M, 2: M, 3: M, 4: M }
+      }));
+    };
+    tab(`Despesas: orçado ${a.ano} × realizado ${p.ano}`, p.despesas);
+    tab(`Receitas: orçado ${a.ano} × realizado ${p.ano}`, p.receitas);
+  }
+}
+
+function exportOrcamentoCompletoPDF(a) {

@@ -1,0 +1,92 @@
+// Análises extras do orçamento no Excel: abas "Despesas x BP", "Previsto x Realizado" e "Ano anterior" (análise completa) e bloco do BP no Resumo.
+// Percentuais saem como fração com formato % (dá para usar em fórmula). Números vêm de orcamentoExtra (public/orcamento-extra.js).
+const orcXlPc = v => (v == null || !isFinite(v)) ? null : v / 100;
+
+// Tabela com título, cabeçalho, corpo (zebra), % formatados e total opcional. Devolve a próxima linha livre.
+function orcExtraXlTabela(ws, L, titulo, nCols, cab, alin, linhas, moeda, pcts, total) {
+  aporteXlTituloTabela(ws, L, titulo, nCols); L++;
+  aporteXlCabecalhoColunas(ws, L, cab, alin); L++;
+  const ini = L;
+  L = aporteXlCorpo(ws, L, linhas, moeda, alin);
+  linhas.forEach((_, i) => pcts.forEach(ci => { ws.getCell(ini + i, ci + 1).numFmt = '0.0%'; }));
+  if (total) { aporteXlTotal(ws, L, total, moeda, alin); pcts.forEach(ci => { ws.getCell(L, ci + 1).numFmt = '0.0%'; }); L++; }
+  return L + 2;
+}
+// Indicador/valor: cada linha é [rótulo, valor, tipo] com tipo 'money' | 'pct' | 'txt'.
+function orcExtraXlKV(ws, L, titulo, linhas) {
+  aporteXlTituloTabela(ws, L, titulo, 2); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Indicador', 'Valor'], ['left', 'right']); L++;
+  const ini = L;
+  L = aporteXlCorpo(ws, L, linhas.map(l => [l[0], l[1]]), [], ['left', 'right']);
+  linhas.forEach((l, i) => {
+    const c = ws.getCell(ini + i, 2);
+    if (l[2] === 'pct') c.numFmt = '0.0%';
+    else if (l[2] === 'money') { c.numFmt = APORTE_MONEY_FMT; if (l[1] < 0) c.font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: APORTE_XL.vermelho } }; }
+  });
+  return L + 2;
+}
+
+function orcExtraKVBP(b) {
+  return [['Vendas previstas no BP', b.vendas, 'money'], ['Meta de despesas (% do BP)', orcXlPc(b.meta), 'pct'], ['Teto de despesas (BP × meta)', b.teto, 'money'],
+    ['Despesa orçada no ano', b.orcado, 'money'], ['Despesa orçada sobre o BP', orcXlPc(b.pct), 'pct'],
+    [b.folga >= 0 ? 'Folga em relação ao teto' : 'Excesso em relação ao teto', Math.abs(b.folga), 'money'], ['Situação', b.rotulo, 'txt']];
+}
+
+function orcExtraExcelResumo(ws, L, x) {
+  if (!x || !x.bp) return L;
+  return orcExtraXlKV(ws, L, 'Despesas orçadas × Business Plan', orcExtraKVBP(x.bp));
+}
+
+function orcExtraExcelAbas(wb, a, sub, idLogo) {
+  const x = a.extra; if (!x) return;
+  const R = 'right', C = 'center', MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const ABA = { views: [{ showGridLines: false }] };
+
+  // ---------- Despesas x BP ----------
+  if (x.bp) {
+    const b = x.bp, ws = wb.addWorksheet('Despesas x BP', ABA);
+    let L = aporteXlCabecalho(wb, ws, sub, idLogo, [34, 18, 18, 18, 18, 18, 18], `Despesas orçadas × Business Plan — ${a.ano}`);
+    L = orcExtraXlKV(ws, L, 'Indicadores', orcExtraKVBP(b));
+    L = orcExtraXlTabela(ws, L, 'Despesa orçada por categoria sobre o BP', 4, ['Categoria', 'Orçado no ano', '% do BP', '% do teto'], ['left', R, R, R],
+      b.porCategoria.map(c => [c.cat, c.orcado, orcXlPc(c.pctBP), orcXlPc(c.pctTeto)]), [1], [2, 3], ['Total', b.orcado, orcXlPc(b.pct), orcXlPc(b.teto ? b.orcado / b.teto * 100 : null)]);
+    L = orcExtraXlTabela(ws, L, 'Despesa orçada mês a mês × teto do BP (teto anual ÷ 12)', 7, ['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto'], ['left', R, R, R, R, R, R],
+      b.mensal.map(m => [m.mes, m.despesa, m.tetoMes, orcXlPc(m.pctBP), m.acumulada, m.tetoAcum, m.difTetoAcum]), [1, 2, 4, 5, 6], [3], null);
+  }
+
+  // ---------- Previsto x Realizado ----------
+  const e = x.exec, ws2 = wb.addWorksheet('Previsto x Realizado', ABA);
+  let L2 = aporteXlCabecalho(wb, ws2, sub, idLogo, [34, 18, 18, 18, 12, 20, 18, 14], `Previsto × realizado — ${a.ano}`);
+  if (!e) {
+    L2 = orcExtraXlTabela(ws2, L2, 'Situação', 1, ['Aviso'], ['left'], [[x.nowM === 0 ? 'O exercício ainda não começou: não há realizado.' : 'Sem permissão para ler o realizado.']], [], [], null);
+  } else {
+    const mesFim = MES[e.ate - 1], pe = e.projecao;
+    L2 = orcExtraXlKV(ws2, L2, `Resumo (jan a ${mesFim.toLowerCase()})`, [
+      ['Despesa orçada até o mês', e.totDespesa.orc, 'money'], ['Despesa realizada até o mês', e.totDespesa.real, 'money'], ['Diferença (realizado − orçado)', e.totDespesa.dif, 'money'],
+      ['Execução do orçado até o mês', orcXlPc(e.totDespesa.pct), 'pct'], ['Uso do orçamento do ano', orcXlPc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null), 'pct'],
+      ['Média mensal realizada', pe.mediaMes, 'money'], ['Projeção de fechamento (média × 12)', pe.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(pe.pctProj), 'pct'],
+      ...(pe.tetoBP != null ? [['Teto de despesas do BP', pe.tetoBP, 'money'], ['Projeção − teto do BP', pe.difTeto, 'money']] : []),
+      ...(e.vendasReal ? [['Despesa realizada sobre vendas realizadas', orcXlPc(e.vendasReal.pctDespesa), 'pct']] : [])
+    ]);
+    const catCab = ['Categoria', `Orçado até ${mesFim.toLowerCase()}`, 'Realizado', 'Diferença', '% exec.', 'Situação', 'Orçado no ano', '% do ano usado'];
+    const cat = lista => lista.map(l => [l.cat, l.orc, l.real, l.dif, orcXlPc(l.pct), l.situacao, l.orcAno, orcXlPc(l.pctAnoUsado)]);
+    const totC = t => ['Total', t.orc, t.real, t.dif, orcXlPc(t.pct), '', t.orcAno, orcXlPc(t.orcAno ? t.real / t.orcAno * 100 : null)];
+    L2 = orcExtraXlTabela(ws2, L2, 'Despesas por categoria', 8, catCab, ['left', R, R, R, R, C, R, R], cat(e.despesas), [1, 2, 3, 6], [4, 7], totC(e.totDespesa));
+    L2 = orcExtraXlTabela(ws2, L2, 'Receitas por categoria', 8, catCab, ['left', R, R, R, R, C, R, R], cat(e.receitas), [1, 2, 3, 6], [4, 7], totC(e.totReceita));
+    L2 = orcExtraXlTabela(ws2, L2, 'Despesas mês a mês', 7, ['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado'], ['left', R, R, R, R, R, R],
+      e.mensal.map(m => [m.mes, m.orc, m.real, m.dif, orcXlPc(m.pct), m.acumOrc, m.acumReal]), [1, 2, 3, 5, 6], [4], null);
+  }
+
+  // ---------- Ano anterior ----------
+  const p = x.anoAnterior;
+  if (p) {
+    const ws3 = wb.addWorksheet('Ano anterior', ABA);
+    let L3 = aporteXlCabecalho(wb, ws3, sub, idLogo, [34, 20, 20, 20, 14], `Orçado ${a.ano} × realizado ${p.ano}`);
+    const cab = ['Categoria', `Orçado ${a.ano}`, `Realizado ${p.ano}`, 'Diferença', 'Variação'];
+    const lin = g => g.lista.map(l => [l.cat, l.orcado, l.anterior, l.dif, orcXlPc(l.pct)]);
+    const tot = g => ['Total', g.orcado, g.anterior, g.dif, orcXlPc(g.pct)];
+    L3 = orcExtraXlTabela(ws3, L3, 'Despesas', 5, cab, ['left', R, R, R, R], lin(p.despesas), [1, 2, 3], [4], tot(p.despesas));
+    orcExtraXlTabela(ws3, L3, 'Receitas', 5, cab, ['left', R, R, R, R], lin(p.receitas), [1, 2, 3], [4], tot(p.receitas));
+  }
+}
+
+async function exportOrcamentoExcel(a, completo) {
