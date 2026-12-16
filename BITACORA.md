@@ -499,3 +499,11 @@
 - **Solicitante:** Marcelo. **Objetivo:** valores com sinal negativo/diferença saíam como `"R$ ...` no PDF.
 - **Causa:** o sinal "−" (U+2212) não existe na fonte Helvetica do jsPDF. **Ação:** trocado por "-" no trecho orcExtraPdf (script scripts/2026-12-16_orcamento_pdf_sinal_menos.js). Arquivo: public/app.js.
 - **Pendente:** Marcelo reexportar e conferir.
+
+## 2026-12-16 — Orçamento: destaque da análise Despesas × BP (PDF e Excel)
+- **Solicitante:** Marcelo. **Objetivo:** dar corpo e destaque à análise despesas × Business Plan, de extrema importância para a empresa.
+- **Ações:** PDF (Resumo e Completo): painel de abertura na 1ª página — faixa "ANÁLISE-CHAVE" com selo da situação, 4 cartões (vendas BP, teto, despesa orçada, excesso/folga), medidor despesa × meta, veredito (quanto cortar ou vendas necessárias), tabela por categoria (% do BP, % do teto, meta proporcional, reduzir p/ caber, barra de peso), mês a mês com barras × teto, e sensibilidade da meta (6–10%). Excel: aba "Despesas x BP" passa a ser a primeira, com selo colorido, cartões, indicadores, categorias e meses com barras e cenários de meta. Módulo orcamento-extra.js ganhou cortePct, vendasNecessarias, cenarios e meta proporcional por categoria.
+- **Arquivos:** public/app.js, public/orcamento-extra.js. Scripts: scripts/2026-12-16_orcamento_bp_destaque_{modulo,aplicar}.js, _pdf.txt, _excel.txt; testes atualizados (testa_orcamento_extra*.js).
+- **Decisões:** meta proporcional = orçado × (teto ÷ despesa orçada), corte linear; BP sai do bloco genérico e vira abertura.
+- **Limitações:** não conferido visualmente (Chrome desconectado); testes com doc/planilha simulados passaram.
+- **Pendentes:** Marcelo reexportar e conferir o layout.

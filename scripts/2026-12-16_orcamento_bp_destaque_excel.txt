@@ -1,0 +1,89 @@
+// Aba de destaque do Business Plan no Excel (primeira aba): selo da situação, cartões de indicadores, veredito, categorias com barras, mês a mês e cenários de meta.
+function orcBpExcelAba(wb, a, sub, idLogo) {
+  const b = a.extra && a.extra.bp; if (!b) return;
+  const R = 'right', C = 'center';
+  const COR = { ok: 'FF2E7D32', warn: 'FFD69614', late: 'FFB23A2F' }[b.estado];
+  const CLARA = { ok: 'FFE8F5E9', warn: 'FFFDF3DC', late: 'FFFAE8E5' }[b.estado];
+  const ws = wb.addWorksheet('Despesas x BP', { views: [{ showGridLines: false }], properties: { tabColor: { argb: COR } } });
+  const larg = [36, 20, 20, 20, 20, 20, 20, 30];
+  let L = aporteXlCabecalho(wb, ws, sub, idLogo, larg, `Despesas orçadas × Business Plan — ${a.ano}`);
+  const pc = v => v == null || !isFinite(v) ? '—' : v.toFixed(1).replace('.', ',') + '%';
+  const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+
+  // selo grande com a situação
+  ws.mergeCells(L, 1, L, 8);
+  const sel = ws.getCell(L, 1);
+  sel.value = `${b.rotulo.toUpperCase()} — despesa orçada em ${pc(b.pct)} do BP (meta ${pc(b.meta)}) · ${b.folga >= 0 ? 'folga' : 'excesso'} de ${brl(Math.abs(b.folga))} sobre o teto`;
+  sel.font = { name: XL_FONTE, size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+  sel.fill = fill(COR); sel.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+  ws.getRow(L).height = 34; L += 2;
+
+  // cartões: rótulo em cima, valor grande embaixo (2 colunas por cartão)
+  const cart = [
+    ['Vendas previstas no BP', b.vendas, '"R$" #,##0.00', null], ['Teto de despesas (BP × meta)', b.teto, '"R$" #,##0.00', null],
+    ['Despesa orçada no ano', b.orcado, '"R$" #,##0.00', COR], [b.folga >= 0 ? 'Folga sobre o teto' : 'Excesso sobre o teto', Math.abs(b.folga), '"R$" #,##0.00', COR]
+  ];
+  cart.forEach((c, i) => {
+    const c1 = i * 2 + 1;
+    ws.mergeCells(L, c1, L, c1 + 1); ws.mergeCells(L + 1, c1, L + 1, c1 + 1);
+    const t = ws.getCell(L, c1), v = ws.getCell(L + 1, c1), dest = i === 3;
+    t.value = c[0]; t.font = { name: XL_FONTE, size: 9, bold: true, color: { argb: dest ? 'FFFFFFFF' : 'FF6E7872' } };
+    v.value = c[1]; v.numFmt = c[2]; v.font = { name: XL_FONTE, size: 16, bold: true, color: { argb: dest ? 'FFFFFFFF' : (c[3] || 'FF1B5E20') } };
+    [t, v].forEach(x => { x.fill = fill(dest ? COR : 'FFF4F8F5'); x.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; });
+    ws.getCell(L, c1 + 1).fill = fill(dest ? COR : 'FFF4F8F5'); ws.getCell(L + 1, c1 + 1).fill = fill(dest ? COR : 'FFF4F8F5');
+  });
+  ws.getRow(L).height = 18; ws.getRow(L + 1).height = 30; L += 3;
+
+  // indicadores de apoio
+  const kv = [
+    ['Meta de despesas (% do BP)', b.meta / 100, '0.0%'], ['Despesa orçada sobre o BP', b.pct / 100, '0.0%'],
+    ['Quanto a despesa orçada excede o teto (%)', b.cortePct / 100, '0.0%'], ['Vendas necessárias para a despesa caber na meta', b.vendasNecessarias, '"R$" #,##0.00']
+  ];
+  aporteXlTituloTabela(ws, L, 'Indicadores', 2); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Indicador', 'Valor'], ['left', R]); L++;
+  const iK = L; L = aporteXlCorpo(ws, L, kv.map(k => [k[0], k[1]]), [], ['left', R]);
+  kv.forEach((k, i) => { ws.getCell(iK + i, 2).numFmt = k[2]; });
+  L += 2;
+
+  // por categoria, com barra de peso (blocos de texto) e destaque do que estoura o teto proporcional
+  aporteXlTituloTabela(ws, L, 'Onde a despesa pesa sobre o BP — por categoria', 8); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Categoria', 'Orçado no ano', '% do BP', '% do teto', 'Meta proporcional', 'Reduzir p/ caber', 'Peso na despesa', 'Peso (barra)'], ['left', R, R, R, R, R, R, 'left']); L++;
+  const maxPeso = Math.max(...b.porCategoria.map(c => c.peso), 1), iC = L;
+  L = aporteXlCorpo(ws, L, b.porCategoria.map(c => [c.cat, c.orcado, c.pctBP / 100, c.pctTeto == null ? null : c.pctTeto / 100, c.alvo, c.reduzir, c.peso / 100, '█'.repeat(Math.max(1, Math.round(c.peso / maxPeso * 24)))]), [1, 4, 5], ['left', R, R, R, R, R, R, 'left']);
+  b.porCategoria.forEach((c, i) => {
+    [3, 4, 7].forEach(ci => { ws.getCell(iC + i, ci).numFmt = '0.0%'; });
+    ws.getCell(iC + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: COR } };
+    if (c.pctTeto > 100) ws.getCell(iC + i, 4).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
+    if (c.reduzir > 0.004) ws.getCell(iC + i, 6).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
+  });
+  aporteXlTotal(ws, L, ['Total', b.orcado, b.pct / 100, b.teto ? b.orcado / b.teto : null, Math.min(b.orcado, b.teto), b.folga < 0 ? -b.folga : 0, 1, ''], [1, 4, 5], ['left', R, R, R, R, R, R, 'left']);
+  [3, 4, 7].forEach(ci => { ws.getCell(L, ci).numFmt = '0.0%'; });
+  L += 3;
+
+  // mês a mês
+  aporteXlTituloTabela(ws, L, 'Mês a mês: despesa orçada × teto do BP (teto anual ÷ 12)', 8); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto', 'Mês × teto'], ['left', R, R, R, R, R, R, 'left']); L++;
+  const maxM = Math.max(...b.mensal.map(m => Math.max(m.despesa, m.tetoMes)), 1), iM = L;
+  L = aporteXlCorpo(ws, L, b.mensal.map(m => [m.mes, m.despesa, m.tetoMes, m.pctBP / 100, m.acumulada, m.tetoAcum, m.difTetoAcum, '█'.repeat(Math.max(1, Math.round(m.despesa / maxM * 24)))]), [1, 2, 4, 5, 6], ['left', R, R, R, R, R, R, 'left']);
+  b.mensal.forEach((m, i) => {
+    ws.getCell(iM + i, 4).numFmt = '0.0%';
+    ws.getCell(iM + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: m.despesa > m.tetoMes + 0.004 ? 'FFB23A2F' : 'FF2E7D32' } };
+    if (m.difTetoAcum > 0.004) ws.getCell(iM + i, 7).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
+  });
+  aporteXlTotal(ws, L, ['Ano', b.orcado, b.teto, b.pct / 100, b.orcado, b.teto, b.orcado - b.teto, ''], [1, 2, 4, 5, 6], ['left', R, R, R, R, R, R, 'left']);
+  ws.getCell(L, 4).numFmt = '0.0%';
+  L += 3;
+
+  // cenários de meta
+  aporteXlTituloTabela(ws, L, 'E se a meta fosse outra? Sensibilidade da meta de despesas', 5); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Meta (% do BP)', 'Teto de despesas', 'Despesa orçada', 'Folga / excesso', 'Vendas necessárias p/ caber'], ['left', R, R, R, R]); L++;
+  const iS = L;
+  L = aporteXlCorpo(ws, L, b.cenarios.map(c => [c.meta / 100, c.teto, b.orcado, c.folga, c.vendasNecessarias]), [1, 2, 3, 4], ['left', R, R, R, R]);
+  b.cenarios.forEach((c, i) => {
+    const c0 = ws.getCell(iS + i, 1); c0.numFmt = '0.0%"' + (c.atual ? ' (atual)' : '') + '"';
+    if (c.atual) for (let k = 1; k <= 5; k++) { const x = ws.getCell(iS + i, k); x.fill = fill(CLARA); x.font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FF1E2620' } }; }
+  });
+  ws.views = [{ showGridLines: false, state: 'frozen', ySplit: 0 }];
+}
+
+function orcExtraExcelAbas(wb, a, sub, idLogo) {
