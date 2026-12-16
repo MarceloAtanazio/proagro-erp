@@ -5833,6 +5833,23 @@ function orcViaticosPdf(doc, a, secao, rodape, completo) {
     columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
     didParseCell: h => { if (h.section === 'body' && h.column.index === 3 && v.mensal[h.row.index].dif > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
   }));
+  // orçado por categoria e mês, e % de cada categoria sobre o total do mês (vale também para ano sem realizado)
+  const linhasO = v.categorias.filter(c => c.orcAno > 0.004);
+  if (linhasO.length) {
+    const colO = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [i + 1, { halign: 'right', cellWidth: 'wrap' }]));
+    const estO = { font: 'helvetica', fontSize: 6.8, cellPadding: 1.4, textColor: [40, 46, 42], lineColor: [225, 231, 227], lineWidth: 0.15 };
+    const totO = v.mensal.map(m => m.orc), parteO = (x, t) => t > 0.004 ? (x / t * 100).toFixed(1).replace('.', ',') + '%' : '—';
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: secao('Orçado de Viáticos por categoria e mês (valores em R$)'),
+      head: [['Categoria', ...MESES_, 'Ano']], body: linhasO.map(c => [c.cat, ...c.orcMeses.map(n2), n2(c.orcAno)]),
+      foot: [['Total', ...totO.map(n2), n2(v.orcAno)]], footStyles: { ...foot, fontSize: 6.8 }, styles: estO, columnStyles: colO
+    }));
+    doc.autoTable(relatorioTabelaEstilo(rodape, {
+      startY: secao('Orçado: participação de cada categoria no total do mês (% sobre o mês)'),
+      head: [['Categoria', ...MESES_, 'Ano']], body: linhasO.map(c => [c.cat, ...c.orcMeses.map((x, i) => parteO(x, totO[i])), parteO(c.orcAno, v.orcAno)]),
+      foot: [['Total', ...totO.map(t => t > 0.004 ? '100,0%' : '—'), v.orcAno > 0.004 ? '100,0%' : '—']], footStyles: { ...foot, fontSize: 6.8 }, styles: estO, columnStyles: colO
+    }));
+  }
   if (v.temRealizado && v.categorias.some(c => c.real)) {
     const col = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [i + 1, { halign: 'right', cellWidth: 'wrap' }]));
     doc.autoTable(relatorioTabelaEstilo(rodape, {
@@ -6218,6 +6235,15 @@ function orcViaticosExcelAba(wb, a, sub, idLogo) {
   }
   L = orcExtraXlTabela(ws, L, 'Viáticos mês a mês', 7, ['Mês', 'Orçado', 'Realizado', 'Diferença', '% exec.', 'Orçado acumulado', 'Realizado acumulado'], ['left', R, R, R, R, R, R],
     v.mensal.map(m => [m.mes, m.orc, m.real, m.dif, orcXlPc(m.pct), m.acumOrc, m.acumReal]), [1, 2, 3, 5, 6], [4], null);
+  const linhasO = v.categorias.filter(c => c.orcAno > 0.004);
+  if (linhasO.length) {
+    const cabO = ['Categoria', ...MES, 'Ano'], nO = cabO.length, totO = v.mensal.map(m => m.orc), ptO = (x, t) => t > 0.004 ? x / t : null;
+    L = orcExtraXlTabela(ws, L, 'Orçado de Viáticos por categoria e mês', nO, cabO, ['left', ...Array(nO - 1).fill(R)],
+      linhasO.map(c => [c.cat, ...c.orcMeses, c.orcAno]), Array.from({ length: nO - 1 }, (_, i) => i + 1), [], ['Total', ...totO, v.orcAno]);
+    L = orcExtraXlTabela(ws, L, 'Orçado: participação de cada categoria no total do mês (% sobre o mês)', nO, cabO, ['left', ...Array(nO - 1).fill(R)],
+      linhasO.map(c => [c.cat, ...c.orcMeses.map((x, i) => ptO(x, totO[i])), ptO(c.orcAno, v.orcAno)]), [], Array.from({ length: nO - 1 }, (_, i) => i + 1),
+      ['Total', ...totO.map(t => t > 0.004 ? 1 : null), v.orcAno > 0.004 ? 1 : null]);
+  }
   if (v.temRealizado && v.categorias.some(c => c.real)) {
     const cab = ['Categoria', ...MES.slice(0, nm), 'Total'], n = cab.length;
     L = orcExtraXlTabela(ws, L, 'Realizado de Viáticos por categoria e mês', n, cab, ['left', ...Array(n - 1).fill(R)],

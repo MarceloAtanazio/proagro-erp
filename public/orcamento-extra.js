@@ -46,13 +46,13 @@
     const usadas = new Set(), categorias = [];
     Object.keys(orcSub).forEach(nome => {
       const chave = chaveDe[semAc(nome)] || null, rm = chave && !usadas.has(chave) && realCat[chave] ? realCat[chave] : Array(12).fill(0); if (chave) usadas.add(chave);
-      categorias.push({ cat: nome, orcAno: soma(orcSub[nome]), orc: soma(orcSub[nome].slice(0, nowM)), real: soma(rm), meses: rm });
+      categorias.push({ cat: nome, orcAno: soma(orcSub[nome]), orc: soma(orcSub[nome].slice(0, nowM)), real: soma(rm), meses: rm, orcMeses: orcSub[nome] });
     });
-    Object.keys(realCat).filter(k => !usadas.has(k)).forEach(k => categorias.push({ cat: rot[k] || k, orcAno: 0, orc: 0, real: soma(realCat[k]), meses: realCat[k], semOrcamento: true }));
+    Object.keys(realCat).filter(k => !usadas.has(k)).forEach(k => categorias.push({ cat: rot[k] || k, orcAno: 0, orc: 0, real: soma(realCat[k]), meses: realCat[k], orcMeses: Array(12).fill(0), semOrcamento: true }));
     // fecha a conta com a linha do orçamento / o realizado total (reembolsos pagos em Contas a Pagar, orçado sem detalhamento)
     const sOrcAno = soma(categorias.map(c => c.orcAno)), sOrc = soma(categorias.map(c => c.orc)), sReal = soma(categorias.map(c => c.real));
-    if (Math.abs(orcAno - sOrcAno) > 0.004) categorias.push({ cat: 'Orçado sem detalhamento', orcAno: orcAno - sOrcAno, orc: orcYtd - sOrc, real: 0, meses: Array(12).fill(0), nota: true });
-    if (Math.abs(real - sReal) > 0.004) { const rm = realMes.map((v, i) => v - soma(categorias.map(c => c.meses[i]))); categorias.push({ cat: 'Reembolsos pagos (Contas a Pagar)', orcAno: 0, orc: 0, real: real - sReal, meses: rm, nota: true }); }
+    if (Math.abs(orcAno - sOrcAno) > 0.004) categorias.push({ cat: 'Orçado sem detalhamento', orcAno: orcAno - sOrcAno, orc: orcYtd - sOrc, real: 0, meses: Array(12).fill(0), orcMeses: orcMes.map((x, i) => x - soma(categorias.map(c => c.orcMeses[i]))), nota: true });
+    if (Math.abs(real - sReal) > 0.004) { const rm = realMes.map((v, i) => v - soma(categorias.map(c => c.meses[i]))); categorias.push({ cat: 'Reembolsos pagos (Contas a Pagar)', orcAno: 0, orc: 0, real: real - sReal, meses: rm, orcMeses: Array(12).fill(0), nota: true }); }
     categorias.forEach(c => { c.dif = c.real - c.orc; c.pct = c.orc ? c.real / c.orc * 100 : null; c.pctAnoUsado = c.orcAno ? c.real / c.orcAno * 100 : null; });
     categorias.sort((a, b) => (a.nota ? 1 : 0) - (b.nota ? 1 : 0) || b.orcAno - a.orcAno || b.real - a.real);
     let aO = 0, aR = 0;

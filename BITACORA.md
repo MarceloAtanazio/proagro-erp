@@ -536,3 +536,8 @@
 - **Ações:** além da grade de valores (agora também no Resumo do PDF), nova grade "Participação de cada categoria no total do mês" (cada coluna soma 100%, coluna Ano incluída), no PDF e na aba Viáticos do Excel (% como número formatado); linhas sem realizado (ex.: "Orçado sem detalhamento") saem das grades.
 - **Arquivos:** public/app.js. Scripts: scripts/2026-12-16_orcamento_viaticos_categoria_mes_pct.js e _viaticos_grade_so_com_realizado.js.
 - **Limitações:** não conferido visualmente; testado com ExcelJS real (valores lidos de volta) e jsPDF simulado.
+
+## 2026-12-16 — Viáticos: categoria × mês do ORÇADO (ano sem realizado)
+- **Solicitante:** Marcelo (print do Excel 2027: "não saiu a análise das categorias mês a mês"). **Causa:** as grades categoria × mês e % sobre o mês só existiam para o realizado; em 2027 não há realizado, então nada aparecia.
+- **Ação:** o módulo passou a guardar o orçado por mês de cada categoria (orcMeses, incluindo "Orçado sem detalhamento" por diferença) e PDF/Excel ganharam "Orçado de Viáticos por categoria e mês" e "Orçado: participação de cada categoria no total do mês (%)" — sempre, com 12 meses; as grades do realizado seguem quando há realizado. Arquivos: public/orcamento-extra.js, public/app.js; script scripts/2026-12-16_orcamento_viaticos_orcado_categoria_mes.js.
+- **Limitações:** não conferido visualmente; Excel lido de volta com ExcelJS real.
