@@ -513,3 +513,7 @@
 - **Ações/causas:** cores em tons claros (faixa, selo, cartão de excesso, medidor, barras); texto era medido com fonte diferente da usada ao escrever (agora medido em normal 8,5 com margem); painel compactado e tabela de cenários movida para logo após o veredito, e limite de quebra de página reduzido (a seção ia inteira para a página 2 deixando vazio).
 - **Arquivos:** public/app.js; scripts/2026-12-16_orcamento_bp_destaque_suaviza.js (+ atualiza _pdf.txt).
 - **Pendente:** Marcelo reexportar e conferir (não verificado visualmente).
+
+## 2026-12-16 — Orçamento Excel: aba BP revisada
+- **Solicitante:** Marcelo ("o Excel não está saindo conforme falamos"). **Ações:** gerado o Excel de verdade com ExcelJS num teste (scripts/2026-12-16_testa_orcamento_excel_real.js) — abas e conteúdo ok; "Previsto x Realizado" passa a sair também no Resumo; removido painel congelado com ySplit 0; cores da aba "Despesas x BP" suavizadas como no PDF (scripts/2026-12-16_orcamento_excel_resumo_extras.js e _bp_suaviza.js). Arquivo: public/app.js.
+- **Pendente:** entender com Marcelo o que ainda diverge (aguardando descrição/print); não conferido visualmente.

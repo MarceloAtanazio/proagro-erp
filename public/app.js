@@ -6030,6 +6030,7 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
   const R = 'right', C = 'center';
   const COR = { ok: 'FF2E7D32', warn: 'FFD69614', late: 'FFB23A2F' }[b.estado];
   const CLARA = { ok: 'FFE8F5E9', warn: 'FFFDF3DC', late: 'FFFAE8E5' }[b.estado];
+  const BORDA_SUAVE = { ok: 'FF96C89C', warn: 'FFECC87D', late: 'FFE2968C' }[b.estado];
   const ws = wb.addWorksheet('Despesas x BP', { views: [{ showGridLines: false }], properties: { tabColor: { argb: COR } } });
   const larg = [36, 20, 20, 20, 20, 20, 20, 30];
   let L = aporteXlCabecalho(wb, ws, sub, idLogo, larg, `Despesas orçadas × Business Plan — ${a.ano}`);
@@ -6040,8 +6041,8 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
   ws.mergeCells(L, 1, L, 8);
   const sel = ws.getCell(L, 1);
   sel.value = `${b.rotulo.toUpperCase()} — despesa orçada em ${pc(b.pct)} do BP (meta ${pc(b.meta)}) · ${b.folga >= 0 ? 'folga' : 'excesso'} de ${brl(Math.abs(b.folga))} sobre o teto`;
-  sel.font = { name: XL_FONTE, size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
-  sel.fill = fill(COR); sel.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
+  sel.font = { name: XL_FONTE, size: 13, bold: true, color: { argb: COR } };
+  sel.fill = fill(CLARA); sel.border = { left: { style: 'thick', color: { argb: BORDA_SUAVE } } }; sel.alignment = { vertical: 'middle', horizontal: 'left', indent: 1, wrapText: true };
   ws.getRow(L).height = 34; L += 2;
 
   // cartões: rótulo em cima, valor grande embaixo (2 colunas por cartão)
@@ -6053,10 +6054,10 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
     const c1 = i * 2 + 1;
     ws.mergeCells(L, c1, L, c1 + 1); ws.mergeCells(L + 1, c1, L + 1, c1 + 1);
     const t = ws.getCell(L, c1), v = ws.getCell(L + 1, c1), dest = i === 3;
-    t.value = c[0]; t.font = { name: XL_FONTE, size: 9, bold: true, color: { argb: dest ? 'FFFFFFFF' : 'FF6E7872' } };
-    v.value = c[1]; v.numFmt = c[2]; v.font = { name: XL_FONTE, size: 16, bold: true, color: { argb: dest ? 'FFFFFFFF' : (c[3] || 'FF1B5E20') } };
-    [t, v].forEach(x => { x.fill = fill(dest ? COR : 'FFF4F8F5'); x.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; });
-    ws.getCell(L, c1 + 1).fill = fill(dest ? COR : 'FFF4F8F5'); ws.getCell(L + 1, c1 + 1).fill = fill(dest ? COR : 'FFF4F8F5');
+    t.value = c[0]; t.font = { name: XL_FONTE, size: 9, bold: true, color: { argb: 'FF6E7872' } };
+    v.value = c[1]; v.numFmt = c[2]; v.font = { name: XL_FONTE, size: 15, bold: true, color: { argb: dest ? COR : (c[3] || 'FF3C4840') } };
+    [t, v].forEach(x => { x.fill = fill(dest ? CLARA : 'FFF7FAF8'); x.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 }; });
+    ws.getCell(L, c1 + 1).fill = fill(dest ? CLARA : 'FFF7FAF8'); ws.getCell(L + 1, c1 + 1).fill = fill(dest ? CLARA : 'FFF7FAF8');
   });
   ws.getRow(L).height = 18; ws.getRow(L + 1).height = 30; L += 3;
 
@@ -6078,7 +6079,7 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
   L = aporteXlCorpo(ws, L, b.porCategoria.map(c => [c.cat, c.orcado, c.pctBP / 100, c.pctTeto == null ? null : c.pctTeto / 100, c.alvo, c.reduzir, c.peso / 100, '█'.repeat(Math.max(1, Math.round(c.peso / maxPeso * 24)))]), [1, 4, 5], ['left', R, R, R, R, R, R, 'left']);
   b.porCategoria.forEach((c, i) => {
     [3, 4, 7].forEach(ci => { ws.getCell(iC + i, ci).numFmt = '0.0%'; });
-    ws.getCell(iC + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: COR } };
+    ws.getCell(iC + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: BORDA_SUAVE } };
     if (c.pctTeto > 100) ws.getCell(iC + i, 4).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
     if (c.reduzir > 0.004) ws.getCell(iC + i, 6).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
   });
@@ -6093,7 +6094,7 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
   L = aporteXlCorpo(ws, L, b.mensal.map(m => [m.mes, m.despesa, m.tetoMes, m.pctBP / 100, m.acumulada, m.tetoAcum, m.difTetoAcum, '█'.repeat(Math.max(1, Math.round(m.despesa / maxM * 24)))]), [1, 2, 4, 5, 6], ['left', R, R, R, R, R, R, 'left']);
   b.mensal.forEach((m, i) => {
     ws.getCell(iM + i, 4).numFmt = '0.0%';
-    ws.getCell(iM + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: m.despesa > m.tetoMes + 0.004 ? 'FFB23A2F' : 'FF2E7D32' } };
+    ws.getCell(iM + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: m.despesa > m.tetoMes + 0.004 ? 'FFE2968C' : 'FF96C89C' } };
     if (m.difTetoAcum > 0.004) ws.getCell(iM + i, 7).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
   });
   aporteXlTotal(ws, L, ['Ano', b.orcado, b.teto, b.pct / 100, b.orcado, b.teto, b.orcado - b.teto, ''], [1, 2, 4, 5, 6], ['left', R, R, R, R, R, R, 'left']);
@@ -6109,10 +6110,9 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
     const c0 = ws.getCell(iS + i, 1); c0.numFmt = '0.0%"' + (c.atual ? ' (atual)' : '') + '"';
     if (c.atual) for (let k = 1; k <= 5; k++) { const x = ws.getCell(iS + i, k); x.fill = fill(CLARA); x.font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FF1E2620' } }; }
   });
-  ws.views = [{ showGridLines: false, state: 'frozen', ySplit: 0 }];
 }
 
-function orcExtraExcelAbas(wb, a, sub, idLogo) {
+function orcExtraExcelAbas(wb, a, sub, idLogo, completo) {
   const x = a.extra; if (!x) return;
   const R = 'right', C = 'center', MES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
   const ABA = { views: [{ showGridLines: false }] };
@@ -6142,7 +6142,7 @@ function orcExtraExcelAbas(wb, a, sub, idLogo) {
 
   // ---------- Ano anterior ----------
   const p = x.anoAnterior;
-  if (p) {
+  if (p && completo) {
     const ws3 = wb.addWorksheet('Ano anterior', ABA);
     let L3 = aporteXlCabecalho(wb, ws3, sub, idLogo, [34, 20, 20, 20, 14], `Orçado ${a.ano} × realizado ${p.ano}`);
     const cab = ['Categoria', `Orçado ${a.ano}`, `Realizado ${p.ano}`, 'Diferença', 'Variação'];
@@ -6213,9 +6213,9 @@ async function exportOrcamentoExcel(a, completo) {
     abaGrade('Receitas', 'Receitas orçadas — grade mensal', a.receitas);
     abaGrade('Despesas', 'Despesas orçadas — grade mensal', a.despesas);
 
-    if (completo) {
-      orcExtraExcelAbas(wb, a, sub, idLogo);
+    orcExtraExcelAbas(wb, a, sub, idLogo, completo);
 
+    if (completo) {
       // ---------- Curva ABC ----------
       const ws4 = wb.addWorksheet('Curva ABC', { views: [{ showGridLines: false }] });
       L = aporteXlCabecalho(wb, ws4, sub, idLogo, [10, 32, 18, 12, 14, 18, 14], 'Concentração da despesa — curva ABC');

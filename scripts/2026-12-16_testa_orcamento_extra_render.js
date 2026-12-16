@@ -22,7 +22,7 @@ assert(n1 >= 5, 'tabelas completo: ' + n1); assert(tabelas - n1 >= 1);
 a.extra = orcamentoExtra({ ano: 2027, linhas, bp: null, hoje: new Date(2026, 5, 1) }); ctx.orcExtraPdf(doc, a, secao, () => {}, true);
 let abas=0; const wb={addWorksheet(){abas++;return ws;}};
 a.extra = orcamentoExtra({ ano: 2026, linhas, bp: { vendas_previstas: 1e6, meta_pct: 8 }, actuals: { despesas: [{ month: 1, category: 'Folha', total: 9500 }], receitas: [] }, prev: { ok: true, despesa: { Folha: 90000 }, receita: {} }, hoje: new Date(2026, 5, 1) });
-ctx.orcExtraExcelAbas(wb, a, 'sub', 1); assert.strictEqual(abas, 2);
+ctx.orcExtraExcelAbas(wb, a, "sub", 1, true); assert.strictEqual(abas, 2);
 a.extra = orcamentoExtra({ ano: 2026, linhas, bp: { vendas_previstas: 1e6, meta_pct: 8 }, actuals: null, hoje: new Date(2026, 5, 1) });
 ctx.orcBpPdf(doc, a, () => {}, 49); const n2 = tabelas;
 ctx.orcBpExcelAba(wb, a, 'sub', 1); assert.strictEqual(abas, 3);
