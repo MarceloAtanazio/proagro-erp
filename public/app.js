@@ -5664,7 +5664,7 @@ function orcExtraPdf(doc, a, secao, rodape, completo) {
   const x = a.extra; if (!x) return;
   const M = { halign: 'right' }, C = { halign: 'center' };
   const pc = v => (v == null || !isFinite(v)) ? '—' : v.toFixed(1).replace('.', ',') + '%';
-  const sg = v => (v >= 0 ? '+' : '−') + brl(Math.abs(v));
+  const sg = v => (v >= 0 ? '+' : '-') + brl(Math.abs(v));
   const foot = { fillColor: REL_VERDE_CLARO, textColor: REL_VERDE, fontStyle: 'bold', fontSize: 8 };
   const corSit = s => s === 'Acima do orçado' || s === 'Abaixo do orçado' ? REL_VERMELHO : s && s.indexOf('Atenção') === 0 ? [138, 100, 20] : s === 'Dentro do orçado' ? REL_VERDE : REL_CINZA;
   const nota = (texto) => {
@@ -5699,7 +5699,7 @@ function orcExtraPdf(doc, a, secao, rodape, completo) {
       }));
       doc.autoTable(relatorioTabelaEstilo(rodape, {
         startY: secao('Despesa orçada mês a mês × teto do BP'),
-        head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto']],
+        head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada - teto']],
         body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.tetoMes), pc(m.pctBP), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum)]),
         columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M },
         didParseCell: h => { if (h.section === 'body' && h.column.index === 6 && b.mensal[h.row.index].difTetoAcum > 0.004) h.cell.styles.textColor = REL_VERMELHO; }
@@ -5715,7 +5715,7 @@ function orcExtraPdf(doc, a, secao, rodape, completo) {
     kv(`Previsto × realizado — resumo (jan a ${mesFim.toLowerCase()})`, [
       ['Despesa orçada até o mês', brl(e.totDespesa.orc)],
       ['Despesa realizada até o mês', brl(e.totDespesa.real)],
-      ['Diferença (realizado − orçado)', sg(e.totDespesa.dif)],
+      ['Diferença (realizado - orçado)', sg(e.totDespesa.dif)],
       ['Execução do orçado até o mês', pc(e.totDespesa.pct)],
       ['Uso do orçamento do ano', pc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null)],
       ['Projeção de fechamento (média mensal × 12)', brl(pe.fechamento)],

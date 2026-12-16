@@ -494,3 +494,8 @@
 - **Decisões:** teto mensal = teto anual ÷ 12 (BP é anual); realizado = mesma base da tela Orçado × Realizado; sem migração.
 - **Erros/limitações:** não verificado visualmente (Chrome desconectado); testes com doc/planilha simulados passaram.
 - **Pendentes:** Marcelo conferir o PDF/Excel exportados.
+
+## 2026-12-16 — Orçamento PDF: correção do sinal de menos
+- **Solicitante:** Marcelo. **Objetivo:** valores com sinal negativo/diferença saíam como `"R$ ...` no PDF.
+- **Causa:** o sinal "−" (U+2212) não existe na fonte Helvetica do jsPDF. **Ação:** trocado por "-" no trecho orcExtraPdf (script scripts/2026-12-16_orcamento_pdf_sinal_menos.js). Arquivo: public/app.js.
+- **Pendente:** Marcelo reexportar e conferir.
