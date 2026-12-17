@@ -71,7 +71,12 @@
       el.addEventListener('click', ir); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ir(); } });
     });
     const abas = document.createElement('div'); abas.className = 'nd-tabs'; abas.setAttribute('role', 'tablist');
-    const def = [['', 'Todos', rows.length], ['pendente', 'Pendentes', abertos.length], ['vencido', 'Vencidos', vencidos.length], [FEITO, pagar ? 'Pagos' : 'Recebidos', rows.filter(r => r.status === FEITO).length]];
+    const def = pagar
+      ? [['', 'Todos', rows.length], ['pendente', 'Em aberto', abertos.length],
+         ['pendsel', 'Pendentes', abertos.filter(r => !r.enviado_tesouraria_em && r.due_date >= hoje).length],
+         ['enviado', 'Enviados', abertos.filter(r => r.enviado_tesouraria_em).length],
+         ['vencido', 'Vencidos', vencidos.length], [FEITO, 'Pagos', rows.filter(r => r.status === FEITO).length]]
+      : [['', 'Todos', rows.length], ['pendente', 'Pendentes', abertos.length], ['vencido', 'Vencidos', vencidos.length], [FEITO, 'Recebidos', rows.filter(r => r.status === FEITO).length]];
     abas.innerHTML = def.map(([v, t, n]) => `<button type="button" role="tab" data-st="${v}">${t}<b>${n}</b></button>`).join('');
     toolbar.insertBefore(abas, toolbar.firstChild);
     abas.querySelectorAll('[data-st]').forEach(b => b.onclick = () => aplicarStatus(b.dataset.st));

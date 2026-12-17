@@ -541,3 +541,8 @@
 - **Solicitante:** Marcelo (print do Excel 2027: "não saiu a análise das categorias mês a mês"). **Causa:** as grades categoria × mês e % sobre o mês só existiam para o realizado; em 2027 não há realizado, então nada aparecia.
 - **Ação:** o módulo passou a guardar o orçado por mês de cada categoria (orcMeses, incluindo "Orçado sem detalhamento" por diferença) e PDF/Excel ganharam "Orçado de Viáticos por categoria e mês" e "Orçado: participação de cada categoria no total do mês (%)" — sempre, com 12 meses; as grades do realizado seguem quando há realizado. Arquivos: public/orcamento-extra.js, public/app.js; script scripts/2026-12-16_orcamento_viaticos_orcado_categoria_mes.js.
 - **Limitações:** não conferido visualmente; Excel lido de volta com ExcelJS real.
+
+## 2026-12-17 — Contas a Pagar: filtro pelo status da linha
+- **Solicitante:** Marcelo. **Problema:** a aba "Pendentes" trazia tudo que ainda não foi baixado (inclui "Enviado à tesouraria" e vencidos), não só o selo "Pendente".
+- **Ação:** nova opção de filtro `pendsel` (status pendente, não enviado à tesouraria e no prazo = exatamente o selo "Pendente"). Visual Novo: abas Todos · Em aberto · Pendentes · Enviados · Vencidos · Pagos (a antiga "Pendentes" virou "Em aberto"); Clássico: select com "Em aberto (não baixados)" e "Pendentes (selo Pendente)". Contas a Receber inalterado. Arquivos: public/app.js, public/tema-listas.js; script scripts/2026-12-17_pagar_filtro_status_pendente.js.
+- **Limitações:** não conferido visualmente (Chrome desconectado); sintaxe validada.

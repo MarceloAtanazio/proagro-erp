@@ -752,7 +752,8 @@ async function renderPagar() {
     <div class="toolbar toolbar-spaced" id="pagar-toolbar">
       <input type="search" id="q" placeholder="Buscar descrição, fornecedor…" value="${esc(saved.q || '')}">
       <select id="f-status"><option value="">Todos os status</option>
-        <option value="pendente" ${saved.status === 'pendente' ? 'selected' : ''}>Pendentes</option>
+        <option value="pendente" ${saved.status === 'pendente' ? 'selected' : ''}>Em aberto (não baixados)</option>
+        <option value="pendsel" ${saved.status === 'pendsel' ? 'selected' : ''}>Pendentes (selo Pendente)</option>
         <option value="aenviar" ${saved.status === 'aenviar' ? 'selected' : ''}>A enviar à tesouraria</option>
         <option value="enviado" ${saved.status === 'enviado' ? 'selected' : ''}>Enviados à tesouraria</option>
         <option value="vencido" ${saved.status === 'vencido' ? 'selected' : ''}>Vencidos</option>
@@ -785,6 +786,7 @@ async function renderPagar() {
       if (fs === 'pago' && r.status !== 'pago') return false;
       if (fs === 'enviado' && !(r.status === 'pendente' && r.enviado_tesouraria_em)) return false;
       if (fs === 'aenviar' && !(r.status === 'pendente' && !r.enviado_tesouraria_em)) return false;
+      if (fs === 'pendsel' && !(r.status === 'pendente' && !r.enviado_tesouraria_em && !late)) return false;   // exatamente o selo "Pendente" da linha
       if (fs === 'vencido' && !late) return false;
       if (fc && r.category !== fc) return false;
       if (fcc && (r.cost_center || '') !== fcc) return false;
