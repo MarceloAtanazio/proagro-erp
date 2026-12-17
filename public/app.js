@@ -780,7 +780,7 @@ async function renderPagar() {
     const q = $('#q').value.toLowerCase(), fs = $('#f-status').value, fc = $('#f-cat').value, fcc = $('#f-cc').value, today = todayISO();
     const de = $('#f-de').value, ate = $('#f-ate').value;
     saveFilters(FKEY, { q: $('#q').value, status: fs, cat: fc, cc: fcc, de, ate });
-    const filtered = rows.filter(r => {
+    const passa = (r, fs) => {
       const late = r.status === 'pendente' && r.due_date < today;
       if (fs === 'pendente' && r.status !== 'pendente') return false;
       if (fs === 'pago' && r.status !== 'pago') return false;
@@ -793,7 +793,11 @@ async function renderPagar() {
       if (de && r.due_date < de) return false;
       if (ate && r.due_date > ate) return false;
       return !q || (r.description + ' ' + (r.supplier_name || '') + ' ' + (r.document || '')).toLowerCase().includes(q);
-    });
+    };
+    const filtered = rows.filter(r => passa(r, fs));
+    // números das abas: respeitam os demais filtros (busca, categoria, centro de custo, datas), cada aba com o seu status
+    window.ProagroFin.contagens = Object.fromEntries(['', 'pendente', 'pendsel', 'enviado', 'vencido', 'pago'].map(k => [k, rows.filter(r => passa(r, k)).length]));
+    window.dispatchEvent(new Event('proagro:contagens'));
     lastFiltered = filtered; PAGAR_FILTRADOS = filtered; PAGAR_TODOS = rows;
     const total = filtered.reduce((s, r) => s + r.amount, 0);
     const PM_LABELS = { boleto: 'Boleto', pix: 'PIX', transferencia: 'Transferência' };
@@ -1591,7 +1595,7 @@ async function renderReceber() {
     const q = $('#q').value.toLowerCase(), fs = $('#f-status').value, fc = $('#f-cat').value, today = todayISO();
     const de = $('#f-de').value, ate = $('#f-ate').value;
     saveFilters(FKEY, { q: $('#q').value, status: fs, cat: fc, de, ate });
-    const filtered = rows.filter(r => {
+    const passa = (r, fs) => {
       const late = r.status === 'pendente' && r.due_date < today;
       if (fs === 'pendente' && r.status !== 'pendente') return false;
       if (fs === 'recebido' && r.status !== 'recebido') return false;
@@ -1600,7 +1604,10 @@ async function renderReceber() {
       if (de && r.due_date < de) return false;
       if (ate && r.due_date > ate) return false;
       return !q || (r.description + ' ' + r.client_name + ' ' + (r.document || '')).toLowerCase().includes(q);
-    });
+    };
+    const filtered = rows.filter(r => passa(r, fs));
+    window.ProagroFin.contagens = Object.fromEntries(['', 'pendente', 'vencido', 'recebido'].map(k => [k, rows.filter(r => passa(r, k)).length]));
+    window.dispatchEvent(new Event('proagro:contagens'));
     lastFiltered = filtered;
     const total = filtered.reduce((s, r) => s + r.amount, 0);
     $('#tbl').innerHTML = `

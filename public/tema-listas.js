@@ -77,7 +77,10 @@
          ['enviado', 'Enviados', abertos.filter(r => r.enviado_tesouraria_em).length],
          ['vencido', 'Vencidos', vencidos.length], [FEITO, 'Pagos', rows.filter(r => r.status === FEITO).length]]
       : [['', 'Todos', rows.length], ['pendente', 'Pendentes', abertos.length], ['vencido', 'Vencidos', vencidos.length], [FEITO, 'Recebidos', rows.filter(r => r.status === FEITO).length]];
-    abas.innerHTML = def.map(([v, t, n]) => `<button type="button" role="tab" data-st="${v}">${t}<b>${n}</b></button>`).join('');
+    const nDe = (v, n) => (F.contagens && F.contagens[v] != null) ? F.contagens[v] : n;   // número respeita os filtros ativos
+    abas.innerHTML = def.map(([v, t, n]) => `<button type="button" role="tab" data-st="${v}">${t}<b>${nDe(v, n)}</b></button>`).join('');
+    const atualizaContagens = () => { if (!abas.isConnected) { window.removeEventListener('proagro:contagens', atualizaContagens); return; } abas.querySelectorAll('[data-st]').forEach(b => { const n = F.contagens && F.contagens[b.dataset.st]; if (n != null) b.querySelector('b').textContent = n; }); };
+    window.addEventListener('proagro:contagens', atualizaContagens);
     toolbar.insertBefore(abas, toolbar.firstChild);
     abas.querySelectorAll('[data-st]').forEach(b => b.onclick = () => aplicarStatus(b.dataset.st));
     function sincronizarAbas() { const v = selStatus ? selStatus.value : ''; abas.querySelectorAll('[data-st]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.st === v))); }

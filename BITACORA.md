@@ -546,3 +546,7 @@
 - **Solicitante:** Marcelo. **Problema:** a aba "Pendentes" trazia tudo que ainda não foi baixado (inclui "Enviado à tesouraria" e vencidos), não só o selo "Pendente".
 - **Ação:** nova opção de filtro `pendsel` (status pendente, não enviado à tesouraria e no prazo = exatamente o selo "Pendente"). Visual Novo: abas Todos · Em aberto · Pendentes · Enviados · Vencidos · Pagos (a antiga "Pendentes" virou "Em aberto"); Clássico: select com "Em aberto (não baixados)" e "Pendentes (selo Pendente)". Contas a Receber inalterado. Arquivos: public/app.js, public/tema-listas.js; script scripts/2026-12-17_pagar_filtro_status_pendente.js.
 - **Limitações:** não conferido visualmente (Chrome desconectado); sintaxe validada.
+
+## 2026-12-17 — Contas a Pagar/Receber: números das abas conforme os filtros
+- **Solicitante:** Marcelo ("a numeração deve refletir o que está filtrado, não o geral"). **Ação:** o draw de renderPagar/renderReceber passou a usar `passa(r, status)`; calcula a contagem de cada aba aplicando busca, categoria, centro de custo e datas (cada aba com o seu status) e avisa o visual Novo (`proagro:contagens`), que atualiza os números. Cartões de resumo do topo seguem com o total geral. Arquivos: public/app.js, public/tema-listas.js; script scripts/2026-12-17_pagar_abas_contagem_filtrada.js.
+- **Limitações:** não conferido visualmente; sintaxe validada.
