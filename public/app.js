@@ -5786,11 +5786,11 @@ function orcBpPdf(doc, a, rodape, yIni) {
   const maxM = Math.max(...b.mensal.map(m => Math.max(m.despesa, m.tetoMes)), 1);
   doc.autoTable(relatorioTabelaEstilo(rodape, {
     startY: sec('Mês a mês: despesa orçada × teto do BP'),
-    head: [['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada - teto', 'Mês × teto do mês']],
-    body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.tetoMes), pc(m.pctBP), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum), '']),
-    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: M, 6: M, 7: { cellWidth: 40 } },
-    didParseCell: h => { if (h.section === 'body' && [3, 6].includes(h.column.index) && b.mensal[h.row.index].difTetoAcum > 0.004) { h.cell.styles.textColor = REL_VERMELHO; } },
-    didDrawCell: h => { if (h.section === 'body' && h.column.index === 7) { const m = b.mensal[h.row.index]; barra(h.cell, m.despesa / maxM, m.despesa > m.tetoMes + 0.004 ? [226, 150, 140] : [150, 200, 156], m.tetoMes / maxM, 0.04, 0.92); } }
+    head: [['Mês', 'Despesa orçada', 'Acumulada', 'Teto acumulado', 'Acumulada - teto', 'Mês × teto do mês']],
+    body: b.mensal.map(m => [m.mes, brl(m.despesa), brl(m.acumulada), brl(m.tetoAcum), sg(m.difTetoAcum), '']),
+    columnStyles: { 1: M, 2: M, 3: M, 4: M, 5: { cellWidth: 40 } },
+    didParseCell: h => { if (h.section === 'body' && h.column.index === 4 && b.mensal[h.row.index].difTetoAcum > 0.004) { h.cell.styles.textColor = REL_VERMELHO; } },
+    didDrawCell: h => { if (h.section === 'body' && h.column.index === 5) { const m = b.mensal[h.row.index]; barra(h.cell, m.despesa / maxM, m.despesa > m.tetoMes + 0.004 ? [226, 150, 140] : [150, 200, 156], m.tetoMes / maxM, 0.04, 0.92); } }
   }));
   const yn = doc.lastAutoTable.finalY + 3;
   doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(...REL_CINZA);
@@ -6028,23 +6028,6 @@ function exportOrcamentoCompletoPDF(a) {
     // ---- 3b. Business Plan, previsto x realizado e ano anterior ----
     orcExtraPdf(doc, a, secao, rodape, true);
 
-    // ---- 4. Curva ABC ----
-    if (a.abc.length) {
-      doc.autoTable(relatorioTabelaEstilo(rodape, {
-        startY: secao('Concentração da despesa — curva ABC'),
-        head: [['Classe', 'Categoria', 'Total no ano', '% do total', '% acumulado', 'Média mensal', 'Meses com valor']],
-        body: a.abc.map(c => [c.classe, c.cat, brl(c.total), orcPct(c.pct), orcPct(c.pctAcum), brl(c.mediaAnual), `${c.mesesComValor}/12`]),
-        columnStyles: { 0: { halign: 'center' }, 2: M, 3: M, 4: M, 5: M, 6: { halign: 'center' } },
-        didParseCell: h => {
-          if (h.section === 'body' && h.column.index === 0) {
-            const cl = a.abc[h.row.index].classe;
-            h.cell.styles.fontStyle = 'bold';
-            h.cell.styles.textColor = cl === 'A' ? REL_VERMELHO : cl === 'B' ? [138, 100, 20] : REL_CINZA;
-          }
-        }
-      }));
-    }
-
     // ---- 5. Sazonalidade ----
     doc.autoTable(relatorioTabelaEstilo(rodape, {
       startY: secao('Sazonalidade da despesa orçada'),
@@ -6187,19 +6170,17 @@ function orcBpExcelAba(wb, a, sub, idLogo) {
   L += 3;
 
   // mês a mês
-  aporteXlTituloTabela(ws, L, 'Mês a mês: despesa orçada × teto do BP (teto anual ÷ 12)', 8); L++;
-  aporteXlCabecalhoColunas(ws, L, ['Mês', 'Despesa orçada', 'Teto do mês', '% do BP do mês', 'Acumulada', 'Teto acumulado', 'Acumulada − teto', 'Mês × teto'], ['left', R, R, R, R, R, R, 'left']); L++;
+  aporteXlTituloTabela(ws, L, 'Mês a mês: despesa orçada × teto do BP (teto anual ÷ 12)', 6); L++;
+  aporteXlCabecalhoColunas(ws, L, ['Mês', 'Despesa orçada', 'Acumulada', 'Teto acumulado', 'Acumulada − teto', 'Mês × teto'], ['left', R, R, R, R, 'left']); L++;
   const maxM = Math.max(...b.mensal.map(m => Math.max(m.despesa, m.tetoMes)), 1), iM = L;
-  L = aporteXlCorpo(ws, L, b.mensal.map(m => [m.mes, m.despesa, m.tetoMes, m.pctBP / 100, m.acumulada, m.tetoAcum, m.difTetoAcum, '█'.repeat(Math.max(1, Math.round(m.despesa / maxM * 24)))]), [1, 2, 4, 5, 6], ['left', R, R, R, R, R, R, 'left']);
+  L = aporteXlCorpo(ws, L, b.mensal.map(m => [m.mes, m.despesa, m.acumulada, m.tetoAcum, m.difTetoAcum, '█'.repeat(Math.max(1, Math.round(m.despesa / maxM * 24)))]), [1, 2, 3, 4], ['left', R, R, R, R, 'left']);
   b.mensal.forEach((m, i) => {
-    ws.getCell(iM + i, 4).numFmt = '0.0%';
-    ws.getCell(iM + i, 8).font = { name: XL_FONTE, size: 9, color: { argb: m.despesa > m.tetoMes + 0.004 ? 'FFE2968C' : 'FF96C89C' } };
-    if (m.difTetoAcum > 0.004) ws.getCell(iM + i, 7).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
+    ws.getCell(iM + i, 6).font = { name: XL_FONTE, size: 9, color: { argb: m.despesa > m.tetoMes + 0.004 ? 'FFE2968C' : 'FF96C89C' } };
+    if (m.difTetoAcum > 0.004) ws.getCell(iM + i, 5).font = { name: XL_FONTE, size: 9.5, bold: true, color: { argb: 'FFB23A2F' } };
   });
-  aporteXlTotal(ws, L, ['Ano', b.orcado, b.teto, b.pct / 100, b.orcado, b.teto, b.orcado - b.teto, ''], [1, 2, 4, 5, 6], ['left', R, R, R, R, R, R, 'left']);
-  ws.getCell(L, 4).numFmt = '0.0%';
+  aporteXlTotal(ws, L, ['Ano', b.orcado, b.orcado, b.teto, b.orcado - b.teto, ''], [1, 2, 3, 4], ['left', R, R, R, R, 'left']);
   L += 1;
-  L = orcNotaXl(ws, L, 8, 'O BP é anual: o teto de cada mês é o teto anual ÷ 12. A barra mostra a despesa do mês; compare com o teto do mês na coluna ao lado.') + 1;
+  L = orcNotaXl(ws, L, 8, 'O BP é anual: o teto de cada mês é o teto anual ÷ 12. A barra mostra a despesa do mês (vermelha quando passa de 1/12 do teto anual).') + 1;
 
   // cenários de meta
   aporteXlTituloTabela(ws, L, 'E se a meta fosse outra? Sensibilidade da meta de despesas', 5); L++;
@@ -6391,18 +6372,6 @@ async function exportOrcamentoExcel(a, completo) {
     orcExtraExcelAbas(wb, a, sub, idLogo, completo);
 
     if (completo) {
-      // ---------- Curva ABC ----------
-      const ws4 = wb.addWorksheet('Curva ABC', { views: [{ showGridLines: false }] });
-      L = aporteXlCabecalho(wb, ws4, sub, idLogo, [10, 32, 18, 12, 14, 18, 14], 'Concentração da despesa — curva ABC');
-      aporteXlCabecalhoColunas(ws4, L, ['Classe', 'Categoria', 'Total no ano', '% do total', '% acumulado', 'Média mensal', 'Meses com valor'],
-        [C, 'left', R, R, R, R, C]); L++;
-      const i4 = L;
-      L = aporteXlCorpo(ws4, L, a.abc.map(c => [c.classe, c.cat, c.total, c.pct, c.pctAcum, c.mediaAnual, `${c.mesesComValor}/12`]),
-        [2, 5], [C, 'left', R, R, R, R, C]);
-      a.abc.forEach((_, i) => { ws4.getCell(i4 + i, 4).numFmt = PCT; ws4.getCell(i4 + i, 5).numFmt = PCT; });
-      aporteXlTotal(ws4, L, ['', 'Total', a.despesas.total, 1, 1, a.despesas.total / 12, ''], [2, 5], [C, 'left', R, R, R, R, C]);
-      ws4.getCell(L, 4).numFmt = PCT; ws4.getCell(L, 5).numFmt = PCT;
-
       // ---------- Sazonalidade ----------
       const ws5 = wb.addWorksheet('Sazonalidade', { views: [{ showGridLines: false }] });
       L = aporteXlCabecalho(wb, ws5, sub, idLogo, [14, 20, 14, 22], 'Sazonalidade da despesa orçada');
@@ -6450,8 +6419,6 @@ function exportOrcamentoExcelSimples(a, completo) {
   add('Receitas', grade(a.receitas), MESES.map((_, i) => i + 1).concat([13]));
   add('Despesas', grade(a.despesas), MESES.map((_, i) => i + 1).concat([13]));
   if (completo) {
-    add('Curva ABC', [['Classe', 'Categoria', 'Total', '% do total', '% acumulado'],
-      ...a.abc.map(c => [c.classe, c.cat, c.total, c.pct, c.pctAcum])], [2]);
     add('Sazonalidade', [['Mês', 'Despesa orçada', '% do ano', 'Desvio'],
       ...a.sazonalidade.map(s => [s.mes, s.valor, s.pct, s.desvio])], [1]);
     add('Observações', [['Ponto de atenção'], ...(a.alertas.length ? a.alertas : ['Nenhum ponto de atenção.']).map(t => [t])]);
@@ -7226,7 +7193,7 @@ async function renderOrcamento() {
         </button>
         <button class="rel-opcao" data-orc="completo" type="button">
           <strong>Análise completa</strong>
-          <span>Grade dos 12 meses por categoria, resultado mês a mês com acumulado, curva ABC de concentração, sazonalidade e os pontos de atenção. O confronto com o realizado fica em "Orçado x Realizado".</span>
+          <span>Grade dos 12 meses por categoria, resultado mês a mês com acumulado, sazonalidade e os pontos de atenção. O confronto com o realizado fica em "Orçado x Realizado".</span>
         </button>
       </div>`,
       [{ label: 'Cancelar', onClick: closeModal }]);

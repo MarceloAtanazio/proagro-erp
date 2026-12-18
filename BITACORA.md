@@ -550,3 +550,8 @@
 ## 2026-12-17 — Contas a Pagar/Receber: números das abas conforme os filtros
 - **Solicitante:** Marcelo ("a numeração deve refletir o que está filtrado, não o geral"). **Ação:** o draw de renderPagar/renderReceber passou a usar `passa(r, status)`; calcula a contagem de cada aba aplicando busca, categoria, centro de custo e datas (cada aba com o seu status) e avisa o visual Novo (`proagro:contagens`), que atualiza os números. Cartões de resumo do topo seguem com o total geral. Arquivos: public/app.js, public/tema-listas.js; script scripts/2026-12-17_pagar_abas_contagem_filtrada.js.
 - **Limitações:** não conferido visualmente; sintaxe validada.
+
+## 2026-12-18 — Orçamento: colunas removidas do BP mês a mês e fim da curva ABC
+- **Solicitante:** Marcelo (ajustes antes de enviar o relatório). **Ações:** removidas as colunas "Teto do mês" e "% do BP do mês" da tabela mês a mês do BP (PDF e Excel); removida a curva ABC (seção do PDF completo, aba "Curva ABC" do Excel completo e do Excel simples) e a menção na descrição da opção "Análise completa". Ficou a observação "N categorias concentram 80% da despesa", que vem do cálculo e não depende da seção.
+- **Arquivos:** public/app.js; script scripts/2026-12-18_orcamento_remove_colunas_e_curva_abc.js. Testes de render e de fluxo do Excel (ExcelJS real) passaram: abas sem Curva ABC.
+- **Limitações:** não conferido visualmente.
