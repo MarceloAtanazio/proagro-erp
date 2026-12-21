@@ -361,7 +361,7 @@ const AUDIT_MAP = {
   'POST /api/viaticos/solicitacoes/:id/trocar-carro-proprio': req => `Trocou de aluguel para CARRO PRÓPRIO (uso do veículo do colaborador) na solicitação de viático ID ${req.params.id}: ${String(req.body && req.body.motivo || '').slice(0, 200)}`,
   'POST /api/viaticos/solicitacoes/:id/liberar-comprovacao': req => `Liberou (admin) a comprovação em atraso da solicitação de viático ID ${req.params.id}: ${String(req.body && req.body.motivo || '').slice(0, 200)}`,
   'POST /api/viaticos/solicitacoes/:id/reabrir': req => `Reabriu (admin) a solicitação de viático ID ${req.params.id}`,
-  'POST /api/viaticos/solicitacoes/:id/excesso-status': req => `${req.body.status === 'aprovado' ? 'Aprovou' : 'Reprovou'} o excesso da TUD ("${req.body.chave}") na solicitação de viático ID ${req.params.id}` +
+  'POST /api/viaticos/solicitacoes/:id/excesso-status': req => `${req.body.status === 'aprovado' ? 'Aprovou' : req.body.status === 'pendente' ? 'Desfez a decisão sobre' : 'Reprovou'} o excesso da TUD ("${req.body.chave}") na solicitação de viático ID ${req.params.id}` +
     (req.body.status === 'reprovado' && Number(req.body.valor) > 0 ? ` — ${fmtBRL(req.body.valor)} viram pendência a descontar na próxima OT do colaborador` : ''),
   'DELETE /api/viaticos/solicitacoes/:id': req => `Excluiu a solicitação de viático ID ${req.params.id}`,
   'POST /api/viaticos/solicitacoes/:id/despesas': req => `Lançou despesa de viático (${req.body.categoria}, ${fmtBRL(req.body.valor)}) na solicitação ID ${req.params.id}`,
@@ -7941,19 +7941,19 @@ app.post('/api/viaticos/solicitacoes/:id/excesso-status', requireAuth, requireAd
   const rid = await raizFamilia(req.params.id);
   const chave = String(req.body.chave || '').trim();
   const status = req.body.status;
-  if (!chave || !['aprovado', 'reprovado'].includes(status)) return res.status(400).json({ error: 'Dados inválidos.' });
+  if (!chave || !['aprovado', 'reprovado', 'pendente'].includes(status)) return res.status(400).json({ error: 'Dados inválidos.' });
   const s = (await query('SELECT excessos_status, excessos_valores, status AS sol_status, pendencia_decisao FROM erp_viaticos_solicitacoes WHERE id=$1', [rid]))[0];
   if (!s) return res.status(404).json({ error: 'Solicitação não encontrada.' });
   const atual = (s.excessos_status && typeof s.excessos_status === 'object') ? s.excessos_status : {};
   const valores = (s.excessos_valores && typeof s.excessos_valores === 'object') ? { ...s.excessos_valores } : {};
-  atual[chave] = status;
+  if (status === 'pendente') delete atual[chave]; else atual[chave] = status;   // 'pendente' = desfazer a decisão: volta a aguardar análise
   // Reprovar guarda o valor do excesso (é ele que vira pendência); aprovar apaga. Quem manda o valor é um
   // administrador (a rota exige admin), mas ele precisa ser um número razoável.
   if (status === 'reprovado') {
     const v = Number(req.body.valor);
     if (isFinite(v) && v > 0 && v < 1000000) valores[chave] = Math.round(v * 100) / 100;
   } else {
-    delete valores[chave];
+    delete valores[chave];   // aprovado ou desfeito: sem valor guardado
   }
   await query('UPDATE erp_viaticos_solicitacoes SET excessos_status=$1, excessos_valores=$2 WHERE id=$3', [JSON.stringify(atual), JSON.stringify(valores), rid]);
   if (status === 'aprovado' && s.sol_status === 'divergente') {

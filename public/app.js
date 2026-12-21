@@ -8890,8 +8890,8 @@ async function viewSolicitacao(id) {
   if (foraDoPeriodo.length) alertBlocks.push(`<div class="alert-item late">⚠️ ${foraDoPeriodo.length} despesa(s) com data fora do período autorizado (${brDate(s.data_inicio)} a ${brDate(limite)}).</div>`);
   excessos.forEach(ex => {
     const st = excessoStatus[ex.chave];
-    if (st === 'aprovado') alertBlocks.push(`<div class="alert-item ok">✅ Aprovado (excesso de ${brl(ex.valor)}): ${ex.msg}</div>`);
-    else if (st === 'reprovado') alertBlocks.push(`<div class="alert-item late">❌ Reprovado (excesso de ${brl(ex.valor)}): ${ex.msg}${(s.excessos_valores && s.excessos_valores[ex.chave]) ? ' — vira pendência a descontar na próxima OT do colaborador.' : ''}</div>`);
+    if (st === 'aprovado') alertBlocks.push(`<div class="alert-item ok">✅ Aprovado (excesso de ${brl(ex.valor)}): ${ex.msg}${somenteLeitura ? '' : ` <button class="btn sm" data-desfazer-exc="${ex.chave}" type="button" style="margin-left:8px" title="Volta este excesso para aguardando análise">Desfazer</button>`}</div>`);
+    else if (st === 'reprovado') alertBlocks.push(`<div class="alert-item late">❌ Reprovado (excesso de ${brl(ex.valor)}): ${ex.msg}${(s.excessos_valores && s.excessos_valores[ex.chave]) ? ' — vira pendência a descontar na próxima OT do colaborador.' : ''}${somenteLeitura ? '' : ` <button class="btn sm" data-desfazer-exc="${ex.chave}" type="button" style="margin-left:8px" title="Volta este excesso para aguardando análise">Desfazer</button>`}</div>`);
     else alertBlocks.push(`<div class="alert-item late">⚠️ ${ex.msg} Excesso de <strong>${brl(ex.valor)}</strong>${somenteLeitura ? ' (aguardando análise do administrador).' : ` — quer aprovar?
           <button class="btn sm primary" data-aprovar="${ex.chave}" type="button" style="margin-left:8px">Aprovar</button>
           <button class="btn sm danger-ghost" data-reprovar="${ex.chave}" type="button" style="margin-left:6px">Reprovar</button>`}</div>`);
@@ -9229,6 +9229,10 @@ async function viewSolicitacao(id) {
   document.querySelectorAll('[data-att]').forEach(b => b.onclick = () => openAttachments('viatico', b.dataset.att, DESP_CAT_LABEL[despesas.find(d => d.id == b.dataset.att)?.categoria] || 'Comprovante'));
   const btnPrestacao = $('#via-prestacao-pdf'); if (btnPrestacao) btnPrestacao.onclick = () => openAttachments('viatico_prestacao', s.id, 'PDF do Flash importado');
   const btnPasta = $('#via-pasta-btn'); if (btnPasta) btnPasta.onclick = () => viaComprovantesPasta(s, despesas, () => viewSolicitacao(id));
+  document.querySelectorAll('[data-desfazer-exc]').forEach(b => b.onclick = async () => {
+    try { await api(`/api/viaticos/solicitacoes/${id}/excesso-status`, { method: 'POST', body: { chave: b.dataset.desfazerExc, status: 'pendente' } }); toast('Decisão desfeita: o excesso voltou a aguardar análise.'); viewSolicitacao(id); }
+    catch (e) { toast(e.message); }
+  });
   document.querySelectorAll('[data-aprovar]').forEach(b => b.onclick = async () => {
     try { await api(`/api/viaticos/solicitacoes/${id}/excesso-status`, { method: 'POST', body: { chave: b.dataset.aprovar, status: 'aprovado' } }); toast('Excesso aprovado.'); viewSolicitacao(id); }
     catch (e) { toast(e.message); }

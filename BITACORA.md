@@ -555,3 +555,8 @@
 - **Solicitante:** Marcelo (ajustes antes de enviar o relatório). **Ações:** removidas as colunas "Teto do mês" e "% do BP do mês" da tabela mês a mês do BP (PDF e Excel); removida a curva ABC (seção do PDF completo, aba "Curva ABC" do Excel completo e do Excel simples) e a menção na descrição da opção "Análise completa". Ficou a observação "N categorias concentram 80% da despesa", que vem do cálculo e não depende da seção.
 - **Arquivos:** public/app.js; script scripts/2026-12-18_orcamento_remove_colunas_e_curva_abc.js. Testes de render e de fluxo do Excel (ExcelJS real) passaram: abas sem Curva ABC.
 - **Limitações:** não conferido visualmente.
+
+## 2026-12-21 — Viáticos: desfazer decisão de excesso da TUD (OT 229)
+- **Solicitante:** Marcelo (aprovou sem querer dois excessos de alimentação — 15/12 e 18/12 — na OT 229). **Motivo de não mexer direto no banco:** sem acesso ao Supabase nesta sessão (pane deslogado; não autentico por ninguém) e não havia rota para voltar uma decisão.
+- **Ação:** a rota `excesso-status` aceita `status: 'pendente'` (remove a decisão e o valor guardado; só admin; auditado como "Desfez a decisão sobre o excesso…"); na tela da OT, cada excesso aprovado/reprovado ganha o botão "Desfazer" (só quem não está em somente leitura). Arquivos: api/index.js, public/app.js; script scripts/2026-12-21_viaticos_desfazer_decisao_excesso.js.
+- **Pendente:** Marcelo clicar em "Desfazer" nos dois excessos da OT 229 após o deploy; não conferido visualmente.
