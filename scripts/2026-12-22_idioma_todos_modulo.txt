@@ -1,0 +1,69 @@
+  // ===== Idioma em TODOS os relatórios exportáveis =====
+  // Nome do arquivo: acrescenta _es antes da extensão (uma vez só).
+  const sufixa = nome => (window.ORC_IDIOMA === 'es' && typeof nome === 'string' && !/_es\.[A-Za-z0-9]+$/.test(nome)) ? nome.replace(/(\.[A-Za-z0-9]+)$/, '_es$1') : nome;
+
+  // SheetJS (XLSX): traduz as células de texto e os nomes das abas do workbook antes de gravar.
+  function xlsx(wb) {
+    if (window.ORC_IDIOMA !== 'es' || !wb || !wb.Sheets) return wb;
+    const usados = new Set(); const novos = {};
+    wb.SheetNames = wb.SheetNames.map(nome => {
+      const ws = wb.Sheets[nome];
+      Object.keys(ws).forEach(ref => { if (ref[0] === '!') return; const c = ws[ref]; if (c && c.t === 's' && typeof c.v === 'string') { c.v = traduz(c.v); if (c.w !== undefined) c.w = c.v; } });
+      let n = traduz(nome).replace(/[\\/?*[\]:]/g, '-').slice(0, 31) || nome;
+      while (usados.has(n.toLowerCase())) n = n.slice(0, 28) + '_' + usados.size;
+      usados.add(n.toLowerCase()); novos[n] = ws; return n;
+    });
+    wb.Sheets = novos;
+    return wb;
+  }
+
+  // Liga o idioma nas bibliotecas (uma vez): jsPDF novo já nasce traduzido; XLSX.writeFile traduz e põe o sufixo.
+  let instalado = false;
+  function instala() {
+    if (instalado) return; instalado = true;
+    const ns = window.jspdf;
+    if (ns && ns.jsPDF && !ns.jsPDF.__orcIdioma) {
+      const Orig = ns.jsPDF;
+      const Novo = function (...a) { const d = new Orig(...a); pdf(d); return d; };
+      Novo.prototype = Orig.prototype; Object.keys(Orig).forEach(k => { try { Novo[k] = Orig[k]; } catch (e) { /* estático somente leitura */ } });
+      Novo.API = Orig.API; Novo.__orcIdioma = true;
+      ns.jsPDF = Novo;
+    }
+    if (window.XLSX && window.XLSX.writeFile && !window.XLSX.__orcIdioma) {
+      const w0 = window.XLSX.writeFile.bind(window.XLSX);
+      window.XLSX.writeFile = (wb, nome, o) => w0(xlsx(wb), sufixa(nome), o);
+      window.XLSX.__orcIdioma = true;
+    }
+  }
+
+  // Pergunta o idioma (modal da plataforma). Resolve 'pt', 'es' ou null (cancelou).
+  function pergunta() {
+    return new Promise(resolve => {
+      const ultimo = (() => { try { return localStorage.getItem('orc_idioma') === 'es' ? 'es' : 'pt'; } catch (e) { return 'pt'; } })();
+      const escolhe = i => { try { localStorage.setItem('orc_idioma', i); } catch (e) { /* sem armazenamento */ } window.closeModal(); resolve(i); };
+      window.openModal('Idioma do relatório',
+        '<p style="font-size:13.5px; color:var(--ink-2)">Em qual idioma deseja gerar este relatório?</p>',
+        [{ label: 'Cancelar', onClick: () => { window.closeModal(); resolve(null); } },
+         { label: 'Español (ES-MX)', cls: ultimo === 'es' ? 'primary' : '', onClick: () => escolhe('es') },
+         { label: 'Português (PT-BR)', cls: ultimo === 'es' ? '' : 'primary', onClick: () => escolhe('pt') }]);
+    });
+  }
+
+  // Executa uma exportação perguntando o idioma antes. Dentro de uma exportação já em andamento (ou no fluxo do Orçamento, que pergunta no próprio modal) não pergunta de novo.
+  let nivel = 0;
+  async function executa(fn, ...args) {
+    if (nivel > 0 || window.ORC_IDIOMA === 'es') return fn(...args);
+    const idioma = await pergunta();
+    if (!idioma) return undefined;
+    instala(); window.ORC_IDIOMA = idioma; nivel++;
+    try { return await fn(...args); }
+    catch (e) { console.error(e); if (typeof window.toast === 'function') window.toast((e && e.message) || 'Não foi possível exportar.'); }
+    finally { nivel--; window.ORC_IDIOMA = 'pt'; }
+  }
+  const comIdioma = fn => function (...args) { return executa(() => fn.apply(this, args)); };
+
+  // Troca, em tempo de execução, as funções globais de exportação por versões que perguntam o idioma.
+  function registra(nomes) {
+    nomes.forEach(n => { if (typeof window[n] === 'function' && !window[n].__comIdioma) { window[n] = comIdioma(window[n]); window[n].__comIdioma = true; } });
+  }
+

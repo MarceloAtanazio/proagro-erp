@@ -93,6 +93,8 @@ const brDate = iso => { if (!iso) return '—'; const [y,m,d] = String(iso).slic
 // e, no Brasil (UTC-3), devolveria o DIA SEGUINTE depois das 21h — fazendo os
 // formulários abrirem com a data errada à noite. 'en-CA' formata YYYY-MM-DD.
 const todayISO = () => new Date().toLocaleDateString('en-CA');
+// Exportações embutidas em telas passam por aqui: perguntam o idioma (PT-BR / ES-MX) e traduzem o arquivo (public/orcamento-idioma.js).
+const comIdiomaRel = fn => (window.orcIdioma ? window.orcIdioma.executa(fn) : fn());
 
 // Mantém os filtros de uma tela (busca, status, categoria, período) entre
 // navegações, até que o usuário clique em "Limpar filtros".
@@ -863,13 +865,13 @@ async function renderPagar() {
     lastFiltered.map(r => [r.id, r.due_date, r.description, r.supplier_name || '', r.category, r.cost_center || '', r.document || '',
       r.payment_method || '', r.payment_method === 'pix' ? (r.pix_key || '') : '', r.payment_method === 'boleto' ? boletoFormatarLinha(r.boleto_line) : '', String(r.amount).replace('.', ','), r.status, r.payment_date || '']));
 
-  const exportarPagarExcel = () => {
+  const exportarPagarExcel = () => comIdiomaRel(() => {
     if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
     XLSX.writeFile(pagarMontarExcel(lastFiltered), `contas_a_pagar_${todayISO()}.xlsx`);
     toast('Excel exportado.');
-  };
+  });
 
-  const exportarPagarPDF = () => exportPagarPDF(lastFiltered, pagarFiltrosTexto('pt'));
+  const exportarPagarPDF = () => comIdiomaRel(() => exportPagarPDF(lastFiltered, pagarFiltrosTexto('pt')));
 
   $('#btn-export').onclick = () => {
     const op = (k, t, d, cls) => '<button type="button" class="exp-op ' + (cls || '') + '" data-exp="' + k + '"><strong>' + t + '</strong><span>' + d + '</span></button>';
@@ -1094,6 +1096,7 @@ async function exportPagarFechamentoExcel(f) {
     ws6.views = [{ state: 'frozen', ySplit: cab6, showGridLines: false }];
     if (f.rows.length) ws6.autoFilter = { from: { row: cab6, column: 1 }, to: { row: L - 1, column: 9 } };
 
+    if (window.orcIdioma) window.orcIdioma.excel(wb);
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `contas_a_pagar_fechamento_${todayISO()}.xlsx`);
     toast('Excel de fechamento gerado.');
@@ -1869,7 +1872,7 @@ async function renderFluxo() {
   // gratuita da biblioteca, que não tem suporte a cor de célula customizada).
   const XLSX_MONEY_FMT = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
 
-  const exportXLSXCompleto = () => {
+  const exportXLSXCompleto = () => comIdiomaRel(() => {
     if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
     const wsData = [['Data', 'Entradas', 'Saídas', 'Saldo'], ...d.buckets.map(b => [b.label, b.entradas, b.saidas, b.saldo])];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
@@ -1880,9 +1883,9 @@ async function renderFluxo() {
     XLSX.utils.book_append_sheet(wb, ws, 'Fluxo de Caixa');
     XLSX.writeFile(wb, `fluxo_de_caixa_completo_${todayISO()}.xlsx`);
     toast('Excel exportado.');
-  };
+  });
 
-  const exportXLSXResumo = async () => {
+  const exportXLSXResumo = () => comIdiomaRel(async () => {
     if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
     try {
       const dm = await fetchResumoMensal();
@@ -1911,7 +1914,7 @@ async function renderFluxo() {
       XLSX.writeFile(wb, `fluxo_de_caixa_resumido_${todayISO()}.xlsx`);
       toast('Excel resumido exportado.');
     } catch (e) { toast(e.message || 'Não foi possível gerar o Excel resumido.'); }
-  };
+  });
 
   const exportPDFCompletoFn = () => exportFluxoPDF(d);
   const exportPDFResumoFn = async () => {
@@ -2358,7 +2361,7 @@ function aporteXlTotal(ws, linha, valores, colsMoeda, alinhamentos) {
 function aporteBaixarPlanilha(blob, nomeArquivo) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = nomeArquivo;
+  a.href = url; a.download = window.orcIdioma ? window.orcIdioma.sufixa(nomeArquivo) : nomeArquivo;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -2497,6 +2500,7 @@ async function aporteExcel(d, dados, completo) {
       }
     }
 
+    if (window.orcIdioma) window.orcIdioma.excel(wb);
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       `solicitacao_aporte_${completo ? 'completo' : 'resumido'}_${d.de}_a_${d.ate}.xlsx`);
@@ -3472,6 +3476,7 @@ async function exportViaticosFechamentoExcel(f) {
     ws6.views = [{ state: 'frozen', ySplit: cabExtrato, showGridLines: false }];
     if (f.itens.length) ws6.autoFilter = { from: { row: cabExtrato, column: 1 }, to: { row: L - 1, column: 7 } };
 
+    if (window.orcIdioma) window.orcIdioma.excel(wb);
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       `viaticos_fechamento_${todayISO()}.xlsx`);
@@ -7618,6 +7623,7 @@ async function exportOvrExcel(a, completo) {
       ws7.getColumn(1).alignment = { wrapText: true, vertical: 'middle' };
     }
 
+    if (window.orcIdioma) window.orcIdioma.excel(wb);
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       `orcado_x_realizado_${a.ano}_${completo ? 'completo' : 'resumo'}_${todayISO()}.xlsx`);
@@ -16008,6 +16014,7 @@ async function rhPagamentoMesExcel(r) {
     aporteXlCabecalhoColunas(ws2, L2, ['Colaborador', 'Memória de cálculo', 'Avisos'], ['left', 'left', 'left']); L2++;
     L2 = aporteXlCorpo(ws2, L2, r.linhas.map(l => [l.nome, l.memoria || '—', l.avisos.join(' | ') || '—']), [], ['left', 'left', 'left']);
     L2 += 1; ws2.getCell(L2, 1).value = `Dias úteis em ${rhPmMesRotulo(r.mes)}: ${r.dias_uteis}. Feriados nacionais em dia de semana: ${r.feriados.map(f => brDate(f.data).slice(0, 5) + ' (' + f.dia + ') ' + f.nome).join(', ') || 'nenhum'}.`;
+    if (window.orcIdioma) window.orcIdioma.excel(wb);
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `beneficios_${r.mes}.xlsx`);
     toast('Excel gerado.');

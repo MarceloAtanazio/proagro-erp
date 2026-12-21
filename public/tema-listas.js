@@ -95,9 +95,9 @@
       if (!sel.length) return;
       try {
         if (pagar) {
-          if (formato === 'excel') { if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando.'); XLSX.writeFile(pagarMontarExcel(sel), `contas_a_pagar_selecao_${hoje}.xlsx`); toast('Excel exportado.'); }
+          if (formato === 'excel') { if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando.'); comIdiomaRel(() => { XLSX.writeFile(pagarMontarExcel(sel), `contas_a_pagar_selecao_${hoje}.xlsx`); toast('Excel exportado.'); }); }
           else if (formato === 'lote') pagarLoteSantander(sel);
-          else exportPagarPDF(sel, 'Seleção manual (' + sel.length + ' título(s))');
+          else comIdiomaRel(() => exportPagarPDF(sel, 'Seleção manual (' + sel.length + ' título(s))'));
         } else {
           exportCSV('contas_a_receber_selecao', ['Vencimento', 'Cliente', 'Descricao', 'Categoria', 'Documento', 'Valor', 'Status', 'Recebimento'],
             sel.map(r => [r.due_date, r.client_name, r.description, r.category, r.document || '', String(r.amount).replace('.', ','), r.status, r.receipt_date || '']));

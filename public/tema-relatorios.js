@@ -420,7 +420,7 @@
       tr.onclick = alt; tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alt(); } };
     });
     const tudo = $('#nd-rel-tudo', root); if (tudo) tudo.onclick = () => { const ids = m.sequencia.filter(x => x.tipo === 'grupo' && x.filhos.length).map(x => x.id); if (ids.every(i => S.abertos.has(i))) S.abertos.clear(); else ids.forEach(i => S.abertos.add(i)); desenha(); };
-    const x = $('#nd-rel-xls', root); if (x) x.onclick = () => exportarExcel(m, d, ate);
+    const x = $('#nd-rel-xls', root); if (x) x.onclick = () => comIdiomaRel(() => exportarExcel(m, d, ate));
     $$('[data-rel-vend]', root).forEach(b => { b.onclick = () => { try { sessionStorage.setItem('orc-year', String(S.ano)); } catch (e) { /* segue */ } location.hash = 'orcadoreal'; }; });
     $$('[data-rel-bp]', root).forEach(b => { b.onclick = () => { gravaSS('orc-year', String(S.ano)); location.hash = 'orcamento'; }; });
   }

@@ -148,6 +148,101 @@
     'equipamentos de campo': 'equipos de campo', 'auxílio home-office': 'apoyo home office', 'auxilio home-office': 'apoyo home office',
   };
 
+  // ===== Demais relatórios (Contas a Pagar, Fluxo de Caixa, Aporte, Conciliação, Viáticos, Orçado × Realizado, RH, DRE) =====
+  FRASES.push(
+    [/^Alerta: saldo fica negativo a partir de (.+) - aporte necessario de (.+) ate (.+)\.$/, 'Alerta: el saldo queda negativo a partir del $1: aportación necesaria de $2 hasta el $3.'],
+    [/^Alerta: saldo fica negativo a partir de (.+), chegando ao pior momento em (.+) — aporte mínimo necessário de (.+) para não faltar caixa até (.+)\.$/, 'Alerta: el saldo queda negativo a partir del $1, llegando al peor momento el $2 — aportación mínima necesaria de $3 para que no falte efectivo hasta el $4.'],
+    [/^Alerta: o saldo de caixa fica negativo a partir de (.+), chegando ao pior momento em (.+), quando faltariam (.+)\. Esse é o aporte mínimo necessário para o caixa não faltar até (.+)\.$/, 'Alerta: el saldo de efectivo queda negativo a partir del $1, llegando al peor momento el $2, cuando faltarían $3. Esa es la aportación mínima necesaria para que el efectivo no falte hasta el $4.'],
+    [/^Sem risco de saldo negativo previsto até (.+), considerando os títulos já lançados\.$/, 'Sin riesgo de saldo negativo previsto hasta el $1, considerando los títulos ya registrados.'],
+    [/^Sem risco de saldo negativo (?:até|ate) (.+)\.$/, 'Sin riesgo de saldo negativo hasta el $1.'],
+    [/^Valor calculado a partir dos títulos de Contas a Pagar e Contas a Receber lançados no ERP na data de emissão, considerando a data de pagamento\/recebimento quando já realizado e a de vencimento quando pendente\. Alterações posteriores nos lançamentos mudam a necessidade apurada\.$/, 'Valor calculado a partir de los títulos de Cuentas por Pagar y Cuentas por Cobrar registrados en el ERP en la fecha de emisión, considerando la fecha de pago/cobro cuando ya se realizó y la de vencimiento cuando está pendiente. Cambios posteriores en los registros modifican la necesidad calculada.'],
+    [/^Dias úteis em (.+): (\d+)\. Feriados nacionais em dia de semana: (.+)\.$/, 'Días hábiles en $1: $2. Feriados nacionales en día de semana: $3.'],
+    [/^(\d+) dias úteis \(feriados: (.+)\)  ·  (\d+) pessoa\(s\)$/, '$1 días hábiles (feriados: $2)  ·  $3 persona(s)'],
+    [/^(\d+) viagem\(ns\) · (\d+) colaborador\(es\) · (\d+) lançamento\(s\)$/, '$1 viaje(s) · $2 colaborador(es) · $3 registro(s)'],
+    [/^(\d+) lançamento\(s\) de despesa {2}· {2}Total comprovado: (.+)$/, '$1 registro(s) de gasto  ·  Total comprobado: $2'],
+    [/^Total filtrado: (\d+) título\(s\) · (.+)$/, 'Total filtrado: $1 título(s) · $2']
+  );
+  FRASES.push(
+    [/^Solicitado por (.+) em (.+)$/, 'Solicitado por $1 el $2'],
+    [/^Emitida em (.+) às (.+) por (.+)$/, 'Emitida el $1 a las $2 por $3'],
+    [/^Emitida em (.+) por (.+)$/, 'Emitida el $1 por $2']
+  );
+  Object.assign(FRAGMENTOS, {
+    // títulos e rodapés
+    'relatório de contas a pagar': 'reporte de cuentas por pagar', 'fechamento de contas a pagar': 'cierre de cuentas por pagar',
+    'relatório de fluxo de caixa': 'reporte de flujo de efectivo', 'relatorio de fluxo de caixa': 'reporte de flujo de efectivo',
+    'fluxo de caixa': 'flujo de efectivo', 'resumo mensal': 'resumen mensual', 'relatório de conciliação bancária': 'reporte de conciliación bancaria',
+    'conciliação bancária': 'conciliación bancaria', 'exportar conciliação bancária': 'exportar conciliación bancaria',
+    'relatório de viáticos resumido': 'reporte de Viáticos resumido', 'relatório de': 'reporte de', 'relatório': 'reporte', 'relatorio': 'reporte',
+    'extrato de viáticos': 'extracto de Viáticos', 'extrato completo de gastos': 'extracto completo de gastos', 'extrato': 'extracto',
+    'fechamento de viáticos': 'cierre de Viáticos', 'módulo': 'módulo', 'recursos humanos': 'Recursos Humanos',
+    'pagamento de benefícios': 'pago de beneficios', 'pagamento do mês': 'pago del mes', 'pagamento': 'pago', 'benefícios': 'beneficios',
+    'vale-refeição e auxílio home office por dia útil': 'vales de comida y apoyo home office por día hábil', 'vale-refeição e home office': 'vales de comida y home office',
+    'vale-refeição': 'vales de comida', 'vale-transporte': 'vales de transporte', 'desconto do colaborador': 'descuento al colaborador',
+    'dias úteis': 'días hábiles', 'feriados': 'feriados', 'nenhum': 'ninguno', 'nenhuma': 'ninguna', 'pessoa(s)': 'persona(s)', 'pessoal e benefícios': 'personal y beneficios', 'pessoal': 'personal',
+    'solicitação de aporte': 'solicitud de aportación', 'solicitação(ões)': 'solicitud(es)', 'solicitações do período': 'solicitudes del periodo', 'solicitações': 'solicitudes', 'solicitação': 'solicitud',
+    'solicitado por': 'solicitado por', 'emitida em': 'emitida el', 'gerado em': 'generado el', 'gerada em': 'generada el', 'às': 'a las', 'até': 'hasta', 'ate': 'hasta',
+    'dados da solicitação': 'datos de la solicitud', 'valor solicitado': 'valor solicitado', 'justificativa': 'justificación',
+    'lançamento(s)': 'registro(s)', 'lançamentos de despesa': 'registros de gasto', 'lançamentos': 'registros', 'lançamento': 'registro', 'lançados': 'registrados',
+    'título(s)': 'título(s)', 'em aberto': 'abierto', 'somente títulos em aberto': 'solo títulos abiertos', 'somente em aberto': 'solo abiertos', 'somente': 'solo',
+    // Contas a Pagar / Receber
+    'vencimento': 'vencimiento', 'descrição': 'descripción', 'fornecedor / descrição': 'proveedor / descripción', 'cliente / descrição': 'cliente / descripción', 'fornecedor': 'proveedor',
+    'centro de custo': 'centro de costo', 'forma de pagamento': 'forma de pago', 'pago em': 'pagado el', 'pago': 'pagado', 'pendente/vencido': 'pendiente/vencido',
+    'pendentes (qtd.)': 'pendientes (cant.)', 'pendentes (valor)': 'pendientes (valor)', 'conciliados (qtd.)': 'conciliados (cant.)', 'conciliados (valor)': 'conciliados (valor)',
+    'pendentes': 'pendientes', 'pendente': 'pendiente', 'recebido': 'recibido', 'aprovação': 'aprobación', 'transferência': 'transferencia', 'qtd.': 'cant.',
+    'contas a pagar do período': 'cuentas por pagar del periodo', 'contas a receber do período': 'cuentas por cobrar del periodo',
+    'contas a pagar no período': 'cuentas por pagar en el periodo', 'contas a receber no período': 'cuentas por cobrar en el periodo',
+    'total a pagar no período': 'total por pagar en el periodo', 'total a receber no período': 'total por cobrar en el periodo', 'total a pagar': 'total a pagar',
+    'filtros aplicados': 'filtros aplicados', 'sem filtros': 'sin filtros', 'total filtrado': 'total filtrado',
+    'pontos para conferir antes de pagar': 'puntos para verificar antes de pagar', 'ponto de atenção': 'punto de atención',
+    // Fluxo de caixa / Aporte / Conciliação
+    'saídas': 'salidas', 'saidas': 'salidas', 'saldo inicial do período': 'saldo inicial del periodo', 'saldo atual (real, hoje)': 'saldo actual (real, hoy)', 'saldo bancário atual (hoje)': 'saldo bancario actual (hoy)',
+    'saldo ao fim do período': 'saldo al final del periodo', 'saldo previsto (c/ pendentes)': 'saldo previsto (con pendientes)', 'saldo previsto (todo o pendente)': 'saldo previsto (todo lo pendiente)',
+    'saldo no pior momento': 'saldo en el peor momento', 'saldo atual': 'saldo actual', 'saldo acumulado': 'saldo acumulado',
+    'resumo financeiro do período': 'resumen financiero del periodo', 'resumo financeiro': 'resumen financiero', 'números do período': 'números del periodo',
+    'evolução do saldo no período': 'evolución del saldo en el periodo', 'evolução do saldo': 'evolución del saldo', 'evolução mensal': 'evolución mensual',
+    'pior momento de caixa no período': 'peor momento de efectivo en el periodo', 'horizonte dos 90 dias': 'horizonte de 90 días', 'necessidade em 90 dias (contexto)': 'necesidad en 90 días (contexto)',
+    'aporte necessário (calculado)': 'aportación necesaria (calculada)', 'período analisado': 'periodo analizado', 'período considerado': 'periodo considerado', 'período': 'periodo',
+    'total de entradas': 'total de entradas', 'total de saídas': 'total de salidas', 'total de lançamentos': 'total de registros', 'total de despesas': 'total de gastos', 'total de receitas': 'total de ingresos',
+    'despesas por categoria no período': 'gastos por categoría en el periodo', 'receitas por categoria no período': 'ingresos por categoría en el periodo',
+    'conciliado': 'conciliado', 'serviços e suprimentos': 'servicios y suministros', 'serviços': 'servicios', 'equipe de campo': 'equipo de campo', 'sobreaviso': 'guardia',
+    // Viáticos
+    'solicitado × gasto por': 'solicitado × gasto por', 'solicitado × gasto — detalhe por ot e categoria (filtre por qualquer coluna)': 'solicitado × gasto — detalle por OT y categoría (filtre por cualquier columna)',
+    'solic x gasto detalhe': 'Solic x Gasto Detalle', 'solic x gasto mês': 'Solic x Gasto Mes', 'solic x gasto pessoa': 'Solic x Gasto Persona', 'pessoa x categoria': 'Persona x Categoría', 'pessoa': 'persona',
+    'detalhe': 'detalle', 'viáticos - detalhado': 'Viáticos - Detallado', 'prestação de contas — situação das viagens': 'rendición de cuentas — situación de los viajes', 'prestação de contas': 'rendición de cuentas',
+    'operação de campo e viagens': 'operación de campo y viajes', 'viagens a serviço': 'viajes de servicio', 'viagens no período': 'viajes en el periodo', 'viagens': 'viajes', 'viagem': 'viaje',
+    'devolvido (sobrou)': 'devuelto (sobró)', 'divergente (estourou)': 'divergente (excedió)', 'devolvido': 'devuelto', 'economia': 'ahorro', 'estouro': 'exceso',
+    'transferência agendada': 'transferencia programada', 'em approvals': 'en Approvals', 'em viagem': 'en viaje', 'arquivado': 'archivado', 'aguardando comprovação': 'esperando comprobación',
+    'pendência em aberto': 'pendiente abierto', 'pendência': 'pendiente', 'reembolso de km (veículo próprio)': 'reembolso de km (vehículo propio)', 'reembolso de km': 'reembolso de km', 'reembolso km': 'reembolso km',
+    'km rodado (próprio)': 'km recorridos (propio)', 'custo total (comprovado + km)': 'costo total (comprobado + km)', 'custo total': 'costo total', 'custo mensal': 'costo mensual', 'custo': 'costo',
+    'local / ot': 'lugar / OT', 'local / destinos': 'lugar / destinos', 'local': 'lugar', 'mês (início da ot)': 'mes (inicio de la OT)', '(início da ot)': '(inicio de la OT)', '(mês de início da ot)': '(mes de inicio de la OT)', 'início': 'inicio',
+    'diferença (solic. − gasto)': 'diferencia (solic. − gasto)', 'diferença = solicitado − gasto': 'diferencia = solicitado − gasto',
+    'gastos por colaborador × categoria': 'gastos por colaborador × categoría', 'gastos por colaborador': 'gastos por colaborador', 'por colaborador': 'por colaborador',
+    'extrato completo': 'extracto completo', 'lançamento de despesa': 'registro de gasto', 'nenhuma despesa lançada nas solicitações filtradas.': 'Ningún gasto registrado en las solicitudes filtradas.',
+    'nenhuma solicitação no filtro atual.': 'Ninguna solicitud en el filtro actual.', 'dias ho': 'días HO', 'dias vt': 'días VT', 'memória de cálculo e pontos para conferir': 'memoria de cálculo y puntos para verificar',
+    'memória de cálculo': 'memoria de cálculo', 'memória e avisos': 'memoria y avisos',
+    'nenhum ponto de atenção identificado no período.': 'Ningún punto de atención identificado en el periodo.',
+    // Orçado × Realizado
+    'orçado x realizado': 'presupuestado x real', 'orçado × realizado': 'presupuestado × real', 'aderência ao orçamento — despesas': 'adherencia al presupuesto — gastos',
+    'categorias fora do previsto': 'categorías fuera de lo previsto', 'fora do previsto': 'fuera de lo previsto', 'faixa': 'rango', 'gastou sem orçamento': 'gastó sin presupuesto', 'recebeu sem orçamento': 'recibió sin presupuesto',
+    'orçada, sem gasto no período': 'presupuestada, sin gasto en el periodo', 'orçada, sem receita no período': 'presupuestada, sin ingreso en el periodo', 'tudo o que foi realizado estava orçado': 'todo lo realizado estaba presupuestado',
+    'maiores estouros de despesa': 'mayores excesos de gasto', 'maiores economias de despesa': 'mayores ahorros de gasto', 'maiores desvios de despesa': 'mayores desviaciones de gasto', 'desvios': 'desviaciones',
+    'desp. orçada': 'gasto presup.', 'desp. realizada': 'gasto real', 'rec. orçada': 'ingreso presup.', 'rec. realizada': 'ingreso real', 'var. vs orçado': 'var. vs presupuestado', 'var. vs ano anterior': 'var. vs año anterior',
+    'do previsto': 'de lo previsto', 'resultado realizado': 'resultado real', 'mês a mês — orçado × realizado': 'mes a mes — presupuestado × real',
+    'despesas — orçado × realizado': 'gastos — presupuestado × real', 'receitas — orçado × realizado': 'ingresos — presupuestado × real', 'despesa — orçado': 'gasto — presupuestado', 'receita — orçado': 'ingreso — presupuestado',
+    'acima do previsto': 'por encima de lo previsto',
+    // DRE
+    'resultado financeiro e investimentos': 'resultado financiero e inversiones', 'despesas administrativas': 'gastos administrativos', 'custos e despesas': 'costos y gastos', 'receita líquida': 'ingreso neto',
+    'receita bruta': 'ingreso bruto', 'resultado líquido': 'resultado neto', 'av % (receita líquida)': 'AV % (ingreso neto)', 'competência (vencimento, com previsto)': 'devengo (vencimiento, con previsto)',
+    'competência': 'devengo', 'caixa': 'efectivo', 'líquida': 'neta', 'líquido': 'neto', 'bruto': 'bruto', 'mensal': 'mensual', 'trimestral': 'trimestral', 'anual': 'anual',
+    // fechamento de Contas a Pagar / Viáticos
+    'efetivamente pago, por mês de pagamento': 'efectivamente pagado, por mes de pago', 'efetivamente pago': 'efectivamente pagado', 'por mês de pagamento': 'por mes de pago',
+    'dos quais vencidos': 'de los cuales vencidos', 'situação dos títulos': 'situación de los títulos', 'total dos títulos filtrados': 'total de los títulos filtrados', 'títulos do período': 'títulos del periodo',
+    'fechamento do período': 'cierre del periodo', '% do comprovado': '% de lo comprobado', '% das categorias': '% de las categorías', 'do período': 'del periodo', 'dos títulos': 'de los títulos',
+    // genéricos
+    'cargo': 'cargo', 'sim': 'sí', 'não': 'no', 'observação': 'observación', 'filtro atual': 'filtro actual', 'atual': 'actual', 'hoje': 'hoy'
+  });
+
   const L = '\\p{L}\\p{N}';
   const chaves = Object.keys(FRAGMENTOS).sort((a, b) => b.length - a.length);
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -158,7 +253,7 @@
     // Preserva a caixa: TUDO MAIÚSCULO, Primeira Maiúscula ou minúscula.
     const letras = orig.replace(/[^\p{L}]/gu, '');
     if (letras.length > 1 && letras === letras.toUpperCase()) return es.toUpperCase();
-    const palavras = orig.split(/\s+/).filter(w => /\p{L}/u.test(w));
+    const palavras = orig.split(/\s+/).filter(w => /\p{L}/u.test(w) && !/^(a|de|do|da|e|em|no|na|dos|das)$/i.test(w));
     // "Orçamento Anual" (todas as palavras com inicial maiúscula) → "Presupuesto Anual"; conectores ficam minúsculos.
     if (palavras.length > 1 && palavras.every(w => /^\p{Lu}/u.test(w)))
       return es.split(' ').map((w, i) => (i > 0 && /^(de|del|la|el|en|y|por|a|al|los|las|con|para)$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
@@ -173,7 +268,7 @@
   const feitos = new Set(); // saídas já traduzidas: tratar de novo não pode desfazer a troca de separadores
   function traduz(txt) {
     if (typeof txt !== 'string' || !txt || window.ORC_IDIOMA !== 'es') return txt;
-    if (feitos.has(txt)) return txt;
+    if (feitos.has(txt) || /PROTE[ÇC][ÃA]O AGROPECU|PROAGRO BRASIL/i.test(txt)) return txt; // razão social e marca não se traduzem
     // marcador de lista ("•  ") não faz parte da frase: sai antes de casar o padrão e volta depois
     const marca = (txt.match(/^[•·\-–\s]+/) || [''])[0];
     let s = txt.slice(marca.length);
@@ -189,23 +284,34 @@
   function pdf(doc) {
     if (window.ORC_IDIOMA !== 'es' || doc.__orcIdioma) return doc;
     doc.__orcIdioma = true;
+    // Dentro do autoTable o texto já vem traduzido (as células foram traduzidas antes): o desenho interno da tabela
+    // não pode traduzir de novo — quebrar "12,720,000.00" em pedaços e retraduzir trocaria os separadores. Os ganchos
+    // do app (rodapé, cores) rodam fora dessa trava.
+    let emTabela = 0;
     ['text', 'getTextWidth'].forEach(nome => {
       const orig = doc[nome].bind(doc);
-      doc[nome] = function (t, ...resto) { return orig(traduzLista(t), ...resto); };
+      doc[nome] = function (t, ...resto) { return orig(emTabela ? t : traduzLista(t), ...resto); };
     });
     const split = doc.splitTextToSize.bind(doc);
     doc.splitTextToSize = function (t, ...resto) {
+      if (emTabela) return split(t, ...resto);
       const linhas = split(traduzLista(t), ...resto);
       linhas.forEach(l => feitos.add(l));
       return linhas;
     };
+    const save0 = doc.save.bind(doc); doc.save = function (nome, ...r) { return save0(sufixa(nome), ...r); };
     if (typeof doc.autoTable === 'function') {
       const tab = doc.autoTable.bind(doc);
       const cel = c => (typeof c === 'string' ? traduz(c) : (c && typeof c === 'object' && typeof c.content === 'string') ? Object.assign({}, c, { content: traduz(c.content) }) : c);
       const linhas = bloco => Array.isArray(bloco) ? bloco.map(l => Array.isArray(l) ? l.map(cel) : l) : bloco;
+      const fora = h => (typeof h === 'function' ? function (...a) { const e = emTabela; emTabela = 0; try { return h.apply(this, a); } finally { emTabela = e; } } : h);
       doc.autoTable = function (opc) {
-        if (opc && typeof opc === 'object') opc = Object.assign({}, opc, { head: linhas(opc.head), body: linhas(opc.body), foot: linhas(opc.foot) });
-        return tab(opc);
+        if (opc && typeof opc === 'object') {
+          opc = Object.assign({}, opc, { head: linhas(opc.head), body: linhas(opc.body), foot: linhas(opc.foot) });
+          ['didParseCell', 'willDrawCell', 'didDrawCell', 'willDrawPage', 'didDrawPage'].forEach(k => { if (opc[k]) opc[k] = fora(opc[k]); });
+        }
+        emTabela++;
+        try { return tab(opc); } finally { emTabela--; }
       };
     }
     return doc;
@@ -229,7 +335,83 @@
     return wb;
   }
 
-  const api = { traduz, pdf, excel, sufixo: () => (window.ORC_IDIOMA === 'es' ? '_es' : ''), FRASES, FRAGMENTOS };
-  if (typeof window !== 'undefined') window.orcIdioma = api;
+  // ===== Idioma em TODOS os relatórios exportáveis =====
+  // Nome do arquivo: acrescenta _es antes da extensão (uma vez só).
+  const sufixa = nome => (window.ORC_IDIOMA === 'es' && typeof nome === 'string' && !/_es\.[A-Za-z0-9]+$/.test(nome)) ? nome.replace(/(\.[A-Za-z0-9]+)$/, '_es$1') : nome;
+
+  // SheetJS (XLSX): traduz as células de texto e os nomes das abas do workbook antes de gravar.
+  function xlsx(wb) {
+    if (window.ORC_IDIOMA !== 'es' || !wb || !wb.Sheets) return wb;
+    const usados = new Set(); const novos = {};
+    wb.SheetNames = wb.SheetNames.map(nome => {
+      const ws = wb.Sheets[nome];
+      Object.keys(ws).forEach(ref => { if (ref[0] === '!') return; const c = ws[ref]; if (c && c.t === 's' && typeof c.v === 'string') { c.v = traduz(c.v); if (c.w !== undefined) c.w = c.v; } });
+      let n = traduz(nome).replace(/[\\/?*[\]:]/g, '-').slice(0, 31) || nome;
+      while (usados.has(n.toLowerCase())) n = n.slice(0, 28) + '_' + usados.size;
+      usados.add(n.toLowerCase()); novos[n] = ws; return n;
+    });
+    wb.Sheets = novos;
+    return wb;
+  }
+
+  // Liga o idioma nas bibliotecas (uma vez): jsPDF novo já nasce traduzido; XLSX.writeFile traduz e põe o sufixo.
+  let instalado = false;
+  function instala() {
+    if (instalado) return; instalado = true;
+    const ns = window.jspdf;
+    if (ns && ns.jsPDF && !ns.jsPDF.__orcIdioma) {
+      const Orig = ns.jsPDF;
+      const Novo = function (...a) { const d = new Orig(...a); pdf(d); return d; };
+      Novo.prototype = Orig.prototype; Object.keys(Orig).forEach(k => { try { Novo[k] = Orig[k]; } catch (e) { /* estático somente leitura */ } });
+      Novo.API = Orig.API; Novo.__orcIdioma = true;
+      ns.jsPDF = Novo;
+    }
+    if (window.XLSX && window.XLSX.writeFile && !window.XLSX.__orcIdioma) {
+      const w0 = window.XLSX.writeFile.bind(window.XLSX);
+      window.XLSX.writeFile = (wb, nome, o) => w0(xlsx(wb), sufixa(nome), o);
+      window.XLSX.__orcIdioma = true;
+    }
+  }
+
+  // Pergunta o idioma (modal da plataforma). Resolve 'pt', 'es' ou null (cancelou).
+  function pergunta() {
+    return new Promise(resolve => {
+      const ultimo = (() => { try { return localStorage.getItem('orc_idioma') === 'es' ? 'es' : 'pt'; } catch (e) { return 'pt'; } })();
+      const escolhe = i => { try { localStorage.setItem('orc_idioma', i); } catch (e) { /* sem armazenamento */ } window.closeModal(); resolve(i); };
+      window.openModal('Idioma do relatório',
+        '<p style="font-size:13.5px; color:var(--ink-2)">Em qual idioma deseja gerar este relatório?</p>',
+        [{ label: 'Cancelar', onClick: () => { window.closeModal(); resolve(null); } },
+         { label: 'Español (ES-MX)', cls: ultimo === 'es' ? 'primary' : '', onClick: () => escolhe('es') },
+         { label: 'Português (PT-BR)', cls: ultimo === 'es' ? '' : 'primary', onClick: () => escolhe('pt') }]);
+    });
+  }
+
+  // Executa uma exportação perguntando o idioma antes. Dentro de uma exportação já em andamento (ou no fluxo do Orçamento, que pergunta no próprio modal) não pergunta de novo.
+  let nivel = 0;
+  async function executa(fn, ...args) {
+    if (nivel > 0 || window.ORC_IDIOMA === 'es') return fn(...args);
+    const idioma = await pergunta();
+    if (!idioma) return undefined;
+    instala(); window.ORC_IDIOMA = idioma; nivel++;
+    try { return await fn(...args); }
+    catch (e) { console.error(e); if (typeof window.toast === 'function') window.toast((e && e.message) || 'Não foi possível exportar.'); }
+    finally { nivel--; window.ORC_IDIOMA = 'pt'; }
+  }
+  const comIdioma = fn => function (...args) { return executa(() => fn.apply(this, args)); };
+
+  // Troca, em tempo de execução, as funções globais de exportação por versões que perguntam o idioma.
+  function registra(nomes) {
+    nomes.forEach(n => { if (typeof window[n] === 'function' && !window[n].__comIdioma) { window[n] = comIdioma(window[n]); window[n].__comIdioma = true; } });
+  }
+
+  const api = { traduz, pdf, excel, xlsx, sufixa, executa, registra, instala, sufixo: () => (window.ORC_IDIOMA === 'es' ? '_es' : ''), FRASES, FRAGMENTOS };
+  if (typeof window !== 'undefined') {
+    window.orcIdioma = api;
+    // Exportações nomeadas de todos os módulos (as embutidas em telas usam comIdiomaRel, em app.js).
+    registra(['exportPagarFechamentoPDF', 'exportPagarFechamentoExcel', 'aportePDF', 'aporteExcel', 'exportFluxoPDF', 'exportFluxoPDFResumo',
+      'exportConciliacaoPDF', 'exportConciliacaoExcel', 'exportViaticosResumoPDF', 'exportViaticosResumoExcel', 'exportViaticosDetalhadoPDF',
+      'exportViaticosDetalhadoExcel', 'exportViaticosFechamentoPDF', 'exportViaticosFechamentoExcel', 'exportOvrResumoPDF', 'exportOvrCompletoPDF',
+      'exportOvrExcel', 'rhPagamentoMesPDF', 'rhPagamentoMesExcel']);
+  }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
