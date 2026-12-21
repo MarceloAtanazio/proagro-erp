@@ -564,3 +564,10 @@
 ## 2026-12-21 — Contas a Pagar: ordem por descrição e fornecedor
 - **Solicitante:** Marcelo. **Ação:** GET /api/payables passa a ordenar por vencimento, descrição, fornecedor (alfabético) e id; títulos de mesma descrição e data ficam juntos, por fornecedor. Antes só ordenava por vencimento (empates sem ordem definida). Arquivo: api/index.js; script scripts/2026-12-21_pagar_ordem_descricao_fornecedor.js. Sem migração.
 - **Limitações:** não conferido visualmente.
+
+## 2026-12-21 — Contas a Receber: ordem por descrição e cliente
+- Solicitante: Marcelo. Objetivo: mesma regra de Contas a Pagar (mesma descrição agrupada, em ordem alfabética) na lista de Contas a Receber.
+- Ações: GET /api/receivables passa a ordenar por vencimento, descrição, cliente (client_name) e id.
+- Arquivos: api/index.js; scripts/2026-12-21_receber_ordem_descricao_cliente.js.
+- Decisões: vencimento segue como critério principal; id desempata para a ordem ser estável.
+- Erros: nenhum. Sem verificação visual. Pendentes: Marcelo conferir após o deploy.

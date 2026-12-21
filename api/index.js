@@ -1003,7 +1003,9 @@ app.get('/api/receivables', requireAuth, requireViewAny(['receber']), h(async (r
       -- recebivel apareceria duplicado na listagem no dia em que acontecer.
       EXISTS (SELECT 1 FROM erp_bank_transactions b
               WHERE b.matched_type='receivable' AND b.matched_id=r.id AND b.reconciled=true) AS reconciled
-    FROM erp_receivables r ORDER BY r.due_date`));
+    FROM erp_receivables r
+    -- mesma descrição agrupada e, dentro dela, em ordem alfabética de cliente (id desempata)
+    ORDER BY r.due_date, lower(r.description), lower(r.client_name), r.id`));
 }));
 
 app.post('/api/receivables', requireAuth, requireEdit('receber'), h(async (req, res) => {
