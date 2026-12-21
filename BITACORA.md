@@ -571,3 +571,11 @@
 - Arquivos: api/index.js; scripts/2026-12-21_receber_ordem_descricao_cliente.js.
 - Decisões: vencimento segue como critério principal; id desempata para a ordem ser estável.
 - Erros: nenhum. Sem verificação visual. Pendentes: Marcelo conferir após o deploy.
+
+## 2026-12-22 — Orçamento Anual: exportação em PT-BR ou ES-MX
+- Solicitante: Marcelo. Objetivo: ao exportar (Resumo ou Análise completa, Excel ou PDF), perguntar o idioma: Português (PT-BR) ou Español (ES-MX).
+- Ações: novo módulo public/orcamento-idioma.js traduz na saída (PDF: envolve text/getTextWidth/splitTextToSize/autoTable do jsPDF; Excel: percorre células e nomes das abas antes de gravar). Inclui troca de separadores numéricos (1.234,56 → 1,234.56) e arquivos com sufixo _es. Modal de formato ganhou a escolha de idioma (lembra a última). gerarOrcamentoRelatorio define window.ORC_IDIOMA e volta a 'pt' no finally.
+- Arquivos: public/orcamento-idioma.js (novo), public/app.js, public/index.html; scripts/2026-12-22_orcamento_idioma_aplicar.js, scripts/2026-12-22_testa_orcamento_idioma.js.
+- Decisões: tradução na saída (dicionário + padrões de frase) em vez de duplicar o código de montagem; moeda segue em R$; nomes de categorias/centros de custo digitados só são traduzidos se estiverem no dicionário (FRAGMENTOS), os demais saem como cadastrados.
+- Testes: tradutor (unidade, idempotência), PDF com relatorioPDF/export reais e doc simulado, Excel real relido; varredura de sobras de português = 0. Sem verificação visual (Chrome desconectado).
+- Pendentes: Marcelo conferir o texto em espanhol e indicar ajustes de vocabulário; completar o dicionário com os nomes reais de categorias/centros de custo.

@@ -2938,6 +2938,7 @@ function relatorioPDF(titulo, opts = {}) {
   const modulo = opts.modulo || 'Viáticos';
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: opts.orientation || 'landscape', unit: 'mm', format: 'a4' });
+  if (window.orcIdioma) window.orcIdioma.pdf(doc); // só age na exportação do Orçamento em espanhol
   const pageW = doc.internal.pageSize.getWidth();
 
   doc.setFillColor(...REL_VERDE); doc.rect(0, 0, pageW, 3, 'F');
@@ -5663,7 +5664,7 @@ function exportOrcamentoResumoPDF(a) {
       }
     }));
 
-    doc.save(`orcamento_${a.ano}_resumo_${todayISO()}.pdf`);
+    doc.save(`orcamento_${a.ano}_resumo_${todayISO()}${window.orcIdioma ? window.orcIdioma.sufixo() : ''}.pdf`);
     toast('PDF gerado com sucesso.');
   } catch (e) { console.error(e); toast('Não foi possível gerar o PDF: ' + e.message); }
 }
@@ -6052,7 +6053,7 @@ function exportOrcamentoCompletoPDF(a) {
         y += linhas.length * 4.2 + 1.6;
       });
     }
-    doc.save(`orcamento_${a.ano}_completo_${todayISO()}.pdf`);
+    doc.save(`orcamento_${a.ano}_completo_${todayISO()}${window.orcIdioma ? window.orcIdioma.sufixo() : ''}.pdf`);
     toast('PDF de análise completa gerado.');
   } catch (e) { console.error(e); toast('Não foi possível gerar o PDF: ' + e.message); }
 }
@@ -6391,9 +6392,10 @@ async function exportOrcamentoExcel(a, completo) {
       ws9.getColumn(1).alignment = { wrapText: true, vertical: 'middle' };
     }
 
+    if (window.orcIdioma) window.orcIdioma.excel(wb); // só age em espanhol
     const buf = await wb.xlsx.writeBuffer();
     aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-      `orcamento_${a.ano}_${completo ? 'completo' : 'resumo'}_${todayISO()}.xlsx`);
+      `orcamento_${a.ano}_${completo ? 'completo' : 'resumo'}_${todayISO()}${window.orcIdioma ? window.orcIdioma.sufixo() : ''}.xlsx`);
     toast('Excel gerado.');
   } catch (e) { console.error(e); toast('Não foi possível gerar o Excel: ' + e.message); }
 }
@@ -7208,14 +7210,27 @@ async function renderOrcamento() {
     `<p style="font-size:13.5px; color:var(--ink-2)">Em qual formato?</p>
      <p style="font-size:12px; color:var(--muted); margin-top:6px">${tipo === 'completo'
         ? 'O Excel sai com uma aba por bloco de análise; o PDF traz tudo num documento só.'
-        : 'Os dois seguem o padrão de relatório da plataforma.'}</p>`,
+        : 'Os dois seguem o padrão de relatório da plataforma.'}</p>
+     <p style="font-size:13.5px; color:var(--ink-2); margin-top:16px">Em qual idioma?</p>
+     <div style="display:flex; gap:18px; margin-top:8px; font-size:13.5px">
+       <label style="display:flex; gap:6px; align-items:center; cursor:pointer"><input type="radio" name="orc-idioma" value="pt" ${localStorage.getItem('orc_idioma') === 'es' ? '' : 'checked'}> Português (PT-BR)</label>
+       <label style="display:flex; gap:6px; align-items:center; cursor:pointer"><input type="radio" name="orc-idioma" value="es" ${localStorage.getItem('orc_idioma') === 'es' ? 'checked' : ''}> Español (ES-MX)</label>
+     </div>`,
     [
       { label: 'Cancelar', onClick: closeModal },
-      { label: 'Excel', onClick: () => { closeModal(); gerarOrcamentoRelatorio(tipo, 'excel'); } },
-      { label: 'PDF', cls: 'primary', onClick: () => { closeModal(); gerarOrcamentoRelatorio(tipo, 'pdf'); } }
+      { label: 'Excel', onClick: () => { const i = orcIdiomaEscolhido(); closeModal(); gerarOrcamentoRelatorio(tipo, 'excel', i); } },
+      { label: 'PDF', cls: 'primary', onClick: () => { const i = orcIdiomaEscolhido(); closeModal(); gerarOrcamentoRelatorio(tipo, 'pdf', i); } }
     ]);
+  // Lê o idioma marcado no modal (e lembra a escolha para a próxima exportação).
+  const orcIdiomaEscolhido = () => {
+    const el = document.querySelector('input[name="orc-idioma"]:checked');
+    const i = el && el.value === 'es' ? 'es' : 'pt';
+    try { localStorage.setItem('orc_idioma', i); } catch (e) { /* sem armazenamento */ }
+    return i;
+  };
 
-  async function gerarOrcamentoRelatorio(tipo, formato) {
+  async function gerarOrcamentoRelatorio(tipo, formato, idioma) {
+    window.ORC_IDIOMA = idioma === 'es' ? 'es' : 'pt';
     try {
       if (!rows.length) return toast('Não há orçamento gravado para ' + year + '.');
       toast('Montando o relatório…');
@@ -7227,10 +7242,12 @@ async function renderOrcamento() {
         a.extra = orcamentoExtra({ ano: year, linhas: rows, bp, actuals, prev, subs: subsRows, rotulos: DESP_CAT_LABEL });
         a.alertas = a.alertas.concat(a.extra.alertas);
       }
-      if (formato === 'excel') return exportOrcamentoExcel(a, tipo === 'completo');
+      if (formato === 'excel') return await exportOrcamentoExcel(a, tipo === 'completo');
       return tipo === 'completo' ? exportOrcamentoCompletoPDF(a) : exportOrcamentoResumoPDF(a);
     } catch (e) {
       toast(e.message || 'Não foi possível montar o relatório.');
+    } finally {
+      window.ORC_IDIOMA = 'pt'; // os demais relatórios seguem em português
     }
   }
 }
