@@ -792,7 +792,8 @@ app.get('/api/payables', requireAuth, requireViewAny(['pagar']), h(async (req, r
       EXISTS (SELECT 1 FROM erp_bank_transactions b
               WHERE b.matched_type='payable' AND b.matched_id=p.id AND b.reconciled=true) AS reconciled
     FROM erp_payables p LEFT JOIN erp_suppliers s ON s.id = p.supplier_id
-    ORDER BY p.due_date`);
+    -- mesma descrição fica agrupada e, dentro dela, em ordem alfabética de fornecedor (id desempata: a lista não troca de ordem a cada consulta)
+    ORDER BY p.due_date, lower(p.description), lower(s.name), p.id`);
   res.json(rows);
 }));
 

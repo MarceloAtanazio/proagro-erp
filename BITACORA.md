@@ -560,3 +560,7 @@
 - **Solicitante:** Marcelo (aprovou sem querer dois excessos de alimentação — 15/12 e 18/12 — na OT 229). **Motivo de não mexer direto no banco:** sem acesso ao Supabase nesta sessão (pane deslogado; não autentico por ninguém) e não havia rota para voltar uma decisão.
 - **Ação:** a rota `excesso-status` aceita `status: 'pendente'` (remove a decisão e o valor guardado; só admin; auditado como "Desfez a decisão sobre o excesso…"); na tela da OT, cada excesso aprovado/reprovado ganha o botão "Desfazer" (só quem não está em somente leitura). Arquivos: api/index.js, public/app.js; script scripts/2026-12-21_viaticos_desfazer_decisao_excesso.js.
 - **Pendente:** Marcelo clicar em "Desfazer" nos dois excessos da OT 229 após o deploy; não conferido visualmente.
+
+## 2026-12-21 — Contas a Pagar: ordem por descrição e fornecedor
+- **Solicitante:** Marcelo. **Ação:** GET /api/payables passa a ordenar por vencimento, descrição, fornecedor (alfabético) e id; títulos de mesma descrição e data ficam juntos, por fornecedor. Antes só ordenava por vencimento (empates sem ordem definida). Arquivo: api/index.js; script scripts/2026-12-21_pagar_ordem_descricao_fornecedor.js. Sem migração.
+- **Limitações:** não conferido visualmente.
