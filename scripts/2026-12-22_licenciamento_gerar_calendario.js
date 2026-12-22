@@ -2,7 +2,7 @@
 // Entradas: scripts/2026-12-22_licenciamento_dados_a.json e _b.json (UF, ano, prazos, fonte, confianca, observacao). Saídas: public/licenciamento-calendario.js.
 // Como executar: node scripts/2026-12-22_licenciamento_gerar_calendario.js   (para atualizar no ano seguinte: edite/adicione entradas nos JSON e rode de novo)
 const fs = require('fs');
-const dados = ['a', 'b'].flatMap(x => JSON.parse(fs.readFileSync(`scripts/2026-12-22_licenciamento_dados_${x}.json`, 'utf8')));
+const dados = ['a', 'b', 'c'].flatMap(x => JSON.parse(fs.readFileSync(`scripts/2026-12-22_licenciamento_dados_${x}.json`, 'utf8')));
 const cal = {};
 for (const d of dados) {
   if (!d.prazos || !Object.keys(d.prazos).length) continue;

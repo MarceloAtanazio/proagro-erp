@@ -2,7 +2,7 @@
 // GERADO por scripts/2026-12-22_licenciamento_gerar_calendario.js — não edite à mão; atualize os JSON e gere de novo.
 // Fontes oficiais (Detran/Fazenda de cada estado), conferidas em 22/12/2026. "confianca": alta = fonte oficial lida; media = fonte oficial parcial/resumo;
 // baixa = dado incompleto ou não conferido (a tela avisa para conferir). Chaves de "prazos": final da placa ("5") ou, no PA, grupos de DOIS dígitos ("01,11,21,31").
-// UFs/anos SEM entrada = calendário não localizado em fonte oficial: a tela pede o prazo ao aprovador. Cobertura: AC: 2026 | BA: 2026 | CE: 2026 | DF: 2026 | ES: 2026, 2027 | GO: 2026, 2027 | MG: 2026 | MS: 2026, 2027 | MT: 2026, 2027 | PA: 2026 | PB: 2026, 2027 | PI: 2026 | PR: 2026, 2027 | RJ: 2026 | RN: 2026, 2027 | RO: 2026 | RR: 2026 | RS: 2026, 2027 | SC: 2026 | SE: 2026 | SP: 2026, 2027 | TO: 2026
+// UFs/anos SEM entrada = calendário não localizado em fonte oficial: a tela pede o prazo ao aprovador. Cobertura: AC: 2026 | BA: 2026 | CE: 2026 | DF: 2026, 2027 | ES: 2026, 2027 | GO: 2026, 2027 | MG: 2026, 2027 | MS: 2026, 2027 | MT: 2026, 2027 | PA: 2026 | PB: 2026, 2027 | PI: 2026, 2027 | PR: 2026, 2027 | RJ: 2026 | RN: 2026, 2027 | RO: 2026, 2027 | RR: 2026, 2027 | RS: 2026, 2027 | SC: 2026, 2027 | SE: 2026, 2027 | SP: 2026, 2027 | TO: 2026, 2027
 window.LICENCIAMENTO_CALENDARIO = {
  "AC": {
   "2026": {
@@ -65,6 +65,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "fonte": "https://www.detran.df.gov.br/w/crlv-e-2026-ja-e-obrigatorio-para-veiculos-com-placas-terminadas-de-1-a-5",
    "confianca": "alta",
    "observacao": "Instrução Detran-DF 291/2026. A exigência do CRLV-e 2026 começa no dia 1º do mês seguinte.",
+   "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-12-31",
+    "1": "2027-09-30",
+    "2": "2027-09-30",
+    "3": "2027-10-31",
+    "4": "2027-10-31",
+    "5": "2027-10-31",
+    "6": "2027-11-30",
+    "7": "2027-11-30",
+    "8": "2027-11-30",
+    "9": "2027-12-31"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (https://www.detran.df.gov.br/w/crlv-e-2026-ja-e-obrigatorio-para-veiculos-com-placas-terminadas-de-1-a-5)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
    "conferido_em": "2026-12-22"
   }
  },
@@ -238,6 +256,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "confianca": "media",
    "observacao": "Prazo único de pagamento da taxa. A Portaria Detran-MG 0993/2026 exige o CRLV 2026 na fiscalização só a partir de 01/09 (finais 1-3), 01/10 (4-6) e 01/11 (7-0).",
    "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-03-31",
+    "1": "2027-03-31",
+    "2": "2027-03-31",
+    "3": "2027-03-31",
+    "4": "2027-03-31",
+    "5": "2027-03-31",
+    "6": "2027-03-31",
+    "7": "2027-03-31",
+    "8": "2027-03-31",
+    "9": "2027-03-31"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (https://www.fazenda.mg.gov.br/noticias/2026/2026.03.30_TRLAV/)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
+   "conferido_em": "2026-12-22"
   }
  },
  "PA": {
@@ -374,6 +410,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "confianca": "alta",
    "observacao": "Prazo único.",
    "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-03-31",
+    "1": "2027-03-31",
+    "2": "2027-03-31",
+    "3": "2027-03-31",
+    "4": "2027-03-31",
+    "5": "2027-03-31",
+    "6": "2027-03-31",
+    "7": "2027-03-31",
+    "8": "2027-03-31",
+    "9": "2027-03-31"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (https://www.pi.gov.br/prazo-final-para-pagamento-do-ipva-e-licenciamento-2026-encerra-nesta-terca-31-no-piaui/)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
+   "conferido_em": "2026-12-22"
   }
  },
  "RJ": {
@@ -484,6 +538,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "confianca": "alta",
    "observacao": "Confere com ipva.sefin.ro.gov.br.",
    "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-10-29",
+    "1": "2027-03-31",
+    "2": "2027-03-31",
+    "3": "2027-03-31",
+    "4": "2027-04-30",
+    "5": "2027-05-31",
+    "6": "2027-06-30",
+    "7": "2027-07-31",
+    "8": "2027-08-31",
+    "9": "2027-09-30"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (https://rondonia.ro.gov.br/calendario-de-licenciamento-anual-de-veiculos-para-2026-e-divulgado-pelo-detran-ro/)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
+   "conferido_em": "2026-12-22"
   }
  },
  "RR": {
@@ -504,6 +576,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "confianca": "media",
    "observacao": "Prazo único; em 2025 houve prorrogação para não isentos de IPVA, não verificada em 2026.",
    "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-03-31",
+    "1": "2027-03-31",
+    "2": "2027-03-31",
+    "3": "2027-03-31",
+    "4": "2027-03-31",
+    "5": "2027-03-31",
+    "6": "2027-03-31",
+    "7": "2027-03-31",
+    "8": "2027-03-31",
+    "9": "2027-03-31"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (Portaria Conjunta 3/SEFAZ/DEPAR/DITRI, 24/12/2025 (lida via notícia))",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
+   "conferido_em": "2026-12-22"
   }
  },
  "SC": {
@@ -523,6 +613,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "fonte": "https://www.sef.sc.gov.br/noticias/secretaria-de-estado-da-fazenda-divulga-calendario-do-ipva-para-2026",
    "confianca": "alta",
    "observacao": "Coluna 'Licenciamento' do calendário da SEF-SC.",
+   "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-12-30",
+    "1": "2027-03-31",
+    "2": "2027-04-30",
+    "3": "2027-05-31",
+    "4": "2027-06-30",
+    "5": "2027-07-31",
+    "6": "2027-08-31",
+    "7": "2027-09-30",
+    "8": "2027-10-31",
+    "9": "2027-11-30"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (https://www.sef.sc.gov.br/noticias/secretaria-de-estado-da-fazenda-divulga-calendario-do-ipva-para-2026)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
    "conferido_em": "2026-12-22"
   }
  },
@@ -582,6 +690,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "confianca": "media",
    "observacao": "Último dia útil do mês do final da placa. Finais 5, 6 e 9 não confirmados em página oficial aberta.",
    "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-11-30",
+    "1": "2027-04-30",
+    "2": "2027-04-30",
+    "3": "2027-05-31",
+    "4": "2027-05-31",
+    "5": "2027-06-30",
+    "6": "2027-07-31",
+    "7": "2027-08-31",
+    "8": "2027-09-30",
+    "9": "2027-10-29"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (https://sergipe.se.gov.br/noticias/desenvolvimento/secretaria_de_estado_da_fazenda_divulga_calendario_do_ipva_para_2026)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
+   "conferido_em": "2026-12-22"
   }
  },
  "TO": {
@@ -601,6 +727,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "fonte": "http://www.to.gov.br/detran/taxa-de-licenciamento-anual/6viww23056eo",
    "confianca": "media",
    "observacao": "Não verificado se houve prorrogação em 2026.",
+   "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-10-29",
+    "1": "2027-09-30",
+    "2": "2027-09-30",
+    "3": "2027-10-29",
+    "4": "2027-10-29",
+    "5": "2027-10-29",
+    "6": "2027-10-29",
+    "7": "2027-10-29",
+    "8": "2027-10-29",
+    "9": "2027-10-29"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (http://www.to.gov.br/detran/taxa-de-licenciamento-anual/6viww23056eo)",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
    "conferido_em": "2026-12-22"
   }
  }

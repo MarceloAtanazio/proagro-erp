@@ -621,3 +621,8 @@
 - Solicitante: Marcelo. Objetivo: SP 2027 sem calendário oficial (verificado em sp.gov.br e agenciasp; Detran-SP exige login). Ações: nova confiança "previsao" (padrão 2026, não oficial: validade não confirmada + aviso "PREVISÃO" na caixa); SP 2027 cadastrado como previsão; tarefa agendada "verificar-calendario-licenciamento-sp-2027" (segundas de jan/fev, 9h, somente pesquisa).
 - Arquivos: public/licenciamento.js, public/licenciamento-calendario.js (gerado), scripts/2026-12-22_licenciamento_previsao_sp.js, scripts/2026-12-22_licenciamento_dados_b.json, scripts/2026-12-22_testa_licenciamento.js (OK).
 - Pendente: substituir a previsão pelo calendário oficial quando publicado.
+
+## 2026-12-22 — Previsão 2027 para os demais estados + verificação agendada
+- Solicitante: Marcelo (testou o botão e aprovou; pediu previsão para estados sem calendário). Ações: scripts/2026-12-22_licenciamento_previsao_2027.js gera scripts/2026-12-22_licenciamento_dados_c.json com previsão 2027 (confianca "previsao") para DF, MG, PI, RO, RR, SC, SE, TO, repetindo o padrão de 2026; gerador agora lê a, b e c. Tarefa agendada "verificar-calendarios-licenciamento-2027-estados" (segundas de jan–mar, 9h30, só pesquisa).
+- Decisão: sem previsão para PA, CE, AC, RJ, BA (padrão 2026 incompleto/prorrogado/dependente do IPVA) e AL, AM, AP, MA, PE (sem dados 2026 confiáveis); nesses a caixa pede o prazo manual.
+- Arquivos: public/licenciamento-calendario.js (gerado), scripts/2026-12-22_licenciamento_dados_c.json, scripts/2026-12-22_licenciamento_previsao_2027.js, scripts/2026-12-22_licenciamento_gerar_calendario.js.
