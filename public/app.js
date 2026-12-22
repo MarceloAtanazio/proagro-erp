@@ -13536,7 +13536,7 @@ async function rhAbrirCard(id) {
       ...(ed ? [{ label: 'Salvar', onClick: () => rhSalvarCard(id, a.etapa, a.colaborador_id) }] : []),
       ...(ed && anterior ? [{ label: '← ' + anterior.nome, onClick: () => rhMoverCard(id, a.etapa, anterior.cod, false, a.colaborador_id) }] : []),
       ...(ed && proxima ? [{ label: proxima.nome + ' →', cls: 'primary', onClick: () => rhMoverCard(id, a.etapa, proxima.cod, true, a.colaborador_id) }] : []),
-      ...(ed && !proxima ? [{ label: 'Concluir admissão', cls: 'primary', onClick: () => rhConcluir(id) }] : [])
+      ...(ed && !proxima ? [{ label: 'Concluir admissão', cls: 'primary', onClick: () => rhConcluir(id, a.etapa, a.colaborador_id) }] : [])
     // xwide, não wide: a etapa de Documentação empilha grades de até 7 campos
     // (CPF/RG/CTPS/PIS, depois endereço) — a 900px o `.rh-grid` cabia só 3
     // colunas e cada linha ficava com 2-3 campos "sobrando" numa linha extra,
@@ -13686,8 +13686,10 @@ function rhConfirmarForcar(id, etapa, pendencias) {
      }}], { wide: true });
 }
 
-async function rhConcluir(id) {
+// Grava antes de concluir: quem preencheu "Concluído em" e clicou em Concluir espera que a data conte (mesma regra de rhMoverCard).
+async function rhConcluir(id, etapa, colabId) {
   try {
+    if (etapa && $('#ad-onboarding_concluido_em')) await rhGravarCard(id, etapa, colabId);
     await api(`/api/rh/admissoes/${id}/concluir`, { method: 'POST', body: {} });
     closeModal(); toast('Admissão concluída.'); renderRH();
   } catch (e) {

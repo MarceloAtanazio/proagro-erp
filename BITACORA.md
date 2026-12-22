@@ -587,3 +587,9 @@
 - Decisões: ficaram de fora documentos que não são relatórios (Termo de Responsabilidade, etiqueta de envio, PDFs de Custo Extra/Solicitação de Viáticos, contratos e Ficha do Colaborador) e CSVs (formato de máquina). exportPagarPDF não foi registrada (é usada com retorno de blob no pacote ZIP); a pergunta fica nos chamadores.
 - Testes: unidades, frases novas, SheetJS simulado, fluxo da pergunta (cancelar/escolher/aninhado), PDF/Excel do Orçamento. Não testado em tela real (Chrome desconectado; jsPDF/SheetJS reais não disponíveis no Node).
 - Pendentes: Marcelo conferir cada relatório em espanhol e apontar termos; completar vocabulário de categorias/centros de custo; decidir se Ficha do Colaborador e documentos entram.
+
+## 2026-12-22 — RH: "Concluir admissão" não salvava o "Concluído em"
+- Solicitante: Marcelo. Problema: ao concluir o onboarding de Taylor Bernardo Mondardo, aparecia "Há pendências. O onboarding ainda não foi concluído." mesmo com a data "Concluído em" preenchida na tela.
+- Causa: a data só era gravada por Salvar ou ao avançar etapa; rhConcluir chamava /concluir direto, e o servidor lia a admissão sem a data (onboarding_concluido_em vazio).
+- Ação: rhConcluir(id, etapa, colabId) grava o card (rhGravarCard) antes de concluir; botão passa etapa e colaborador.
+- Arquivos: public/app.js; scripts/2026-12-22_rh_concluir_salva_card.js. Sem verificação visual. Pendente: Marcelo confirmar.
