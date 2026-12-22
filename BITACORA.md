@@ -616,3 +616,8 @@
 
 ## 2026-12-22 — CRLV: botão de importar mais discreto
 - Solicitante: Marcelo (o destaque ficou exagerado). Ação: botão primário (verde) de tamanho normal, sem faixa/moldura. Arquivos: public/app.js; scripts/2026-12-22_crlv_botao_discreto.js.
+
+## 2026-12-22 — Licenciamento SP 2027: previsão + verificação agendada
+- Solicitante: Marcelo. Objetivo: SP 2027 sem calendário oficial (verificado em sp.gov.br e agenciasp; Detran-SP exige login). Ações: nova confiança "previsao" (padrão 2026, não oficial: validade não confirmada + aviso "PREVISÃO" na caixa); SP 2027 cadastrado como previsão; tarefa agendada "verificar-calendario-licenciamento-sp-2027" (segundas de jan/fev, 9h, somente pesquisa).
+- Arquivos: public/licenciamento.js, public/licenciamento-calendario.js (gerado), scripts/2026-12-22_licenciamento_previsao_sp.js, scripts/2026-12-22_licenciamento_dados_b.json, scripts/2026-12-22_testa_licenciamento.js (OK).
+- Pendente: substituir a previsão pelo calendário oficial quando publicado.

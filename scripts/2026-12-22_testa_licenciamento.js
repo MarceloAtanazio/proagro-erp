@@ -49,11 +49,16 @@ console.log('OK');
     n++; assert(/^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d)), `${uf} ${ano} ${k}: data inválida ${d}`);
     assert.strictEqual(d.slice(0, 4), ano, `${uf} ${ano} ${k}: ano da data difere (${d})`);
     k.split(',').forEach(t => assert(/^\d{1,2}$/.test(t.trim()), `${uf} ${k}: chave inválida`));
-    assert(['alta', 'media', 'baixa'].includes(e.confianca), `${uf} ${ano}: confiança`);
+    assert(['alta', 'media', 'baixa', 'previsao'].includes(e.confianca), `${uf} ${ano}: confiança`);
   }
   global.window.LICENCIAMENTO_CALENDARIO = C;
   const r2 = L.avalia({ uf: 'PR', exercicio: 2026, placa: 'ABC1D25', hoje: '2026-12-22' });
   assert.strictEqual(r2.validade, '2027-09-28'); assert.strictEqual(r2.situacao, 'regular');
   const r3 = L.avalia({ uf: 'SP', exercicio: 2025, placa: 'ABC1D25', hoje: '2026-12-22' }); assert.strictEqual(r3.validade, '2026-09-30'); assert.strictEqual(r3.situacao, 'vencido');
   console.log('calendário real OK:', n, 'datas');
+}
+{ // previsão: valida até a data prevista, mas marcada como não confirmada e com aviso
+  const r = L.avalia({ uf: 'SP', exercicio: 2026, placa: 'ABC1D21', hoje: '2026-12-22' });
+  assert.strictEqual(r.validade, '2027-07-31'); assert.strictEqual(r.validadeConfirmada, false); assert.strictEqual(r.situacao, 'regular');
+  assert(r.avisos.some(a => /PREVISÃO/.test(a))); console.log('previsão SP OK');
 }

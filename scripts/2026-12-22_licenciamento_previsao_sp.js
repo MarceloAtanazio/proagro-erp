@@ -1,0 +1,9 @@
+// Propósito: aceitar prazos com confianca 'previsao' (padrão do ano anterior, NÃO oficial) e cadastrar a previsão de SP 2027.
+// Entradas: public/licenciamento.js, scripts/2026-12-22_licenciamento_dados_b.json, test. Saídas: arquivos alterados (idempotente); depois rode o gerador do calendário.
+// Como executar: node scripts/2026-12-22_licenciamento_previsao_sp.js && node scripts/2026-12-22_licenciamento_gerar_calendario.js
+const fs = require('fs');
+const ed = (f, fn) => { let s = fs.readFileSync(f, 'utf8'); const crlf = s.includes('\r\n'); if (crlf) s = s.replace(/\r\n/g, '\n'); const n = fn(s); if (n !== s) fs.writeFileSync(f, crlf ? n.replace(/\n/g, '\r\n') : n); };
+ed('public/licenciamento.js', s => s.includes("'previsao'") ? s : s.replace("out.validade = p.data; out.validadeConfirmada = p.confianca !== 'baixa';",
+  "out.validade = p.data; out.validadeConfirmada = p.confianca !== 'baixa' && p.confianca !== 'previsao';\n      if (p.confianca === 'previsao') avisos.push(`PREVISÃO: o calendário oficial de ${uf} para ${ex + 1} ainda não foi publicado; esta data repete o padrão do ano anterior e NÃO é oficial. Confirme no Detran e, quando sair, informe o prazo oficial.`);"));
+ed('scripts/2026-12-22_licenciamento_dados_b.json', s => s.includes('"previsao"') ? s : s.replace(/\]\s*$/, ',\n{"UF":"SP","ano":2027,"prazos":{"1":"2027-07-31","2":"2027-07-31","3":"2027-08-31","4":"2027-08-31","5":"2027-09-30","6":"2027-09-30","7":"2027-10-31","8":"2027-10-31","9":"2027-11-30","0":"2027-12-31"},"fonte":"Previsão pelo padrão de 2026 (último dia do mês do final da placa), fonte do padrão: https://www.agenciasp.sp.gov.br/licenciamento-veja-prazos-evite-multas/","confianca":"previsao","observacao":"NÃO OFICIAL: calendário 2027 de SP não publicado em 22/12/2026. Substituir quando o Detran-SP/Governo publicar."}\n]\n'));
+ed('scripts/2026-12-22_testa_licenciamento.js', s => s.replace("['alta', 'media', 'baixa']", "['alta', 'media', 'baixa', 'previsao']"));

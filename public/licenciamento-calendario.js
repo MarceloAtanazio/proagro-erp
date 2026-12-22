@@ -2,7 +2,7 @@
 // GERADO por scripts/2026-12-22_licenciamento_gerar_calendario.js — não edite à mão; atualize os JSON e gere de novo.
 // Fontes oficiais (Detran/Fazenda de cada estado), conferidas em 22/12/2026. "confianca": alta = fonte oficial lida; media = fonte oficial parcial/resumo;
 // baixa = dado incompleto ou não conferido (a tela avisa para conferir). Chaves de "prazos": final da placa ("5") ou, no PA, grupos de DOIS dígitos ("01,11,21,31").
-// UFs/anos SEM entrada = calendário não localizado em fonte oficial: a tela pede o prazo ao aprovador. Cobertura: AC: 2026 | BA: 2026 | CE: 2026 | DF: 2026 | ES: 2026, 2027 | GO: 2026, 2027 | MG: 2026 | MS: 2026, 2027 | MT: 2026, 2027 | PA: 2026 | PB: 2026, 2027 | PI: 2026 | PR: 2026, 2027 | RJ: 2026 | RN: 2026, 2027 | RO: 2026 | RR: 2026 | RS: 2026, 2027 | SC: 2026 | SE: 2026 | SP: 2026 | TO: 2026
+// UFs/anos SEM entrada = calendário não localizado em fonte oficial: a tela pede o prazo ao aprovador. Cobertura: AC: 2026 | BA: 2026 | CE: 2026 | DF: 2026 | ES: 2026, 2027 | GO: 2026, 2027 | MG: 2026 | MS: 2026, 2027 | MT: 2026, 2027 | PA: 2026 | PB: 2026, 2027 | PI: 2026 | PR: 2026, 2027 | RJ: 2026 | RN: 2026, 2027 | RO: 2026 | RR: 2026 | RS: 2026, 2027 | SC: 2026 | SE: 2026 | SP: 2026, 2027 | TO: 2026
 window.LICENCIAMENTO_CALENDARIO = {
  "AC": {
   "2026": {
@@ -543,6 +543,24 @@ window.LICENCIAMENTO_CALENDARIO = {
    "fonte": "https://www.agenciasp.sp.gov.br/licenciamento-veja-prazos-evite-multas/",
    "confianca": "alta",
    "observacao": "Automóveis. Caminhões têm calendário próprio (1-2 set, 3-5 out, 6-8 nov, 9-0 dez).",
+   "conferido_em": "2026-12-22"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-12-31",
+    "1": "2027-07-31",
+    "2": "2027-07-31",
+    "3": "2027-08-31",
+    "4": "2027-08-31",
+    "5": "2027-09-30",
+    "6": "2027-09-30",
+    "7": "2027-10-31",
+    "8": "2027-10-31",
+    "9": "2027-11-30"
+   },
+   "fonte": "Previsão pelo padrão de 2026 (último dia do mês do final da placa), fonte do padrão: https://www.agenciasp.sp.gov.br/licenciamento-veja-prazos-evite-multas/",
+   "confianca": "previsao",
+   "observacao": "NÃO OFICIAL: calendário 2027 de SP não publicado em 22/12/2026. Substituir quando o Detran-SP/Governo publicar.",
    "conferido_em": "2026-12-22"
   }
  },

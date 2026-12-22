@@ -47,7 +47,8 @@
     const p = prazoManual ? { data: prazoManual, fonte: 'informado manualmente', confianca: 'manual' } : prazo(uf, ex + 1, placa);
     out.prazoProximo = p;
     if (p) {
-      out.validade = p.data; out.validadeConfirmada = p.confianca !== 'baixa';
+      out.validade = p.data; out.validadeConfirmada = p.confianca !== 'baixa' && p.confianca !== 'previsao';
+      if (p.confianca === 'previsao') avisos.push(`PREVISÃO: o calendário oficial de ${uf} para ${ex + 1} ainda não foi publicado; esta data repete o padrão do ano anterior e NÃO é oficial. Confirme no Detran e, quando sair, informe o prazo oficial.`);
       if (p.confianca === 'baixa') avisos.push(`O prazo de ${uf} para ${ex + 1} está marcado como de baixa confiança (${p.fonte || 'sem fonte oficial'}): confira no site do Detran.`);
     } else {
       out.validade = ex + '-12-31';
