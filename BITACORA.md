@@ -613,3 +613,6 @@
 ## 2026-12-22 — CRLV: botão de importar com mais destaque
 - Solicitante: Marcelo (não percebeu o botão). Ação: botão passou a primário grande dentro de faixa verde com "Comece por aqui". Arquivos: public/app.js; scripts/2026-12-22_crlv_botao_destaque.js; scripts/2026-12-22_testa_crlv_dialogo.js (simulação jsdom do fluxo escolher arquivo → caixa abre: OK).
 - Pendente: se o clique não abrir o seletor de arquivo no Chrome do Marcelo, investigar com console (não reproduzido na simulação).
+
+## 2026-12-22 — CRLV: botão de importar mais discreto
+- Solicitante: Marcelo (o destaque ficou exagerado). Ação: botão primário (verde) de tamanho normal, sem faixa/moldura. Arquivos: public/app.js; scripts/2026-12-22_crlv_botao_discreto.js.

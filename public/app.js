@@ -12232,9 +12232,9 @@ async function formEditarColaborador(c, usuarios) {
         <h4>🚙 Veículo próprio (pra Solicitação de Viáticos)</h4>
         <span class="ec-sec-badges" id="ec-badges-veiculo"></span>
       </div>
-      <div class="ec-crlv-bar crlv-destaque" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:14px 16px;border:2px solid var(--verde-700,#0a7d44);border-radius:12px;background:var(--verde-050,#e8f5ec)">
-        <button class="btn primary" type="button" id="ec-crlv-importar" style="font-size:15px;padding:12px 22px;font-weight:700">📄 Importar CRLV e validar</button>
-        <small class="hint" style="margin:0;flex:1;min-width:240px;font-size:13px"><b>Comece por aqui:</b> escolha o PDF do CRLV e o sistema preenche placa, modelo e ano, e calcula até quando o licenciamento vale, pelo estado e final da placa.</small>
+      <div class="ec-crlv-bar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
+        <button class="btn sm primary" type="button" id="ec-crlv-importar">📄 Importar CRLV e validar</button>
+        <small class="hint" style="margin:0">Lê o CRLV (PDF digital), confere com o cadastro e calcula até quando o licenciamento vale, pelo estado e final da placa.</small>
       </div>
       <div class="field-row">
         ${fld('ec-placa', 'Placa', 'text', c.veiculo_placa || '', 'maxlength="8" placeholder="ABC-1234 ou ABC1D23" style="text-transform:uppercase"')}
