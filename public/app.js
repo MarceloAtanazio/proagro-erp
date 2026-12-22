@@ -12232,6 +12232,10 @@ async function formEditarColaborador(c, usuarios) {
         <h4>🚙 Veículo próprio (pra Solicitação de Viáticos)</h4>
         <span class="ec-sec-badges" id="ec-badges-veiculo"></span>
       </div>
+      <div class="ec-crlv-bar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px">
+        <button class="btn sm" type="button" id="ec-crlv-importar">📄 Importar CRLV e validar</button>
+        <small class="hint" style="margin:0">Lê o CRLV (PDF digital), confere com o cadastro e calcula até quando o licenciamento vale, pelo estado e final da placa.</small>
+      </div>
       <div class="field-row">
         ${fld('ec-placa', 'Placa', 'text', c.veiculo_placa || '', 'maxlength="8" placeholder="ABC-1234 ou ABC1D23" style="text-transform:uppercase"')}
         ${fld('ec-modelo', 'Modelo', 'text', c.veiculo_modelo || '')}
@@ -12330,6 +12334,23 @@ async function formEditarColaborador(c, usuarios) {
   // Anexos por seção, carregados dentro do próprio formulário.
   colabAnexosInline('colab_cnh', c.id, 'ec-anexos-cnh', 'outro');
   colabAnexosInline('colab_veiculo', c.id, 'ec-anexos-veiculo', 'outro');
+  // Importar o CRLV: a caixa de conferência (public/via-crlv.js) devolve os dados aprovados e aqui eles entram no formulário.
+  const btnCrlv = $('#ec-crlv-importar');
+  if (btnCrlv) btnCrlv.onclick = () => window.viaCrlvImportar && window.viaCrlvImportar({
+    colab: { ...c, veiculo_placa: $('#ec-placa').value, veiculo_modelo: $('#ec-modelo').value, veiculo_ano: $('#ec-ano').value },
+    aplicar: async d => {
+      $('#ec-placa').value = d.placa; if (d.modelo) $('#ec-modelo').value = d.modelo; if (d.ano) $('#ec-ano').value = d.ano;
+      $('#ec-crlv-validade').value = d.validade;
+      const obs = $('#ec-veiculo-obs');
+      obs.value = (obs.value.split('\n').filter(l => !/^CRLV \d{4} conferido e aprovado/.test(l)).join('\n').trim() + '\n' + d.obs).trim();
+      pintarBadges();
+      if (d.file) {
+        await api(`/api/attachments/colab_veiculo/${c.id}`, { method: 'POST', body: { file_name: d.file.name, mime_type: d.file.type || 'application/pdf', kind: 'outro', data: await readFileAsBase64(d.file) } });
+        colabAnexosInline('colab_veiculo', c.id, 'ec-anexos-veiculo', 'outro');
+      }
+      toast('Dados do CRLV aplicados no formulário. Clique em Salvar para gravar.');
+    }
+  });
   colabAnexosInline('colab_seguro', c.id, 'ec-anexos-seguro', 'contrato');
 
   // Município (cidade-base) em lista suspensa, filtrada pelo estado — evita
