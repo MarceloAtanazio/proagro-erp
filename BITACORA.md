@@ -609,3 +609,7 @@
 - Decisão: dados reais do documento NÃO vão para o repositório; testes usam valores fictícios (a placa real constava em um teste do commit bf55233 e foi substituída por placa fictícia).
 - Arquivos: public/licenciamento.js, scripts/2026-12-22_testa_licenciamento.js, scripts/2026-12-22_testa_crlv_pdf_real.js.
 - Pendentes: verificação visual da caixa no navegador (Chrome desconectado).
+
+## 2026-12-22 — CRLV: botão de importar com mais destaque
+- Solicitante: Marcelo (não percebeu o botão). Ação: botão passou a primário grande dentro de faixa verde com "Comece por aqui". Arquivos: public/app.js; scripts/2026-12-22_crlv_botao_destaque.js; scripts/2026-12-22_testa_crlv_dialogo.js (simulação jsdom do fluxo escolher arquivo → caixa abre: OK).
+- Pendente: se o clique não abrir o seletor de arquivo no Chrome do Marcelo, investigar com console (não reproduzido na simulação).
