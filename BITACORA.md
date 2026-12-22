@@ -626,3 +626,8 @@
 - Solicitante: Marcelo (testou o botão e aprovou; pediu previsão para estados sem calendário). Ações: scripts/2026-12-22_licenciamento_previsao_2027.js gera scripts/2026-12-22_licenciamento_dados_c.json com previsão 2027 (confianca "previsao") para DF, MG, PI, RO, RR, SC, SE, TO, repetindo o padrão de 2026; gerador agora lê a, b e c. Tarefa agendada "verificar-calendarios-licenciamento-2027-estados" (segundas de jan–mar, 9h30, só pesquisa).
 - Decisão: sem previsão para PA, CE, AC, RJ, BA (padrão 2026 incompleto/prorrogado/dependente do IPVA) e AL, AM, AP, MA, PE (sem dados 2026 confiáveis); nesses a caixa pede o prazo manual.
 - Arquivos: public/licenciamento-calendario.js (gerado), scripts/2026-12-22_licenciamento_dados_c.json, scripts/2026-12-22_licenciamento_previsao_2027.js, scripts/2026-12-22_licenciamento_gerar_calendario.js.
+
+## 2026-12-22 — Rotina semanal de atualização dos calendários de licenciamento
+- Solicitante: Marcelo ("sempre consulte e atualize, até sair todos oficiais"). Ação: tarefa agendada única "verificar-calendarios-licenciamento-2027-estados" (segundas 9h30, ano todo) passou a pesquisar fontes oficiais das 27 UFs, atualizar os JSON, gerar o calendário, testar, registrar aqui e publicar; pausa sozinha quando todas as UFs tiverem dado oficial (alta) no ano corrente e seguinte. A tarefa específica de SP foi removida (coberta pela geral).
+- Decisões: só fonte oficial lida; nunca deduzir datas; sem dados pessoais no repositório.
+- Pendente: dados oficiais de 14 UFs (ver lista de confiança) e 2027 de quase todas.
