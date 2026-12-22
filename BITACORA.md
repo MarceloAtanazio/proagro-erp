@@ -601,3 +601,11 @@
 - Decisões: sem migração (UF/exercício não são persistidos; a aprovação fica nas observações). Dados de baixa confiança ou ambíguos (AL, AM, AP, MA, PE) não foram incluídos. MG usa o prazo de pagamento da taxa (31/03); a exigência do CRLV na fiscalização é posterior (set–nov).
 - Erros/limites: layout real do CRLV-e não testado (sem amostra); fotos/PDF escaneado exigem preenchimento manual; maioria dos calendários 2027 ainda não publicada. Sem verificação visual.
 - Pendentes: amostra de CRLV para calibrar a leitura; atualizar o calendário em jan/2027 (rodar o gerador); decidir se persiste UF/exercício/aprovador (exige migração).
+
+## 2026-12-22 — CRLV: leitura calibrada com documento real
+- Solicitante: Marcelo (enviou um CRLV-e real para calibrar). Objetivo: ajustar a leitura ao layout real do CRLV-e (Senatran).
+- Ações: reescrita de `extraiCRLV` em public/licenciamento.js (leitura por posição a partir da placa; modelo, UF/município, proprietário, alienação fiduciária, data de emissão). Teste com texto no layout real usando dados FICTÍCIOS e teste com o PDF real via pdf.js em Node (scripts/2026-12-22_testa_crlv_pdf_real.js, que não imprime CPF/nome).
+- Resultado no PDF real: placa, RENAVAM, exercício, anos, modelo, UF e nome lidos corretamente; validade calculada pelo calendário do estado.
+- Decisão: dados reais do documento NÃO vão para o repositório; testes usam valores fictícios (a placa real constava em um teste do commit bf55233 e foi substituída por placa fictícia).
+- Arquivos: public/licenciamento.js, scripts/2026-12-22_testa_licenciamento.js, scripts/2026-12-22_testa_crlv_pdf_real.js.
+- Pendentes: verificação visual da caixa no navegador (Chrome desconectado).

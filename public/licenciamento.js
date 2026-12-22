@@ -62,23 +62,39 @@
     return out;
   }
 
-  // Leitura tolerante do texto de um CRLV-e. Cada campo que não for achado volta vazio — quem aprova completa/corrige na tela.
+  // Leitura tolerante do texto de um CRLV-e. No PDF real (Senatran) os rótulos vêm todos juntos e os valores depois, em bloco
+  // ("... ABC1D25 2026 2025 2026 ..." = placa, exercício, ano fabricação, ano modelo), então a leitura é por POSIÇÃO a partir da placa,
+  // com os rótulos como segunda tentativa. Cada campo que não for achado volta vazio — quem aprova completa/corrige na tela.
+  const UF_RE = 'AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO';
+  const ESPECIE = 'PASSAGEIRO|CARGA|MISTO|MISTA|TRACAO|ESPECIAL|COLECAO|COMPETICAO|CORRIDA|MOTOCICLETA|MOTONETA|CICLOMOTOR|TRICICLO|QUADRICICLO|AUTOMOVEL|CAMIONETA|CAMINHONETE|UTILITARIO|CAMINHAO|ONIBUS|MICROONIBUS|REBOQUE|SEMI-REBOQUE|SEMIREBOQUE|TRATOR|SIDE-CAR|CHASSI';
   function extraiCRLV(texto) {
     const t = String(texto || '').replace(/\s+/g, ' ').trim();
-    const r = { placa: '', renavam: '', exercicio: '', anoFab: '', anoMod: '', modelo: '', uf: '', municipio: '', nome: '', achados: [] };
+    const r = { placa: '', renavam: '', exercicio: '', anoFab: '', anoMod: '', modelo: '', uf: '', municipio: '', nome: '', alienacao: false, emitidoEm: '', achados: [] };
     const pick = (re, i = 1) => { const m = t.match(re); return m ? m[i].trim() : ''; };
-    const placa = t.match(/\b([A-Z]{3}-?\d[A-Z0-9]\d{2})\b/); if (placa) r.placa = placa[1].replace('-', '');
-    r.renavam = pick(/RENAVAM\D{0,40}(\d{9,11})/i) || pick(/\b(\d{11})\b/);
-    r.exercicio = pick(/EXERC[ÍI]CIO\D{0,30}(20\d{2})/i);
-    r.anoFab = pick(/ANO\s*(?:DE\s*)?FABRICA[ÇC][ÃA]O\D{0,30}((?:19|20)\d{2})/i);
-    r.anoMod = pick(/ANO\s*(?:DO\s*)?MODELO\D{0,30}((?:19|20)\d{2})/i);
-    r.modelo = pick(/MARCA\s*\/\s*MODELO(?:\s*\/\s*VERS[ÃA]O)?\s*:?\s*(.+?)\s+(?:ESP[ÉE]CIE|TIPO|COMBUST[ÍI]VEL|COR|CATEGORIA|CAPACIDADE|PLACA|ANO|CHASSI|N[ÚU]MERO)\b/i);
-    // LOCAL: "<MUNICÍPIO> <UF> <dd/mm/aaaa>" — o município pode ter espaços e acentos.
-    let m = t.match(/LOCAL\s*:?\s*([A-ZÀ-Ú][A-ZÀ-Ú' .-]{1,40}?)\s+(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/);
-    if (!m) m = t.match(/([A-ZÀ-Ú][A-ZÀ-Ú' .-]{2,40}?)\s+(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s+\d{2}\/\d{2}\/\d{4}/);
+    const mp = t.match(/\b([A-Z]{3}-?\d[A-Z0-9]\d{2})\b/);
+    if (mp) {
+      r.placa = mp[1].replace('-', '');
+      const antes = t.slice(Math.max(0, mp.index - 30), mp.index);
+      r.renavam = (antes.match(/(\d{9,11})\s*$/) || [])[1] || '';
+      const pos = t.slice(mp.index + mp[0].length).match(/^\s*(20\d{2})\s+((?:19|20)\d{2})\s+((?:19|20)\d{2})\b/);
+      if (pos) { r.exercicio = pos[1]; r.anoFab = pos[2]; r.anoMod = pos[3]; }
+    }
+    if (!r.renavam) r.renavam = pick(/RENAVAM\D{0,40}(\d{9,11})/i) || pick(/\b(\d{11})\b/);
+    if (!r.exercicio) r.exercicio = pick(/EXERC[ÍI]CIO\D{0,30}(20\d{2})/i);
+    if (!r.anoFab) r.anoFab = pick(/ANO\s*(?:DE\s*)?FABRICA[ÇC][ÃA]O\D{0,30}((?:19|20)\d{2})/i);
+    if (!r.anoMod) r.anoMod = pick(/ANO\s*(?:DO\s*)?MODELO\D{0,30}((?:19|20)\d{2})/i);
+    // Marca/modelo/versão: vem logo depois do código de segurança (11 dígitos) + CAT, e antes da espécie/tipo.
+    r.modelo = pick(new RegExp('\\d{11}\\s+(?:\\*{2,}|\\d{1,3})\\s+(.+?)\\s+(?:' + ESPECIE + ')\\b')) ||
+      pick(new RegExp('MARCA\\s*/\\s*MODELO(?:\\s*/\\s*VERS[ÃA]O)?\\s*:?\\s*(.+?)\\s+(?:ESP[ÉE]CIE|TIPO|COMBUST[ÍI]VEL|COR|CATEGORIA|CAPACIDADE|PLACA|ANO|CHASSI|N[ÚU]MERO|' + ESPECIE + ')\\b', 'i'));
+    // Município/UF de registro: "<MUNICÍPIO> <UF> <dd/mm/aaaa>" (campo LOCAL / DATA).
+    const m = t.match(new RegExp("([A-ZÀ-Ú][A-ZÀ-Ú' .-]{2,40}?)\\s+(" + UF_RE + ')\\s+\\d{2}/\\d{2}/\\d{4}')) || t.match(new RegExp("LOCAL\\s*:?\\s*([A-ZÀ-Ú][A-ZÀ-Ú' .-]{1,40}?)\\s+(" + UF_RE + ')\\b'));
     if (m) { r.municipio = m[1].trim(); r.uf = m[2]; }
-    r.nome = pick(/NOME\s*:?\s*(.+?)\s+(?:CPF|CNPJ)/i);
-    ['placa', 'renavam', 'exercicio', 'anoFab', 'anoMod', 'modelo', 'uf'].forEach(k => { if (r[k]) r.achados.push(k); });
+    // Proprietário: o nome que antecede o CPF/CNPJ (sem o valor da carroceria, que vem colado antes).
+    const n = t.match(/([A-ZÀ-Ú][A-ZÀ-Ú .'-]{3,80}?)\s+(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})/);
+    if (n) r.nome = n[1].replace(/^(?:N[ÃãA]O\s+APLIC[AÁ]VEL|ABERTA|FECHADA|SEM\s+CARROCERIA|INEXISTENTE)\s+/i, '').replace(/^(?:O\s+)?APLIC[AÁ]VEL\s+/i, '').trim();
+    r.alienacao = /ALIENA[ÇC][ÃA]O\s+FIDUCI[ÁA]RIA/i.test(t);
+    r.emitidoEm = pick(/emitido\s+por\s+\S+\s+\(\w+\)\s+em\s+(\d{2}\/\d{2}\/\d{4})/i);
+    ['placa', 'renavam', 'exercicio', 'anoFab', 'anoMod', 'modelo', 'uf', 'nome'].forEach(k => { if (r[k]) r.achados.push(k); });
     return r;
   }
 
