@@ -659,3 +659,6 @@
 - Verificação: PDF de amostra com os textos reais da vaga, renderizado em imagem e conferido página a página (3 páginas).
 - Arquivos: public/carta-oferta-pdf.js, public/app.js, public/index.html, scripts/2026-12-23_testa_carta_oferta_pdf.js, scripts/2026-12-23_testa_rh_carta_oferta.js.
 - Pendente: Marcelo preencher "Quem assina pela empresa" na vaga (campo vazio deixa o espaço do nome em branco).
+
+## 2026-12-23 — Carta oferta: ajustes de espaçamento e assinatura
+- Solicitante: Marcelo. Ações: Remuneração com fio divisório e respiro igual acima e abaixo entre as duas linhas; na assinatura da empresa, o nome da empresa passou a "PROAGRO SEGUROS BRASIL" (o rodapé de página mantém a razão social). Arquivo: public/carta-oferta-pdf.js. Conferido em imagem renderizada.

@@ -110,10 +110,13 @@
     if (d.atribuicoes) { secao(n++, 'Atribuições e responsabilidades'); renderBlocos(blocos(d.atribuicoes)); }
     if (d.remuneracao_fixa || d.remuneracao_variavel) {
       secao(n++, 'Remuneração');
-      [['Remuneração fixa', d.remuneracao_fixa], ['Remuneração variável / adicionais', d.remuneracao_variavel]].filter(x => x[1]).forEach(([r, v], i, arr) => {
-        const h = Math.max(7, alturaDe([{ t: v, b: true }], CORPO, L - 62) + 3); cabe(h);
-        fonte(false, 9.5); cor(CINZA); doc.text(r, M + 2, y); const sv = y; paragrafo([{ t: v, b: true }], { x: M + 60, max: L - 62 }); y = Math.max(y, sv + 5);
-        y += 1.5; if (i < arr.length - 1) { doc.setDrawColor(...FIO); doc.setLineWidth(0.2); doc.line(M, y - 3, W - M, y - 3); } });
+      const linhasRem = [['Remuneração fixa', d.remuneracao_fixa], ['Remuneração variável / adicionais', d.remuneracao_variavel]].filter(x => x[1]);
+      linhasRem.forEach(([r, v], i) => {
+        cabe(alturaDe([{ t: v, b: true }], CORPO, L - 62) + 10);
+        fonte(false, 9.5); cor(CINZA); doc.text(r, M + 2, y);
+        const sv = y; paragrafo([{ t: v, b: true }], { x: M + 60, max: L - 62 }); y = Math.max(y, sv + LH);
+        if (i < linhasRem.length - 1) { y = y - LH + 5; doc.setDrawColor(...FIO); doc.setLineWidth(0.2); doc.line(M, y, W - M, y); y += 7.5; }   // fio e respiro antes da próxima linha
+      });
       y += 1;
     }
     if (d.beneficios) { secao(n++, 'Benefícios'); renderBlocos(blocos(d.beneficios)); }
@@ -133,7 +136,7 @@
     doc.text(nome, x2, y + 5);
     fonte(false, 9); cor(CINZA);
     doc.text(d.assinante_cargo || 'Pela empresa', M, y + 9.5); doc.text('Candidato(a) — De acordo', x2, y + 9.5);
-    doc.text(doc.splitTextToSize(empresa, cw), M, y + 14); doc.text('Data: ____ / ____ / ________', x2, y + 14);
+    doc.text('PROAGRO SEGUROS BRASIL', M, y + 14); doc.text('Data: ____ / ____ / ________', x2, y + 14);
 
     // rodapé
     const total = doc.internal.getNumberOfPages();
