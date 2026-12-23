@@ -2341,3 +2341,22 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .p-rep-box .p-rep-chk { flex-wrap: wrap; white-space: normal; }
 .via-item-row input[readonly] { background: #eef2ef; color: var(--muted, #5d6b63); cursor: not-allowed; }
 .via-aluguel-nota { margin: -6px 0 12px; font-size: 12px; line-height: 1.45; }
+
+/* RH › Quadro de admissão › visualização Checklist */
+.rh-modo { display: inline-flex; border: 1px solid var(--line, #d5dcd7); border-radius: 10px; overflow: hidden; }
+.rh-modo button { border: 0; background: transparent; padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--muted, #6b7a71); }
+.rh-modo button.on { background: var(--verde-050, #e8f5ec); color: var(--verde-700, #0a7d44); font-weight: 600; }
+.rh-lista-wrap { overflow-x: auto; border: 1px solid var(--line, #e3e8e4); border-radius: 12px; background: var(--card, #fff); }
+.rh-lista { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.rh-lista th { text-align: left; font-size: 11.5px; letter-spacing: .04em; color: var(--muted, #6b7a71); padding: 10px 8px; border-bottom: 1px solid var(--line, #e3e8e4); font-weight: 600; }
+.rh-lista th.et { text-align: center; width: 54px; } .rh-lista th.et small { display: block; font-size: 9.5px; font-weight: 500; letter-spacing: 0; line-height: 1.1; }
+.rh-lista td { padding: 9px 8px; border-bottom: 1px solid var(--line, #eef1ee); vertical-align: middle; }
+.rh-lista tr:last-child td { border-bottom: 0; }
+.rh-lista td.nome small { display: block; color: var(--muted, #6b7a71); margin-top: 2px; }
+.rh-lista td.nome .rh-link { padding: 0; text-align: left; }
+.rh-lista td.c { text-align: center; font-size: 16px; }
+.rh-lista td.c.ok { color: var(--verde-700, #0a7d44); } .rh-lista td.c.nao { color: #c3cbc6; }
+.rh-lista td.c.atual { background: #fdf6e3; color: #b7791f; } .rh-lista td.c.atual.pronto { background: var(--verde-050, #e8f5ec); color: var(--verde-700, #0a7d44); font-weight: 700; }
+.rh-lista td.pend { min-width: 220px; max-width: 360px; } .rh-lista td.pend ul { margin: 0; padding-left: 16px; color: var(--danger, #a3281d); }
+.rh-lista td.pend .lib { color: var(--verde-700, #0a7d44); font-weight: 600; } .rh-lista td.pend .mais { color: var(--muted, #6b7a71); cursor: help; }
+.rh-lista td.acao { white-space: nowrap; text-align: right; } .rh-lista td.acao .btn { margin-left: 6px; }

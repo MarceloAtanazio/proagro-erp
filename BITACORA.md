@@ -631,3 +631,9 @@
 - Solicitante: Marcelo ("sempre consulte e atualize, até sair todos oficiais"). Ação: tarefa agendada única "verificar-calendarios-licenciamento-2027-estados" (segundas 9h30, ano todo) passou a pesquisar fontes oficiais das 27 UFs, atualizar os JSON, gerar o calendário, testar, registrar aqui e publicar; pausa sozinha quando todas as UFs tiverem dado oficial (alta) no ano corrente e seguinte. A tarefa específica de SP foi removida (coberta pela geral).
 - Decisões: só fonte oficial lida; nunca deduzir datas; sem dados pessoais no repositório.
 - Pendente: dados oficiais de 14 UFs (ver lista de confiança) e 2027 de quase todas.
+
+## 2026-12-23 — RH › Quadro de admissão: visualização Checklist
+- Solicitante: Marcelo. Objetivo: segunda visualização do quadro, em formato de checklist, para agilizar.
+- Ações: alternador "▦ Quadro / ☰ Checklist" (lembrado no navegador). Checklist = uma linha por candidato, uma coluna por etapa (✔ feita, ● atual, ○ futura), coluna "Falta para avançar" com as pendências da etapa atual, botão "Avançar →" quando tudo está certo (mesmo "mover" do arrasto, com a confirmação de pendência de sempre) e "Abrir". Respeita os filtros de vaga e a vista Em andamento/Encerrados; só leitura para quem não edita. Sem mudança de API.
+- Arquivos: public/app.js, public/styles.css; scripts/2026-12-23_rh_quadro_checklist.js, scripts/2026-12-23_testa_rh_quadro_checklist.js (OK).
+- Pendente: verificação visual (Chrome desconectado).

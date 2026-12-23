@@ -13090,6 +13090,31 @@ let RH_QUADRO_VISTA = 'andamento';   // andamento | cancelada
 // Fica em variável de módulo, como RH_QUADRO_VISTA, para sobreviver a um
 // re-render (abrir um card e voltar) sem perder o filtro que a pessoa escolheu.
 let RH_QUADRO_VAGA = '';
+// Duas formas de olhar o mesmo quadro: 'kanban' (colunas) ou 'lista' (checklist: uma linha por candidato). Fica lembrada neste navegador.
+let RH_QUADRO_MODO = (() => { try { return localStorage.getItem('rh_quadro_modo') === 'lista' ? 'lista' : 'kanban'; } catch (_) { return 'kanban'; } })();
+
+// Checklist do quadro: cada candidato numa linha, cada etapa numa coluna (✔ feita · ● é a etapa atual · ○ ainda não chegou).
+// Na etapa atual mostra o que falta para avançar e, estando tudo certo, o botão Avançar (mesmo "mover" do arrasto do Kanban).
+function rhQuadroChecklist(cards, etapas, ed) {
+  if (!cards.length) return '';
+  const cod = etapas.map(e => e.cod);
+  const cab = etapas.map(e => `<th class="et" title="${esc(e.nome)}"><span>${RH_ETAPA_ICONE[e.cod] || ''}</span><small>${esc(e.nome)}</small></th>`).join('');
+  const linhas = cards.map(a => {
+    const i = cod.indexOf(a.etapa), prox = cod[i + 1];
+    const cargo = [a.cargo_pretendido, a.nivel_pretendido ? ({ junior: 'Jr.', pleno: 'Pl.', senior: 'Sr.' }[a.nivel_pretendido] || a.nivel_pretendido) : ''].filter(Boolean).join(' ');
+    const cel = etapas.map((e, k) => k < i ? '<td class="c ok" title="Etapa concluída">✔</td>'
+      : k === i ? `<td class="c atual ${a.liberado ? 'pronto' : 'falta'}" title="Etapa atual: ${esc(e.nome)}${a.liberado ? ' — pronta para avançar' : ' — ' + a.pendencias.length + ' pendência(s)'}">${a.liberado ? '✔' : '●'}</td>`
+      : '<td class="c nao" title="Ainda não chegou">○</td>').join('');
+    const pend = a.liberado ? '<span class="lib">Tudo certo para avançar</span>'
+      : `<ul>${a.pendencias.slice(0, 2).map(p => `<li>${esc(p)}</li>`).join('')}</ul>${a.pendencias.length > 2 ? `<small class="mais" title="${esc(a.pendencias.slice(2).join(' • '))}">+${a.pendencias.length - 2} pendência(s)</small>` : ''}`;
+    const acao = ed && a.liberado && prox ? `<button class="btn sm primary" data-avancar="${a.id}:${prox}">Avançar →</button>` : '';
+    return `<tr>
+      <td class="nome"><button class="rh-link" data-card="${a.id}"><b>${esc(a.colaborador_nome)}</b></button>
+        <small>${esc(cargo || '—')}${a.admissao_prevista ? ' · admissão ' + rhData(a.admissao_prevista) : ''}</small></td>
+      ${cel}<td class="pend">${pend}</td><td class="acao">${acao}<button class="btn sm" data-card="${a.id}">Abrir</button></td></tr>`;
+  }).join('');
+  return `<div class="rh-lista-wrap"><table class="rh-lista"><thead><tr><th>Candidato</th>${cab}<th>Falta para avançar</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+}
 
 async function rhQuadro(c) {
   const ed = canEditPage('rh');
@@ -13109,6 +13134,11 @@ async function rhQuadro(c) {
     : todosCards.filter(a => String(a.vaga_id) === RH_QUADRO_VAGA);
   const vagaAtual = vagas.find(v => String(v.id) === RH_QUADRO_VAGA);
 
+  const vazioQuadro = () => cards.length ? '' : `<div class="rh-vazio">
+      <p><strong>${todosCards.length && RH_QUADRO_VAGA
+          ? `Nenhum candidato ${RH_QUADRO_VAGA === 'sem' ? 'sem vaga vinculada' : `da vaga ${esc(vagaAtual ? rhVagaLabel(vagaAtual) : '')}`} nesta vista.`
+          : 'Nenhuma admissão em andamento.'}</strong> O quadro acompanha a entrada de cada
+      candidato, da carta oferta ao onboarding. Use <strong>+ Novo candidato</strong> para abrir um card.</p></div>`;
   c.innerHTML = rhAbasTopo() + `
     <div class="rh-quadro-topo">
       <span class="rh-quadro-dica">${encerrados
@@ -13116,6 +13146,10 @@ async function rhQuadro(c) {
         : 'Quem está aqui é <strong>candidato</strong>. Vira colaborador quando o contrato é assinado — até lá não aparece em Colaboradores, Viáticos nem Suprimentos.'
           + (ed ? ' Arraste o card para mudar de etapa.' : '')}</span>
       <div class="spacer"></div>
+      <div class="rh-modo" role="group" aria-label="Forma de visualização">
+        <button type="button" class="${RH_QUADRO_MODO === 'kanban' ? 'on' : ''}" data-modo="kanban">▦ Quadro</button>
+        <button type="button" class="${RH_QUADRO_MODO === 'lista' ? 'on' : ''}" data-modo="lista">☰ Checklist</button>
+      </div>
       <select id="rh-filtro-vaga">
         <option value="">Todas as vagas</option>
         ${vagas.map(v => `<option value="${v.id}" ${String(v.id) === RH_QUADRO_VAGA ? 'selected' : ''}>
@@ -13128,7 +13162,7 @@ async function rhQuadro(c) {
       </select>
       <button class="btn primary" id="rh-novo-candidato">+ Novo candidato</button>
     </div>
-    ${encerrados ? rhTabelaEncerrados(cards) : `
+    ${encerrados ? rhTabelaEncerrados(cards) : RH_QUADRO_MODO === 'lista' ? rhQuadroChecklist(cards, d.etapas, ed) + vazioQuadro() : `
     <div class="rh-kanban">${d.etapas.map(e => {
       const meus = cards.filter(x => x.etapa === e.cod);
       return `<div class="rh-col" data-etapa="${e.cod}">
@@ -13138,13 +13172,14 @@ async function rhQuadro(c) {
           '<div class="rh-col-vazia">—</div>'}</div>
       </div>`;
     }).join('')}</div>
-    ${cards.length ? '' : `<div class="rh-vazio">
-      <p><strong>${todosCards.length && RH_QUADRO_VAGA
-          ? `Nenhum candidato ${RH_QUADRO_VAGA === 'sem' ? 'sem vaga vinculada' : `da vaga ${esc(vagaAtual ? rhVagaLabel(vagaAtual) : '')}`} nesta vista.`
-          : 'Nenhuma admissão em andamento.'}</strong> O quadro acompanha a entrada de cada
-      candidato, da carta oferta ao onboarding. Use <strong>+ Novo candidato</strong> para abrir um card.</p></div>`}`}`;
+    ${vazioQuadro()}`}`;
   rhLigarAbas();
   const b = $('#rh-novo-candidato'); if (b) b.onclick = rhFormNovoColaborador;
+  c.querySelectorAll('[data-modo]').forEach(b => b.onclick = () => {
+    RH_QUADRO_MODO = b.dataset.modo; try { localStorage.setItem('rh_quadro_modo', RH_QUADRO_MODO); } catch (_) {}
+    renderRH();
+  });
+  c.querySelectorAll('[data-avancar]').forEach(b => b.onclick = e => { e.stopPropagation(); const [id, et] = b.dataset.avancar.split(':'); rhMoverCardArrastado(Number(id), et); });
   $('#rh-vista').onchange = e => { RH_QUADRO_VISTA = e.target.value; renderRH(); };
   $('#rh-filtro-vaga').onchange = e => { RH_QUADRO_VAGA = e.target.value; renderRH(); };
   c.querySelectorAll('[data-card]').forEach(x => x.onclick = () => rhAbrirCard(Number(x.dataset.card)));
