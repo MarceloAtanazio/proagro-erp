@@ -662,3 +662,8 @@
 
 ## 2026-12-23 — Carta oferta: ajustes de espaçamento e assinatura
 - Solicitante: Marcelo. Ações: Remuneração com fio divisório e respiro igual acima e abaixo entre as duas linhas; na assinatura da empresa, o nome da empresa passou a "PROAGRO SEGUROS BRASIL" (o rodapé de página mantém a razão social). Arquivo: public/carta-oferta-pdf.js. Conferido em imagem renderizada.
+
+## 2026-12-23 — Benefícios: exportar a planilha de pedido do Flash
+- Solicitante: Marcelo (enviou o modelo pedido-beneficios-flash-V1.xlsx: A CNPJ, B nome, C CPF, D alimentação e refeição, E vale-transporte, F refeição). Ações: o botão "⬇ Excel" do Pagamento do mês agora abre uma escolha (relatório de sempre e/ou planilha do Flash). Planilha: A = CNPJ da empresa (cadastro da empresa), B/C = nome e CPF do colaborador, D = vale-refeição do mês (inclui sobreaviso), E = vale-transporte do mês, F = R$0.00; mesmos cabeçalhos e valores em texto "R$660.00" como no modelo; só entra quem tem VR ou VT no mês. API: /api/rh/beneficios/mensal?cpf=1 devolve o CPF por linha somente com a permissão de dados sensíveis (o CPF não trafega na tela comum).
+- Arquivos: api/index.js, public/app.js, scripts/2026-12-23_beneficios_flash_aplicar.js, scripts/2026-12-23_testa_beneficios_flash.js (OK, relê o .xlsx).
+- Decisão/pendente: o auxílio home office não foi incluído (o pedido citou só D e E); perguntar ao Marcelo se vai na coluna F. Sem migração de banco. Sem verificação visual (Chrome desconectado).

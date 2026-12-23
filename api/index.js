@@ -4172,6 +4172,13 @@ app.get('/api/rh/beneficios/mensal', requireAuth, requireViewAny(['rh']), h(asyn
     calc.totais.desconto_vt = null;
     calc.linhas = calc.linhas.map(l => ({ ...l, desconto_vt: null, memoria: l.memoria.replace(/, desconto do colaborador [^(]*\(até 6% do salário\)/, ''), avisos: l.avisos.filter(a => !/Sem salário base/.test(a)) }));
   }
+  // CPF por linha só quando pedido (planilha do Flash) e só para quem tem a permissão de dados sensíveis: o CPF não trafega na tela comum.
+  if (req.query.cpf === '1') {
+    if (!rhVeSensivel(req.user)) return res.status(403).json({ error: 'O CPF dos colaboradores exige a permissão “RH · dados pessoais sensíveis”.' });
+    const cp = calc.linhas.length ? await query('SELECT id, cpf FROM erp_colaboradores WHERE id = ANY($1::int[])', [calc.linhas.map(l => l.colaborador_id)]) : [];
+    const mapa = new Map(cp.map(x => [x.id, x.cpf]));
+    calc.linhas = calc.linhas.map(l => ({ ...l, cpf: mapa.get(l.colaborador_id) || null }));
+  }
   res.json(calc);
 }));
 

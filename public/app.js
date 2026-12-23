@@ -16019,7 +16019,7 @@ async function rhPagamentoMes(el) {
       <div id="rh-pm-corpo"></div></div>`;
   $('#rh-pm-mes').onchange = () => { if ($('#rh-pm-mes').value) { mes = $('#rh-pm-mes').value; desenhar(); } };
   $('#rh-pm-sobre').onclick = () => rhSobreavisoModal(mes, desenhar);
-  $('#rh-pm-excel').onclick = () => ultimo && rhPagamentoMesExcel(ultimo);
+  $('#rh-pm-excel').onclick = () => ultimo && rhPagamentoMesExportar(ultimo);
   $('#rh-pm-pdf').onclick = () => ultimo && rhPagamentoMesPDF(ultimo);
   desenhar();
 }
@@ -16087,6 +16087,49 @@ async function rhPagamentoMesPDF(r) {
     doc.save(`beneficios_${r.mes}.pdf`);
     toast('PDF gerado.');
   } catch (e) { console.error(e); toast('Não foi possível gerar o PDF: ' + e.message); }
+}
+
+// "⬇ Excel": o relatório de sempre e/ou a planilha de pedido no padrão do Flash (a que a empresa fornece para solicitar os benefícios).
+function rhPagamentoMesExportar(r) {
+  openModal('Exportar Excel — ' + rhPmMesRotulo(r.mes), `
+    <label class="check-chip" style="display:flex;margin-bottom:10px"><input type="checkbox" id="ex-rel" checked> <span><b>Relatório do pagamento do mês</b><br><small style="color:var(--muted)">O Excel completo de sempre: valores, dias, memória de cálculo e avisos.</small></span></label>
+    <label class="check-chip" style="display:flex"><input type="checkbox" id="ex-flash"> <span><b>Planilha de pedido do Flash</b><br><small style="color:var(--muted)">No modelo do Flash, já preenchida: CNPJ da empresa, nome e CPF de cada colaborador, valor do vale-refeição e do vale-transporte do mês.</small></span></label>`,
+    [{ label: 'Cancelar', onClick: closeModal },
+     { label: 'Exportar', cls: 'primary', onClick: async () => {
+        const rel = $('#ex-rel').checked, fl = $('#ex-flash').checked;
+        if (!rel && !fl) return modalError('Marque ao menos uma opção.');
+        closeModal();
+        if (fl) await rhPagamentoMesFlash(r.mes);
+        if (rel) rhPagamentoMesExcel(r);
+     } }]);
+}
+
+// Monta a planilha do Flash (mesmas colunas e cabeçalhos do modelo "pedido-beneficios-flash"). Os valores seguem o formato de texto do modelo ("R$660.00").
+// Só entra quem tem algo a receber em D ou E; quem não tem CPF cadastrado vai com a célula do CPF em branco e é devolvido em `semCpf`.
+function rhFlashPlanilha(r, cnpj) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('BibBu7VFygE2-HedOMUVo');
+  const val = n => 'R$' + (Number(n) || 0).toFixed(2);
+  ws.columns = ['CNPJ', 'NOME COMPLETO', 'CPF', 'ALIMENTACAO E REFEICAO (R$)', 'VALE TRANSPORTE (R$)', 'REFEICAO (R$)'].map(h => ({ header: h, width: 35 }));
+  const semCpf = [], ignorados = [];
+  r.linhas.forEach(l => {
+    if (!(Number(l.vr_total) > 0) && !(Number(l.vt_total) > 0)) return ignorados.push(l.nome);
+    if (!rhSoDigitos(l.cpf)) semCpf.push(l.nome);
+    ws.addRow([docCpfCnpj(cnpj), l.nome, l.cpf ? docCpfCnpj(l.cpf) : '', val(l.vr_total), val(l.vt_total), val(0)]);
+  });
+  return { wb, semCpf, ignorados, linhas: ws.rowCount - 1 };
+}
+async function rhPagamentoMesFlash(mes) {
+  if (!window.ExcelJS) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
+  try {
+    const cnpj = COMPANY_INFO.cnpj;
+    if (!rhSoDigitos(cnpj)) return toast('Cadastre o CNPJ da empresa em Configurações › Empresa antes de gerar a planilha do Flash.');
+    const r = await api('/api/rh/beneficios/mensal?mes=' + mes + '&cpf=1');
+    const { wb, semCpf, ignorados, linhas } = rhFlashPlanilha(r, cnpj);
+    const buf = await wb.xlsx.writeBuffer();
+    aporteBaixarPlanilha(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `pedido-beneficios-flash_${mes}.xlsx`);
+    toast(`Planilha do Flash gerada: ${linhas} colaborador(es).` + (semCpf.length ? ` Sem CPF no cadastro: ${semCpf.join(', ')}.` : '') + (ignorados.length ? ` Sem valor no mês (fora da planilha): ${ignorados.length}.` : ''));
+  } catch (e) { console.error(e); toast('Não foi possível gerar a planilha do Flash: ' + e.message); }
 }
 
 async function rhPagamentoMesExcel(r) {
