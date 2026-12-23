@@ -649,3 +649,7 @@
 - Arquivos: api/index.js, public/app.js, supabase/migrations/2026-12-23-rh-carta-oferta.sql, scripts/2026-12-23_rh_carta_oferta_aplicar.js, scripts/2026-12-23_testa_rh_carta_oferta.js (OK, inclui PDF real com jsPDF).
 - Decisões: "Sobre a empresa" não tem texto padrão inventado (o Marcelo preenche uma vez e copia entre vagas); a emissão não grava "enviada em" (o envio é pelo Flash). A migração é aditiva (ADD COLUMN IF NOT EXISTS) e exige autorização explícita antes de rodar em produção; código só é publicado depois dela.
 - Pendente: autorização da migração; publicar; Marcelo preencher os parâmetros da vaga Técnico(a) de Campo Jr. (30% insalubridade etc.); verificação visual.
+
+## 2026-12-23 — Migração da carta oferta aplicada e código publicado
+- Autorização: Marcelo ("Sim, pode rodar"). Sem o conector do Supabase na sessão, o Marcelo entrou no painel e a migração foi executada no SQL Editor da conta dele: `ALTER TABLE erp_rh_vagas ADD COLUMN IF NOT EXISTS carta_oferta jsonb;` → "Success. No rows returned". Depois, publicação do commit da carta oferta.
+- Observação: o painel do Supabase mostra aviso "Organization went over its plan quota — projetos serão restritos a partir de 23/12/2026" (ver pendências sobre anexos/banco).
