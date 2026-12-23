@@ -16596,41 +16596,9 @@ async function rhEmitirCartaOferta(adm) {
 }
 
 function rhCartaPDF(d, nome) {
-  const dataExt = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  const empresa = COMPANY_INFO.legal_name || COMPANY_LEGAL_NAME;
-  const P = [], tit = t => P.push({ titulo: true, texto: t });
-  const par = (txt, o = {}) => P.push({ texto: txt, runs: [{ texto: txt, negrito: !!o.negrito }], negrito: !!o.negrito, alinhamento: o.alinhamento });
-  const camp = (rot, val) => { if (!val) return; const t = rot + ': ' + val; P.push({ texto: t, runs: [{ texto: rot + ': ', negrito: true }, { texto: val, negrito: false }] }); };
-  const itens = txt => String(txt || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => par('•  ' + x.replace(/^[-•*]\s*/, '')));
-  const vazio = () => P.push({ texto: '' });
-
-  tit('CARTA OFERTA'); P[0].alinhamento = 'center';
-  par([d.cidade, dataExt(d.data)].filter(Boolean).join(', ') + '.');
-  vazio();
-  par('Prezado(a) ' + nome + ',', { negrito: true });
-  par('É com grande satisfação que a ' + empresa + ' formaliza o convite para que você integre o nosso time na posição de ' + d.cargo_titulo + (d.departamento ? ', no departamento de ' + d.departamento : '') + ', nas condições descritas a seguir.');
-  if (d.sobre_empresa) { tit('1. SOBRE A EMPRESA'); d.sobre_empresa.split('\n').filter(x => x.trim()).forEach(x => par(x.trim())); }
-  tit('2. A POSIÇÃO');
-  camp('Cargo', d.cargo_titulo); camp('Departamento', d.departamento); camp('Tipo de vínculo', d.tipo_vinculo);
-  camp('Jornada e local de trabalho', d.jornada); camp('Início previsto', dataExt(d.inicio)); camp('Período de experiência', d.periodo_experiencia);
-  if (d.atribuicoes) { tit('3. ATRIBUIÇÕES E RESPONSABILIDADES'); itens(d.atribuicoes); }
-  if (d.remuneracao_fixa || d.remuneracao_variavel) { tit('4. REMUNERAÇÃO'); camp('Remuneração fixa', d.remuneracao_fixa); camp('Remuneração variável / adicionais', d.remuneracao_variavel); }
-  if (d.beneficios) { tit('5. BENEFÍCIOS'); itens(d.beneficios); }
-  if (d.observacoes) { tit('6. OBSERVAÇÕES'); d.observacoes.split('\n').filter(x => x.trim()).forEach(x => par(x.trim())); }
-  vazio();
-  const dias = Number(d.validade_dias);
-  par('Esta proposta é válida por ' + (dias > 0 ? dias + ' (' + dias + ') dias' : 'prazo a combinar') + ' a contar da data desta carta e está condicionada à apresentação da documentação admissional e à aprovação no exame médico admissional. Caso esteja de acordo, pedimos que assine e devolva uma cópia.');
-  par('Será um prazer ter você conosco.');
-  vazio(); vazio();
-  par('_______________________________'); par(d.assinante_nome || empresa, { negrito: true });
-  if (d.assinante_cargo) par(d.assinante_cargo);
-  vazio(); vazio();
-  par('De acordo em ____ / ____ / ________'); vazio();
-  par('_______________________________'); par(nome, { negrito: true });
-
-  const anterior = RH_PDF.cabecalhoDireita; RH_PDF.cabecalhoDireita = 'CARTA OFERTA — PROAGRO BRASIL';
-  try { rhContratoPDF(P, 'Carta-Oferta-' + String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').trim().replace(/\s+/g, '-') + '.pdf'); }
-  finally { RH_PDF.cabecalhoDireita = anterior; }
+  if (!window.jspdf || !window.cartaOferta) return toast('A biblioteca de PDF ainda está carregando. Tente novamente em instantes.');
+  const doc = window.cartaOferta.gerar({ jsPDF: window.jspdf.jsPDF, logo: LOGO_PROAGRO_PNG, empresa: COMPANY_INFO.legal_name || COMPANY_LEGAL_NAME, d, nome });
+  doc.save('Carta-Oferta-' + String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').trim().replace(/\s+/g, '-') + '.pdf');
 }
 
 async function rhFormVaga(v) {

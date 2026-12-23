@@ -16,23 +16,11 @@ const d = ctx.padrao(vaga, {});
 assert.strictEqual(d.cargo_titulo, 'Técnico(a) de Campo Júnior'); assert.strictEqual(d.departamento, 'Operações');
 assert(d.remuneracao_fixa.includes('3000') && d.beneficios.includes('35') && d.jornada.includes('externa') && d.tipo_vinculo.startsWith('CLT') && d.validade_dias === '5');
 assert.strictEqual(ctx.padrao({}, { cargo_pretendido: 'X' }).cargo_titulo, 'X');
-ctx.pdf({ ...d, inicio: '2027-01-11', cidade: 'São Paulo', data: '2026-12-23' }, 'João da Silva');
-const txt = capturado.map(p => p.texto).join('\n');
-for (const t of ['CARTA OFERTA', 'São Paulo, 23 de dezembro de 2026.', 'Prezado(a) João da Silva,', 'EMPRESA TESTE LTDA', 'SOBRE A EMPRESA', 'Cargo: Técnico(a) de Campo Júnior', 'Tipo de vínculo: CLT',
-  '•  Vistorias', '•  Laudos', 'Remuneração variável / adicionais: Adicional de insalubridade de 30%', 'Período de experiência: 90 dias (45 + 45)', 'Início previsto: 11 de janeiro de 2027', 'BENEFÍCIOS', 'válida por 5 (5) dias', 'Fulana', 'Diretora', 'De acordo'])
-  assert(txt.includes(t), 'faltou: ' + t);
-assert(capturado.every(p => p.titulo || p.texto === '' || (p.runs && p.runs.length)), 'parágrafo sem runs');
-assert.strictEqual(arquivo, 'Carta-Oferta-Joao-da-Silva.pdf'); assert.strictEqual(ctx.RH_PDF.cabecalhoDireita, 'CONTRATO');
+// rhCartaPDF entrega os dados ao módulo carta-oferta-pdf.js (testado em scripts/2026-12-23_testa_carta_oferta_pdf.js) e salva com o nome certo
+let chamada = null, salvo = null;
+ctx.window = { jspdf: { jsPDF: 'JSPDF' }, cartaOferta: { gerar: x => { chamada = x; return { save: n => { salvo = n; } }; } } }; ctx.toast = m => { throw new Error(m); }; ctx.LOGO_PROAGRO_PNG = 'LOGO';
+new Function('ctx', `with(ctx){ ${fatia('function rhCartaPDF', '\n}\n')}\n}\n; ctx.pdf = rhCartaPDF; }`)(ctx);
+ctx.pdf({ ...d, inicio: '2027-01-11' }, 'João da Silva');
+assert.strictEqual(chamada.nome, 'João da Silva'); assert.strictEqual(chamada.empresa, 'EMPRESA TESTE LTDA'); assert.strictEqual(chamada.logo, 'LOGO'); assert.strictEqual(chamada.d.cargo_titulo, 'Técnico(a) de Campo Júnior');
+assert.strictEqual(salvo, 'Carta-Oferta-Joao-da-Silva.pdf');
 console.log('OK');
-
-// PDF real (opcional): usa o rhContratoPDF verdadeiro com jsPDF para garantir que os parágrafos da carta renderizam (várias páginas, sem erro).
-if (process.env.JSPDF_DIR) {
-  const { jsPDF } = require(path.join(process.env.JSPDF_DIR, 'node_modules/jspdf'));
-  const pdfSrc = fatia('const RH_PDF = {', '\nfunction rhContratoPDF') + fatia('function rhContratoPDF', '\n}\n') + '\n}\n';
-  const rhPtDef = (src.match(/const rhPt = [^\n]+|function rhPt[^\n]+\n[^\n]*\n}/) || [''])[0];
-  const salvos = []; const j = { jsPDF: function (o) { const d = new jsPDF(o); d.save = n => salvos.push(n); const orig = d.addImage.bind(d); d.addImage = () => {}; return d; } };
-  const c2 = { window: { jspdf: j }, toast: m => { throw new Error(m); }, LOGO_PROAGRO_PNG: 'x' };
-  new Function('c2', `with(c2){ ${pdfSrc}; c2.gera = rhContratoPDF; c2.RH = RH_PDF; }`)(c2);
-  c2.RH.cabecalhoDireita = 'CARTA OFERTA';
-  c2.gera(capturado, 'x.pdf'); assert.deepStrictEqual(salvos, ['x.pdf']); console.log('PDF real OK');
-}

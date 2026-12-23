@@ -653,3 +653,9 @@
 ## 2026-12-23 — Migração da carta oferta aplicada e código publicado
 - Autorização: Marcelo ("Sim, pode rodar"). Sem o conector do Supabase na sessão, o Marcelo entrou no painel e a migração foi executada no SQL Editor da conta dele: `ALTER TABLE erp_rh_vagas ADD COLUMN IF NOT EXISTS carta_oferta jsonb;` → "Success. No rows returned". Depois, publicação do commit da carta oferta.
 - Observação: o painel do Supabase mostra aviso "Organization went over its plan quota — projetos serão restritos a partir de 23/12/2026" (ver pendências sobre anexos/banco).
+
+## 2026-12-23 — Carta oferta: novo layout do PDF
+- Solicitante: Marcelo (formatação feia, bullets inconsistentes). Ações: li os parâmetros da vaga Técnico(a) de Campo Jr. (consulta somente leitura no SQL Editor do Supabase, aba fechada ao final) e criei public/carta-oferta-pdf.js, que interpreta o texto livre (parágrafo, subtítulo, chamada com ":", lista com marcador e "Rótulo:" em negrito, frase de fecho centralizada) e monta: cabeçalho com logo, título, cartão-resumo da posição, seções numeradas, quadro de remuneração, validade, assinaturas em duas colunas, rodapé com paginação. rhCartaPDF (app.js) passou a usar o módulo; index.html carrega o arquivo.
+- Verificação: PDF de amostra com os textos reais da vaga, renderizado em imagem e conferido página a página (3 páginas).
+- Arquivos: public/carta-oferta-pdf.js, public/app.js, public/index.html, scripts/2026-12-23_testa_carta_oferta_pdf.js, scripts/2026-12-23_testa_rh_carta_oferta.js.
+- Pendente: Marcelo preencher "Quem assina pela empresa" na vaga (campo vazio deixa o espaço do nome em branco).
