@@ -637,3 +637,8 @@
 - Ações: alternador "▦ Quadro / ☰ Checklist" (lembrado no navegador). Checklist = uma linha por candidato, uma coluna por etapa (✔ feita, ● atual, ○ futura), coluna "Falta para avançar" com as pendências da etapa atual, botão "Avançar →" quando tudo está certo (mesmo "mover" do arrasto, com a confirmação de pendência de sempre) e "Abrir". Respeita os filtros de vaga e a vista Em andamento/Encerrados; só leitura para quem não edita. Sem mudança de API.
 - Arquivos: public/app.js, public/styles.css; scripts/2026-12-23_rh_quadro_checklist.js, scripts/2026-12-23_testa_rh_quadro_checklist.js (OK).
 - Pendente: verificação visual (Chrome desconectado).
+
+## 2026-12-23 — Checklist do quadro de admissão: seleção múltipla
+- Solicitante: Marcelo ("Sim, adicione seleção múltipla"). Ação: caixa de seleção em cada candidato pronto para avançar, "marcar todos prontos" no cabeçalho e barra "Avançar selecionados (N)" com confirmação listando cada candidato e a etapa de destino. Cada um vai para a PRÓXIMA etapa dele, um por vez; quem o servidor recusar fica onde está e aparece no resumo final. Só quem edita vê as caixas.
+- Arquivos: public/app.js, public/styles.css; scripts/2026-12-23_rh_quadro_checklist_multi.js; scripts/2026-12-23_testa_rh_quadro_checklist.js (atualizado, OK).
+- Pendente: verificação visual (Chrome desconectado).

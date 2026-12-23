@@ -13095,8 +13095,11 @@ let RH_QUADRO_MODO = (() => { try { return localStorage.getItem('rh_quadro_modo'
 
 // Checklist do quadro: cada candidato numa linha, cada etapa numa coluna (✔ feita · ● é a etapa atual · ○ ainda não chegou).
 // Na etapa atual mostra o que falta para avançar e, estando tudo certo, o botão Avançar (mesmo "mover" do arrasto do Kanban).
+const RH_SEL = new Set();   // candidatos marcados no Checklist (ids)
 function rhQuadroChecklist(cards, etapas, ed) {
   if (!cards.length) return '';
+  const prontos = cards.filter(a => a.liberado && etapas.some(e => e.cod === a.etapa) && etapas[etapas.findIndex(e => e.cod === a.etapa) + 1]);
+  for (const id of [...RH_SEL]) if (!prontos.some(a => a.id === id)) RH_SEL.delete(id);   // só fica marcado quem ainda pode avançar
   const cod = etapas.map(e => e.cod);
   const cab = etapas.map(e => `<th class="et" title="${esc(e.nome)}"><span>${RH_ETAPA_ICONE[e.cod] || ''}</span><small>${esc(e.nome)}</small></th>`).join('');
   const linhas = cards.map(a => {
@@ -13108,12 +13111,14 @@ function rhQuadroChecklist(cards, etapas, ed) {
     const pend = a.liberado ? '<span class="lib">Tudo certo para avançar</span>'
       : `<ul>${a.pendencias.slice(0, 2).map(p => `<li>${esc(p)}</li>`).join('')}</ul>${a.pendencias.length > 2 ? `<small class="mais" title="${esc(a.pendencias.slice(2).join(' • '))}">+${a.pendencias.length - 2} pendência(s)</small>` : ''}`;
     const acao = ed && a.liberado && prox ? `<button class="btn sm primary" data-avancar="${a.id}:${prox}">Avançar →</button>` : '';
+    const marca = ed ? `<td class="sel">${a.liberado && prox ? `<input type="checkbox" data-sel="${a.id}" ${RH_SEL.has(a.id) ? 'checked' : ''} aria-label="Selecionar ${esc(a.colaborador_nome)}">` : ''}</td>` : '';
     return `<tr>
-      <td class="nome"><button class="rh-link" data-card="${a.id}"><b>${esc(a.colaborador_nome)}</b></button>
+      ${marca}<td class="nome"><button class="rh-link" data-card="${a.id}"><b>${esc(a.colaborador_nome)}</b></button>
         <small>${esc(cargo || '—')}${a.admissao_prevista ? ' · admissão ' + rhData(a.admissao_prevista) : ''}</small></td>
       ${cel}<td class="pend">${pend}</td><td class="acao">${acao}<button class="btn sm" data-card="${a.id}">Abrir</button></td></tr>`;
   }).join('');
-  return `<div class="rh-lista-wrap"><table class="rh-lista"><thead><tr><th>Candidato</th>${cab}<th>Falta para avançar</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+  const barra = ed && prontos.length ? `<div class="rh-lista-barra"><span>${prontos.length} pronto(s) para avançar</span><div class="spacer"></div><span id="rh-sel-n">${RH_SEL.size ? RH_SEL.size + ' selecionado(s)' : 'Marque os candidatos que quer avançar'}</span><button class="btn primary" id="rh-avancar-sel" ${RH_SEL.size ? '' : 'disabled'}>Avançar selecionados${RH_SEL.size ? ' (' + RH_SEL.size + ')' : ''} →</button></div>` : '';
+  return `${barra}<div class="rh-lista-wrap"><table class="rh-lista"><thead><tr>${ed ? `<th class="sel"><input type="checkbox" data-sel-todos ${prontos.length && prontos.every(a => RH_SEL.has(a.id)) ? 'checked' : ''} ${prontos.length ? '' : 'disabled'} title="Marcar todos os que estão prontos para avançar" aria-label="Marcar todos os prontos"></th>` : ''}<th>Candidato</th>${cab}<th>Falta para avançar</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
 }
 
 async function rhQuadro(c) {
@@ -13179,6 +13184,13 @@ async function rhQuadro(c) {
     RH_QUADRO_MODO = b.dataset.modo; try { localStorage.setItem('rh_quadro_modo', RH_QUADRO_MODO); } catch (_) {}
     renderRH();
   });
+  const marcaTodos = c.querySelector('[data-sel-todos]');
+  const atualizaSel = () => { const n = RH_SEL.size, bt = $('#rh-avancar-sel'); if (!bt) return;
+    bt.disabled = !n; bt.textContent = 'Avançar selecionados' + (n ? ' (' + n + ')' : '') + ' →'; $('#rh-sel-n').textContent = n ? n + ' selecionado(s)' : 'Marque os candidatos que quer avançar'; };
+  c.querySelectorAll('[data-sel]').forEach(x => x.onchange = () => { const id = Number(x.dataset.sel); x.checked ? RH_SEL.add(id) : RH_SEL.delete(id);
+    if (marcaTodos) marcaTodos.checked = [...c.querySelectorAll('[data-sel]')].every(y => y.checked); atualizaSel(); });
+  if (marcaTodos) marcaTodos.onchange = () => { c.querySelectorAll('[data-sel]').forEach(y => { y.checked = marcaTodos.checked; marcaTodos.checked ? RH_SEL.add(Number(y.dataset.sel)) : RH_SEL.delete(Number(y.dataset.sel)); }); atualizaSel(); };
+  const btSel = $('#rh-avancar-sel'); if (btSel) btSel.onclick = () => rhAvancarSelecionados(cards, d.etapas);
   c.querySelectorAll('[data-avancar]').forEach(b => b.onclick = e => { e.stopPropagation(); const [id, et] = b.dataset.avancar.split(':'); rhMoverCardArrastado(Number(id), et); });
   $('#rh-vista').onchange = e => { RH_QUADRO_VISTA = e.target.value; renderRH(); };
   $('#rh-filtro-vaga').onchange = e => { RH_QUADRO_VAGA = e.target.value; renderRH(); };
@@ -13218,6 +13230,22 @@ function rhLigarArrastoQuadro(c) {
       arrastando = null;
     });
   });
+}
+
+// Avança vários candidatos de uma vez: cada um vai para a PRÓXIMA etapa dele, um por vez. Quem o servidor recusar fica onde está
+// e entra no resumo final — nada de modal de pendência no meio, porque são só cards que já estavam prontos.
+async function rhAvancarSelecionados(cards, etapas) {
+  const cod = etapas.map(e => e.cod);
+  const alvo = cards.filter(a => RH_SEL.has(a.id)).map(a => ({ a, prox: cod[cod.indexOf(a.etapa) + 1] })).filter(x => x.prox);
+  if (!alvo.length) return;
+  if (!confirm('Avançar ' + alvo.length + ' candidato(s) para a próxima etapa?\n\n' + alvo.map(x => '• ' + x.a.colaborador_nome + ' → ' + (RH_ETAPA_NOME[x.prox] || x.prox)).join('\n'))) return;
+  const falhas = []; let ok = 0;
+  for (const x of alvo) {
+    try { await api('/api/rh/admissoes/' + x.a.id + '/mover', { method: 'POST', body: { etapa: x.prox } }); ok++; RH_SEL.delete(x.a.id); }
+    catch (e) { falhas.push(x.a.colaborador_nome + ': ' + ((e.dados && e.dados.pendencias && e.dados.pendencias[0]) || e.message)); }
+  }
+  toast(falhas.length ? ok + ' avançaram; ' + falhas.length + ' não: ' + falhas.join(' | ') : ok + ' candidato(s) avançaram de etapa.');
+  renderRH();
 }
 
 async function rhMoverCardArrastado(id, etapa) {

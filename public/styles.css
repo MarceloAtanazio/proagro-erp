@@ -2360,3 +2360,6 @@ html[data-ui="novo"] .nd-ovr-page > .table-wrap { padding-bottom: 0; }
 .rh-lista td.pend { min-width: 220px; max-width: 360px; } .rh-lista td.pend ul { margin: 0; padding-left: 16px; color: var(--danger, #a3281d); }
 .rh-lista td.pend .lib { color: var(--verde-700, #0a7d44); font-weight: 600; } .rh-lista td.pend .mais { color: var(--muted, #6b7a71); cursor: help; }
 .rh-lista td.acao { white-space: nowrap; text-align: right; } .rh-lista td.acao .btn { margin-left: 6px; }
+.rh-lista-barra { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 14px; border: 1px solid var(--line, #e3e8e4); border-radius: 12px; background: var(--verde-050, #e8f5ec); font-size: 13.5px; }
+.rh-lista-barra .spacer { flex: 1; }
+.rh-lista th.sel, .rh-lista td.sel { width: 34px; text-align: center; padding-left: 12px; }
