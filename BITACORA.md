@@ -642,3 +642,10 @@
 - Solicitante: Marcelo ("Sim, adicione seleção múltipla"). Ação: caixa de seleção em cada candidato pronto para avançar, "marcar todos prontos" no cabeçalho e barra "Avançar selecionados (N)" com confirmação listando cada candidato e a etapa de destino. Cada um vai para a PRÓXIMA etapa dele, um por vez; quem o servidor recusar fica onde está e aparece no resumo final. Só quem edita vê as caixas.
 - Arquivos: public/app.js, public/styles.css; scripts/2026-12-23_rh_quadro_checklist_multi.js; scripts/2026-12-23_testa_rh_quadro_checklist.js (atualizado, OK).
 - Pendente: verificação visual (Chrome desconectado).
+
+## 2026-12-23 — RH: Carta oferta parametrizada por vaga (PDF)
+- Solicitante: Marcelo. Objetivo: emitir a carta oferta no card da etapa "Carta Oferta", com parâmetros por vaga (sobre a empresa, cargo, departamento, atribuições, vínculo, remuneração fixa/variável, período de experiência, benefícios…), para subir no Flash e enviar ao candidato. Decisões do Marcelo: layout padrão criado por nós; saída em PDF.
+- Ações: coluna jsonb `erp_rh_vagas.carta_oferta` (migração supabase/migrations/2026-12-23-rh-carta-oferta.sql); API PUT /api/rh/vagas/:id/carta-oferta; botão "✉ Carta oferta" nos detalhes da vaga (parâmetros + "Copiar de outra vaga"); no card da etapa Carta Oferta: "Emitir carta oferta (PDF)" (campos pré-preenchidos da vaga/candidato e editáveis só para aquela carta) e "Parâmetros da vaga". PDF reaproveita o gerador do contrato (mesmo cabeçalho/estilo).
+- Arquivos: api/index.js, public/app.js, supabase/migrations/2026-12-23-rh-carta-oferta.sql, scripts/2026-12-23_rh_carta_oferta_aplicar.js, scripts/2026-12-23_testa_rh_carta_oferta.js (OK, inclui PDF real com jsPDF).
+- Decisões: "Sobre a empresa" não tem texto padrão inventado (o Marcelo preenche uma vez e copia entre vagas); a emissão não grava "enviada em" (o envio é pelo Flash). A migração é aditiva (ADD COLUMN IF NOT EXISTS) e exige autorização explícita antes de rodar em produção; código só é publicado depois dela.
+- Pendente: autorização da migração; publicar; Marcelo preencher os parâmetros da vaga Técnico(a) de Campo Jr. (30% insalubridade etc.); verificação visual.

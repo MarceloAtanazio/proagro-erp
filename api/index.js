@@ -3764,6 +3764,21 @@ app.put('/api/rh/vagas/:id', requireAuth, requireEdit('rh'), h(async (req, res) 
   res.json({ ok: true });
 }));
 
+// Carta oferta da vaga: textos e condições que alimentam a carta emitida no card do candidato (a emissão em si é feita no navegador, em PDF).
+const RH_CARTA_CAMPOS = ['sobre_empresa', 'cargo_titulo', 'departamento', 'atribuicoes', 'tipo_vinculo', 'jornada', 'remuneracao_fixa',
+  'remuneracao_variavel', 'periodo_experiencia', 'beneficios', 'validade_dias', 'assinante_nome', 'assinante_cargo', 'observacoes'];
+app.put('/api/rh/vagas/:id/carta-oferta', requireAuth, requireEdit('rh'), h(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!(await query('SELECT 1 FROM erp_rh_vagas WHERE id=$1', [id])).length) return res.status(404).json({ error: 'Vaga não encontrada.' });
+  const src = (req.body && req.body.carta_oferta) || {}, out = {};
+  for (const c of RH_CARTA_CAMPOS) {
+    const v = String(src[c] == null ? '' : src[c]).replace(/\r/g, '').trim().slice(0, 6000);
+    if (v) out[c] = v;
+  }
+  await query('UPDATE erp_rh_vagas SET carta_oferta=$1 WHERE id=$2', [Object.keys(out).length ? JSON.stringify(out) : null, id]);
+  res.json({ ok: true, carta_oferta: out });
+}));
+
 app.delete('/api/rh/vagas/:id', requireAuth, requireEdit('rh'), h(async (req, res) => {
   const id = Number(req.params.id);
   // Vaga com candidato não se apaga: fechar preserva o histórico de por onde
