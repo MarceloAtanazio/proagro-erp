@@ -667,3 +667,13 @@
 - Solicitante: Marcelo (enviou o modelo pedido-beneficios-flash-V1.xlsx: A CNPJ, B nome, C CPF, D alimentação e refeição, E vale-transporte, F refeição). Ações: o botão "⬇ Excel" do Pagamento do mês agora abre uma escolha (relatório de sempre e/ou planilha do Flash). Planilha: A = CNPJ da empresa (cadastro da empresa), B/C = nome e CPF do colaborador, D = vale-refeição do mês (inclui sobreaviso), E = vale-transporte do mês, F = R$0.00; mesmos cabeçalhos e valores em texto "R$660.00" como no modelo; só entra quem tem VR ou VT no mês. API: /api/rh/beneficios/mensal?cpf=1 devolve o CPF por linha somente com a permissão de dados sensíveis (o CPF não trafega na tela comum).
 - Arquivos: api/index.js, public/app.js, scripts/2026-12-23_beneficios_flash_aplicar.js, scripts/2026-12-23_testa_beneficios_flash.js (OK, relê o .xlsx).
 - Decisão/pendente: o auxílio home office não foi incluído (o pedido citou só D e E); perguntar ao Marcelo se vai na coluna F. Sem migração de banco. Sem verificação visual (Chrome desconectado).
+
+## 2026-12-28 09:48 — Licenciamento: atualização com fontes oficiais (tarefa agendada)
+- Solicitante: Marcelo (tarefa agendada "verificar-calendarios-licenciamento-2027-estados").
+- Objetivo: completar o calendário 2026/2027 das 27 UFs só com fontes oficiais.
+- Ações: três subagentes pesquisaram Detran/Sefaz/governos; dados aplicados, calendário gerado e testes OK (422 datas).
+- Arquivos: scripts/2026-12-22_licenciamento_dados_{a,b,c}.json, scripts/2026-12-22_licenciamento_gerar_calendario.js (conferido_em por entrada), public/licenciamento-calendario.js, scripts/2026-12-28_licenciamento_atualizar_dados.js, scripts/2026-12-28_leitura_calendarios_licenciamento.js, scripts/2026-12-28_extracao_paginas_calendario_licenciamento.js (fontes e URLs ficam em cada entrada dos JSON).
+- Atualizado: AL 2026 (media); BA 2026/2027; CE 2026; ES 2027; MG 2026; PA 2026; PI 2027 (media); RN 2026/2027 (2027 media); RR 2026; RS 2027 (30/07 passou a 31/07, Portaria 612/2026); SE 2026/2027; TO 2026.
+- Decisões: MG 2026 passou de 31/03 (vencimento da taxa) para 31/08, 30/09 e 31/10 (véspera da exigência do CRLV, Portaria Detran-MG 0993/2026), confiança media; previsão MG 2027 mantida em 31/03 (conservadora). AL 2026 media porque a coluna é "Validade do CRLV". PE 2026 não incluído: a tabela oficial de limite do CRLV traz só meses, sem dia.
+- Problemas: AC finais 1-8 (Portaria 230/2026) e MS 2026 dias exatos de alguns finais não lidos em fonte oficial. Execução local: a tarefa agendada roda nesta máquina (repositório e navegador locais).
+- Pendentes: 2026: AC, AP, AM, MA, PE sem dado completo; AL, GO, MG, MS media. 2027: AC, AL, AP, AM, CE, MA, PA, PE, RJ sem dado; DF, MG, RO, RR, SC, SP, TO em previsão; PI e RN media.

@@ -35,26 +35,7 @@
   },
   "fonte": "Previsão pelo padrão de 2026 (https://www.fazenda.mg.gov.br/noticias/2026/2026.03.30_TRLAV/)",
   "confianca": "previsao",
-  "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado."
- },
- {
-  "UF": "PI",
-  "ano": 2027,
-  "prazos": {
-   "0": "2027-03-31",
-   "1": "2027-03-31",
-   "2": "2027-03-31",
-   "3": "2027-03-31",
-   "4": "2027-03-31",
-   "5": "2027-03-31",
-   "6": "2027-03-31",
-   "7": "2027-03-31",
-   "8": "2027-03-31",
-   "9": "2027-03-31"
-  },
-  "fonte": "Previsão pelo padrão de 2026 (https://www.pi.gov.br/prazo-final-para-pagamento-do-ipva-e-licenciamento-2026-encerra-nesta-terca-31-no-piaui/)",
-  "confianca": "previsao",
-  "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado."
+  "observacao": "NÃO OFICIAL como prazo de licenciamento: repete o vencimento da taxa (TRLAV 2027, 31/03/2027, este oficial); o calendário de exigência do CRLV 2027 não foi publicado. Substituir quando publicado."
  },
  {
   "UF": "RO",
@@ -110,25 +91,6 @@
    "9": "2027-11-30"
   },
   "fonte": "Previsão pelo padrão de 2026 (https://www.sef.sc.gov.br/noticias/secretaria-de-estado-da-fazenda-divulga-calendario-do-ipva-para-2026)",
-  "confianca": "previsao",
-  "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado."
- },
- {
-  "UF": "SE",
-  "ano": 2027,
-  "prazos": {
-   "0": "2027-11-30",
-   "1": "2027-04-30",
-   "2": "2027-04-30",
-   "3": "2027-05-31",
-   "4": "2027-05-31",
-   "5": "2027-06-30",
-   "6": "2027-07-31",
-   "7": "2027-08-31",
-   "8": "2027-09-30",
-   "9": "2027-10-29"
-  },
-  "fonte": "Previsão pelo padrão de 2026 (https://sergipe.se.gov.br/noticias/desenvolvimento/secretaria_de_estado_da_fazenda_divulga_calendario_do_ipva_para_2026)",
   "confianca": "previsao",
   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado."
  },

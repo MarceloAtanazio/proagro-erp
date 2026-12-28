@@ -1,8 +1,8 @@
 // Prazo limite do licenciamento anual por UF, exercício e final da placa (último dia para licenciar sem infração).
 // GERADO por scripts/2026-12-22_licenciamento_gerar_calendario.js — não edite à mão; atualize os JSON e gere de novo.
-// Fontes oficiais (Detran/Fazenda de cada estado), conferidas em 22/12/2026. "confianca": alta = fonte oficial lida; media = fonte oficial parcial/resumo;
+// Fontes oficiais (Detran/Fazenda de cada estado), conferidas entre 22 e 28/12/2026 (ver conferido_em). "confianca": alta = fonte oficial lida; media = fonte oficial parcial/resumo;
 // baixa = dado incompleto ou não conferido (a tela avisa para conferir). Chaves de "prazos": final da placa ("5") ou, no PA, grupos de DOIS dígitos ("01,11,21,31").
-// UFs/anos SEM entrada = calendário não localizado em fonte oficial: a tela pede o prazo ao aprovador. Cobertura: AC: 2026 | BA: 2026 | CE: 2026 | DF: 2026, 2027 | ES: 2026, 2027 | GO: 2026, 2027 | MG: 2026, 2027 | MS: 2026, 2027 | MT: 2026, 2027 | PA: 2026 | PB: 2026, 2027 | PI: 2026, 2027 | PR: 2026, 2027 | RJ: 2026 | RN: 2026, 2027 | RO: 2026, 2027 | RR: 2026, 2027 | RS: 2026, 2027 | SC: 2026, 2027 | SE: 2026, 2027 | SP: 2026, 2027 | TO: 2026, 2027
+// UFs/anos SEM entrada = calendário não localizado em fonte oficial: a tela pede o prazo ao aprovador. Cobertura: AC: 2026 | AL: 2026 | BA: 2026, 2027 | CE: 2026 | DF: 2026, 2027 | ES: 2026, 2027 | GO: 2026, 2027 | MG: 2026, 2027 | MS: 2026, 2027 | MT: 2026, 2027 | PA: 2026 | PB: 2026, 2027 | PI: 2026, 2027 | PR: 2026, 2027 | RJ: 2026 | RN: 2026, 2027 | RO: 2026, 2027 | RR: 2026, 2027 | RS: 2026, 2027 | SC: 2026, 2027 | SE: 2026, 2027 | SP: 2026, 2027 | TO: 2026, 2027
 window.LICENCIAMENTO_CALENDARIO = {
  "AC": {
   "2026": {
@@ -30,22 +30,48 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2026-10-30",
     "9": "2026-11-27"
    },
-   "fonte": "https://www.sefaz.ba.gov.br/noticias/ipva-2026-ultimo-mes-do-calendario-tem-vencimentos-para-placas-de-finais-9-e-0/",
-   "confianca": "media",
-   "observacao": "O prazo do licenciamento termina no vencimento da 5ª parcela do IPVA. Finais 1 e 2 vieram de resumo de notícia oficial.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.sefaz.ba.gov.br/docs/inspetoria-eletronica/ipva/calendario_ipva_2026.pdf",
+   "confianca": "alta",
+   "observacao": "O prazo do licenciamento termina no vencimento da 5ª parcela do IPVA (tabela oficial completa).",
+   "conferido_em": "2026-12-28"
+  },
+  "2027": {
+   "prazos": {
+    "0": "2027-11-09",
+    "1": "2027-07-08",
+    "2": "2027-07-09",
+    "3": "2027-08-09",
+    "4": "2027-08-10",
+    "5": "2027-09-08",
+    "6": "2027-09-09",
+    "7": "2027-10-07",
+    "8": "2027-10-08",
+    "9": "2027-11-08"
+   },
+   "fonte": "https://www.sefaz.ba.gov.br/docs/inspetoria-eletronica/ipva/calendario_ipva_2027.pdf",
+   "confianca": "alta",
+   "observacao": "Vencimento da 5ª parcela do IPVA 2027 (regra em https://www.sefaz.ba.gov.br/noticias/tabela-do-ipva-para-2027-mantem-super-desconto-de-15-para-quem-antecipar-a-quitacao/).",
+   "conferido_em": "2026-12-28"
   }
  },
  "CE": {
   "2026": {
    "prazos": {
+    "0": "2026-12-10",
+    "1": "2026-03-10",
     "2": "2026-04-10",
-    "3": "2026-05-11"
+    "3": "2026-05-11",
+    "4": "2026-06-10",
+    "5": "2026-07-10",
+    "6": "2026-08-10",
+    "7": "2026-09-10",
+    "8": "2026-10-12",
+    "9": "2026-11-10"
    },
-   "fonte": "https://www.ce.gov.br/2026/04/09/licenciamento-de-veiculos-com-placa-final-2-vence-nesta-sexta-feira-10/",
-   "confianca": "media",
-   "observacao": "Só os finais 2 e 3 foram confirmados em avisos oficiais; o calendário completo do Detran-CE está em imagem.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.ce.gov.br/2026/02/23/detran-ce-divulga-calendario-de-licenciamento-2026-para-veiculos-automotores/",
+   "confianca": "alta",
+   "observacao": "Tabela oficial do Detran-CE (imagem na notícia).",
+   "conferido_em": "2026-12-28"
   }
  },
  "DF": {
@@ -118,10 +144,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2027-09-13",
     "9": "2027-09-14"
    },
-   "fonte": "https://detran.es.gov.br/confira-o-calendario-de-vencimento-do-licenciamento-de-2027",
-   "confianca": "media",
-   "observacao": "Instrução de Serviço 44. Datas lidas de resumo da página oficial; PDF não lido. Fiscalização começa em 01/10/2027.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://detran.es.gov.br/media/Legislacao/Instrucoes-de-servico-2026/is-n-044.pdf",
+   "confianca": "alta",
+   "observacao": "Instrução de Serviço Detran-ES 44, de 27/11/2026. Fiscalização começa em 01/10/2027.",
+   "conferido_em": "2026-12-28"
   }
  },
  "GO": {
@@ -241,21 +267,21 @@ window.LICENCIAMENTO_CALENDARIO = {
  "MG": {
   "2026": {
    "prazos": {
-    "0": "2026-03-31",
-    "1": "2026-03-31",
-    "2": "2026-03-31",
-    "3": "2026-03-31",
-    "4": "2026-03-31",
-    "5": "2026-03-31",
-    "6": "2026-03-31",
-    "7": "2026-03-31",
-    "8": "2026-03-31",
-    "9": "2026-03-31"
+    "0": "2026-10-31",
+    "1": "2026-08-31",
+    "2": "2026-08-31",
+    "3": "2026-08-31",
+    "4": "2026-09-30",
+    "5": "2026-09-30",
+    "6": "2026-09-30",
+    "7": "2026-10-31",
+    "8": "2026-10-31",
+    "9": "2026-10-31"
    },
-   "fonte": "https://www.fazenda.mg.gov.br/noticias/2026/2026.03.30_TRLAV/",
+   "fonte": "https://www.fazenda.mg.gov.br/noticias/2026/2026.10.08_exigencia_CRLV/index.html",
    "confianca": "media",
-   "observacao": "Prazo único de pagamento da taxa. A Portaria Detran-MG 0993/2026 exige o CRLV 2026 na fiscalização só a partir de 01/09 (finais 1-3), 01/10 (4-6) e 01/11 (7-0).",
-   "conferido_em": "2026-12-22"
+   "observacao": "Último dia antes da exigência do CRLV 2026 na fiscalização (Portaria Detran-MG 0993/2026: 01/09, 01/10 e 01/11). A taxa (TRLAV) venceu em 31/03/2026. Texto integral da portaria não lido.",
+   "conferido_em": "2026-12-28"
   },
   "2027": {
    "prazos": {
@@ -272,7 +298,7 @@ window.LICENCIAMENTO_CALENDARIO = {
    },
    "fonte": "Previsão pelo padrão de 2026 (https://www.fazenda.mg.gov.br/noticias/2026/2026.03.30_TRLAV/)",
    "confianca": "previsao",
-   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
+   "observacao": "NÃO OFICIAL como prazo de licenciamento: repete o vencimento da taxa (TRLAV 2027, 31/03/2027, este oficial); o calendário de exigência do CRLV 2027 não foi publicado. Substituir quando publicado.",
    "conferido_em": "2026-12-22"
   }
  },
@@ -310,10 +336,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "40,50,60": "2026-11-06",
     "70,80,90": "2026-11-13"
    },
-   "fonte": "https://autopapo.com.br/noticia/detran-pa-calendario-licenciamento-2026-crlv/ (fonte secundária; site do Detran-PA fora do ar)",
-   "confianca": "baixa",
-   "observacao": "O Pará agrupa pelos DOIS últimos dígitos da placa. Tabela não conferida no site oficial; extremos conferidos em outras fontes.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.detran.pa.gov.br/conteudo/298/%2Fveiculo%2Fmais-informacoes%2Fcalendario-licenciamento-2026",
+   "confianca": "alta",
+   "observacao": "Tabela oficial do Detran-PA (imagem). O Pará agrupa pelos DOIS últimos dígitos da placa.",
+   "conferido_em": "2026-12-28"
   }
  },
  "PB": {
@@ -424,10 +450,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2027-03-31",
     "9": "2027-03-31"
    },
-   "fonte": "Previsão pelo padrão de 2026 (https://www.pi.gov.br/prazo-final-para-pagamento-do-ipva-e-licenciamento-2026-encerra-nesta-terca-31-no-piaui/)",
-   "confianca": "previsao",
-   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.pi.gov.br/governo-do-piaui-divulga-calendario-de-pagamento-do-ipva-2027-com-descontos-de-ate-10-confira/",
+   "confianca": "media",
+   "observacao": "Notícia oficial: taxa de licenciamento 2027 até 31/03 para todos os finais; norma não lida.",
+   "conferido_em": "2026-12-28"
   }
  },
  "RJ": {
@@ -456,12 +482,18 @@ window.LICENCIAMENTO_CALENDARIO = {
     "0": "2026-06-10",
     "1": "2026-03-10",
     "2": "2026-03-10",
+    "3": "2026-04-10",
+    "4": "2026-04-10",
+    "5": "2026-04-10",
+    "6": "2026-05-11",
+    "7": "2026-05-11",
+    "8": "2026-05-11",
     "9": "2026-06-10"
    },
-   "fonte": "https://www.detran.rn.gov.br/materia/mais-de-335-mil-veiculos-do-rn-devem-quitar-licenciamento-ate-terca-feira-10/",
-   "confianca": "baixa",
-   "observacao": "Só os finais 1-2 e 9-0 foram confirmados.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.detran.rn.gov.br/postagem/calendario-de-licenciamento/",
+   "confianca": "alta",
+   "observacao": "Tabela oficial do Detran-RN.",
+   "conferido_em": "2026-12-28"
   },
   "2027": {
    "prazos": {
@@ -476,10 +508,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2027-05-10",
     "9": "2027-06-10"
    },
-   "fonte": "Portaria 1.023/2026-GADIR (DOE 17/12/2026), vista via portal de notícias",
+   "fonte": "https://www.detran.rn.gov.br/materia/detran-rn-divulga-calendario-de-pagamento-do-licenciamento-de-veiculos-para-2027/",
    "confianca": "media",
-   "observacao": "A taxa vence nessas datas; o CRLV 2026 segue válido até set-dez/2027 segundo o Detran-RN.",
-   "conferido_em": "2026-12-22"
+   "observacao": "Portaria 1.023/2026 (DOE 17/12/2026), lida via notícia oficial; DOE não lido.",
+   "conferido_em": "2026-12-28"
   }
  },
  "RS": {
@@ -503,21 +535,21 @@ window.LICENCIAMENTO_CALENDARIO = {
   },
   "2027": {
    "prazos": {
-    "0": "2027-07-30",
-    "1": "2027-07-30",
-    "2": "2027-07-30",
-    "3": "2027-07-30",
-    "4": "2027-07-30",
-    "5": "2027-07-30",
-    "6": "2027-07-30",
-    "7": "2027-07-30",
-    "8": "2027-07-30",
-    "9": "2027-07-30"
+    "0": "2027-07-31",
+    "1": "2027-07-31",
+    "2": "2027-07-31",
+    "3": "2027-07-31",
+    "4": "2027-07-31",
+    "5": "2027-07-31",
+    "6": "2027-07-31",
+    "7": "2027-07-31",
+    "8": "2027-07-31",
+    "9": "2027-07-31"
    },
-   "fonte": "https://www.detran.rs.gov.br/veiculos/servicos/986",
-   "confianca": "media",
-   "observacao": "Página de serviços do Detran-RS; portaria de 2027 não localizada.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://publicacoeslegais.detran.rs.gov.br/portaria-detran-rs-n-612-2026",
+   "confianca": "alta",
+   "observacao": "Portaria DetranRS 612/2026 (DOE 23/12/2026): licenciamento 2026 vale até 31/07/2027.",
+   "conferido_em": "2026-12-28"
   }
  },
  "RO": {
@@ -572,10 +604,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2026-03-31",
     "9": "2026-03-31"
    },
-   "fonte": "Portaria Conjunta 3/SEFAZ/DEPAR/DITRI, 24/12/2025 (lida via notícia)",
-   "confianca": "media",
-   "observacao": "Prazo único; em 2025 houve prorrogação para não isentos de IPVA, não verificada em 2026.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.detran.rr.gov.br/wp-content/uploads/2025/12/SEI_22101.011645_2025.39.pdf",
+   "confianca": "alta",
+   "observacao": "Portaria Conjunta 3/SEFAZ/DEPAR/DITRI, 24/12/2025: prazo único.",
+   "conferido_em": "2026-12-28"
   },
   "2027": {
    "prazos": {
@@ -686,10 +718,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2026-09-30",
     "9": "2026-10-30"
    },
-   "fonte": "https://sergipe.se.gov.br/noticias/desenvolvimento/secretaria_de_estado_da_fazenda_divulga_calendario_do_ipva_para_2026",
-   "confianca": "media",
-   "observacao": "Último dia útil do mês do final da placa. Finais 5, 6 e 9 não confirmados em página oficial aberta.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.detran.se.gov.br/portal/?pg=veic_lic_calen",
+   "confianca": "alta",
+   "observacao": "Calendário oficial do Detran-SE (cota única sem desconto).",
+   "conferido_em": "2026-12-28"
   },
   "2027": {
    "prazos": {
@@ -699,15 +731,15 @@ window.LICENCIAMENTO_CALENDARIO = {
     "3": "2027-05-31",
     "4": "2027-05-31",
     "5": "2027-06-30",
-    "6": "2027-07-31",
+    "6": "2027-07-30",
     "7": "2027-08-31",
     "8": "2027-09-30",
     "9": "2027-10-29"
    },
-   "fonte": "Previsão pelo padrão de 2026 (https://sergipe.se.gov.br/noticias/desenvolvimento/secretaria_de_estado_da_fazenda_divulga_calendario_do_ipva_para_2026)",
-   "confianca": "previsao",
-   "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://www.detran.se.gov.br/portal/?pg=veic_lic_calen&anoBase=2027",
+   "confianca": "alta",
+   "observacao": "Calendário oficial do Detran-SE para 2027.",
+   "conferido_em": "2026-12-28"
   }
  },
  "TO": {
@@ -724,10 +756,10 @@ window.LICENCIAMENTO_CALENDARIO = {
     "8": "2026-10-30",
     "9": "2026-10-30"
    },
-   "fonte": "http://www.to.gov.br/detran/taxa-de-licenciamento-anual/6viww23056eo",
-   "confianca": "media",
-   "observacao": "Não verificado se houve prorrogação em 2026.",
-   "conferido_em": "2026-12-22"
+   "fonte": "https://central.to.gov.br/download/488637",
+   "confianca": "alta",
+   "observacao": "Portaria 26/2026/GABPRES, republicada no DOE-TO 6.994 de 05/02/2026.",
+   "conferido_em": "2026-12-28"
   },
   "2027": {
    "prazos": {
@@ -746,6 +778,26 @@ window.LICENCIAMENTO_CALENDARIO = {
    "confianca": "previsao",
    "observacao": "NÃO OFICIAL: calendário 2027 ainda não publicado em 22/12/2026; repete o padrão de 2026 (último dia/dia útil do mês ou mesma data). Substituir quando publicado.",
    "conferido_em": "2026-12-22"
+  }
+ },
+ "AL": {
+  "2026": {
+   "prazos": {
+    "0": "2026-12-31",
+    "1": "2026-08-31",
+    "2": "2026-08-31",
+    "3": "2026-09-30",
+    "4": "2026-09-30",
+    "5": "2026-10-31",
+    "6": "2026-10-31",
+    "7": "2026-11-30",
+    "8": "2026-11-30",
+    "9": "2026-12-31"
+   },
+   "fonte": "https://www.detran.al.gov.br/conteudo/calendario-de-licenciamento/",
+   "confianca": "media",
+   "observacao": "Coluna \"Validade do CRLV\" da tabela oficial IPVA/Licenciamento 2026 (sem número de portaria); tratada como prazo sem infração por interpretação.",
+   "conferido_em": "2026-12-28"
   }
  }
 };
