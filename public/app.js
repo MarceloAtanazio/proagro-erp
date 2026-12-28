@@ -1110,7 +1110,8 @@ function pagarFiltrosTexto(idioma) {
   const es = idioma === 'es', p = [];
   const v = id => ($('#' + id) ? $('#' + id).value : '');
   if (v('q')) p.push((es ? 'Búsqueda: "' : 'Busca: "') + v('q') + '"');
-  if (v('f-status')) p.push((es ? 'Estatus: ' : 'Status: ') + (es ? { pendente: 'Pendientes', vencido: 'Vencidos', pago: 'Pagados' } : { pendente: 'Pendentes', vencido: 'Vencidos', pago: 'Pagos' })[v('f-status')]);
+  if (v('f-status')) p.push((es ? 'Estatus: ' : 'Status: ') + (es ? { pendente: 'Por pagar', pendsel: 'Pendientes', aenviar: 'Por enviar a Tesorería', enviado: 'Enviados a Tesorería', vencido: 'Vencidos', pago: 'Pagados' }
+    : { pendente: 'Em aberto', pendsel: 'Pendentes', aenviar: 'A enviar à tesouraria', enviado: 'Enviados à tesouraria', vencido: 'Vencidos', pago: 'Pagos' })[v('f-status')]);
   if (v('f-cat')) p.push((es ? 'Categoría: ' : 'Categoria: ') + v('f-cat'));
   if (v('f-cc')) p.push((es ? 'Centro de costo: ' : 'Centro de custo: ') + v('f-cc'));
   if (v('f-de') || v('f-ate')) p.push(`${es ? 'Periodo' : 'Período'}: ${v('f-de') ? brDate(v('f-de')) : '—'} ${es ? 'a' : 'a'} ${v('f-ate') ? brDate(v('f-ate')) : '—'}`);
@@ -1280,24 +1281,32 @@ async function pagarLoteSantander(rows) {
 }
 
 // Antes do pacote: pergunta a data de pagamento que vai nas planilhas do lote Santander (vazio = vencimento de cada título).
-function pagarPacoteComData(rows) {
+// `selecao`: os títulos vieram das caixas marcadas na lista (barra de seleção), e não do filtro da tela.
+function pagarPacoteComData(rows, selecao) {
   if (!rows.length) return toast('Nenhum título nos filtros atuais para exportar.');
-  openModal('Data de pagamento do lote', `
-    <p style="font-size:13.5px;color:var(--ink-2)">Os ${rows.length} título(s) da tela entram no pacote. Informe a data em que a tesouraria deve pagar; ela vai nas planilhas de PIX e de boleto do Santander.</p>
+  const quais = !selecao ? `Os ${rows.length} título(s) da tela entram no pacote.`
+    : `${rows.length === 1 ? 'Só <strong>o título selecionado</strong> entra' : `Só <strong>os ${rows.length} títulos selecionados</strong> entram`} no pacote (${brl(rows.reduce((s, r) => s + Number(r.amount || 0), 0))}).`;
+  const jaEnviados = rows.filter(r => r.status === 'pendente' && r.enviado_tesouraria_em).length;
+  openModal(selecao ? 'Pacote da tesouraria — só os selecionados' : 'Data de pagamento do lote', `
+    <p style="font-size:13.5px;color:var(--ink-2)">${quais} Informe a data em que a tesouraria deve pagar; ela vai nas planilhas de PIX e de boleto do Santander.</p>
     <div class="field" style="margin-top:12px"><label for="pk-data">Data de pagamento</label><input type="date" id="pk-data" value="${todayISO()}" min="${todayISO()}"></div>
-    <p class="hint" style="margin-top:8px">Deixe em branco para usar o vencimento de cada título.</p>`,
+    <p class="hint" style="margin-top:8px">Deixe em branco para usar o vencimento de cada título. Ao gerar, os títulos que entram nas planilhas do Santander passam a <strong>Enviados à tesouraria</strong>.</p>
+    ${jaEnviados ? `<div class="alert-item warn" style="margin-top:10px">⚠️ <strong>${jaEnviados} ${jaEnviados === 1 ? 'título já foi enviado' : 'títulos já foram enviados'} à tesouraria</strong> e ${jaEnviados === 1 ? 'entra' : 'entram'} de novo neste pacote.</div>` : ''}`,
     [{ label: 'Cancelar', onClick: closeModal },
      { label: 'Gerar pacote', cls: 'primary', onClick: () => {
         const d = $('#pk-data').value;
         if (d && d < todayISO()) return modalError('A data de pagamento não pode ser anterior a hoje.');
-        closeModal(); pagarGerarPacote(rows, d || null);
+        closeModal(); pagarGerarPacote(rows, d || null, selecao);
      } }]);
 }
 
-async function pagarGerarPacote(rows, dataPg) {
+async function pagarGerarPacote(rows, dataPg, selecao) {
   if (!rows.length) return toast('Nenhum título nos filtros atuais para exportar.');
   if (!window.JSZip || !window.XLSX || !window.jspdf) return toast('As bibliotecas de exportação ainda estão carregando. Tente novamente em instantes.');
   let cancelado = false;
+  // Numa seleção manual, os filtros da tela não descrevem o que entrou no pacote.
+  const rotuloFiltros = idioma => !selecao ? pagarFiltrosTexto(idioma)
+    : idioma === 'es' ? `selección manual (${rows.length} ${rows.length === 1 ? 'pago' : 'pagos'})` : `Seleção manual (${rows.length} título(s))`;
   const status = m => { const el = document.getElementById('pk-status'); if (el) el.textContent = m; };
   const prog = p => { const el = document.getElementById('pk-prog'); if (el) el.style.width = Math.max(0, Math.min(100, Math.round(p))) + '%'; };
   openModal('Gerando o pacote da tesouraria', `
@@ -1306,7 +1315,7 @@ async function pagarGerarPacote(rows, dataPg) {
     <p class="hint" style="margin-top:10px">Não feche esta janela até terminar. Anexos grandes levam alguns segundos.</p>`,
     [{ label: 'Cancelar', onClick: () => { cancelado = true; closeModal(); } }]);
   try {
-    status('Consultando os boletos e as aprovações dos títulos filtrados…'); prog(3);
+    status('Consultando os boletos e as aprovações dos títulos…'); prog(3);
     const meta0 = await api('/api/payables/pacote', { method: 'POST', body: { ids: rows.map(r => r.id) } });
     const nomeDe = new Map(meta0.map(m => [m.id, m.file_name]));
 
@@ -1355,7 +1364,7 @@ async function pagarGerarPacote(rows, dataPg) {
 
     status('Gerando o PDF e o Excel…'); prog(80);
     const hoje = todayISO();
-    const pdfBlob = await exportPagarPDF(rows, pagarFiltrosTexto('pt'), { blob: true, refs });
+    const pdfBlob = await exportPagarPDF(rows, rotuloFiltros('pt'), { blob: true, refs });
     if (!pdfBlob) throw new Error('Não foi possível gerar o PDF.');
     const xlsBytes = XLSX.write(pagarMontarExcel(rows, refs), { bookType: 'xlsx', type: 'array' });
 
@@ -1386,9 +1395,12 @@ async function pagarGerarPacote(rows, dataPg) {
     // Lote Santander (planilhas de PIX e de boleto no layout do banco). Ao gerar, os títulos incluídos ficam "Enviados à tesouraria".
     // reenviar: o pacote é regenerável; títulos já enviados entram de novo em vez de sumirem do lote.
     status('Gerando o lote do Santander…'); prog(88);
+    // Confere antes de gerar: sem nenhum título completo o servidor recusa o lote, e a lista do que falta não chegaria à tela.
     let lote = null, loteErro = '';
-    try { lote = await api('/api/payables/lote-santander', { method: 'POST', body: { ids: rows.map(r => r.id), simular: false, reenviar: true, data_pagamento: dataPg || null } }); }
-    catch (e) { loteErro = e.message; }
+    const pedirLote = simular => api('/api/payables/lote-santander', { method: 'POST', body: { ids: rows.map(r => r.id), simular, reenviar: true, data_pagamento: dataPg || null } });
+    const qtdNoLote = l => (l ? l.pix.qtd + l.transf.qtd + l.boleto.qtd : 0);
+    try { lote = await pedirLote(true); if (cancelado) return; if (qtdNoLote(lote)) lote = await pedirLote(false); }
+    catch (e) { lote = null; loteErro = e.message; }
     if (lote) {
       if (lote.pix.qtd) zip.file('Lote_Santander/planilhaPix.csv', lote.pix.csv);
       if (lote.transf.qtd) zip.file('Lote_Santander/planilhaPixDadosBancarios.csv', lote.transf.csv);
@@ -1398,7 +1410,7 @@ async function pagarGerarPacote(rows, dataPg) {
     const empresa = COMPANY_INFO.trade_name || COMPANY_INFO.legal_name || COMPANY_LEGAL_NAME;
     const ahora = new Date();
     zip.file('LEIAME.txt', pagarLeiameES({
-      rows, filtros: pagarFiltrosTexto('es'), usuario: USER.name, empresa,
+      rows, filtros: rotuloFiltros('es'), usuario: USER.name, empresa,
       generadoEn: `${ahora.toLocaleDateString('pt-BR')} ${ahora.toLocaleTimeString('pt-BR').slice(0, 5)}`,
       boletosIncluidos, aprovOrden: aprovOrden.filter(id => dados.has(id)), aprovsDe, archivos, numero, sinAprob, sinBoleto, fallas,
       nombrePdf, nombreXlsx
@@ -1406,10 +1418,12 @@ async function pagarGerarPacote(rows, dataPg) {
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } }, m => prog(86 + m.percent * 0.13));
     if (cancelado) return;
     prog(100);
-    const nomeZip = `Pacote_Tesouraria_${hoje}.zip`;
+    const nomeZip = `Pacote_Tesouraria_${selecao ? 'selecao_' : ''}${hoje}.zip`;
     pagarBaixarBlob(blob, nomeZip);
 
     const mb = blob.size / 1048576;
+    const semForma = rows.filter(r => r.status !== 'pago' && !PAGAR_FORMA_LABEL[r.payment_method]);
+    const partesLote = lote ? [[lote.pix, 'PIX'], [lote.transf, 'transferência(s)'], [lote.boleto, 'boleto(s)']].filter(([x]) => x.qtd).map(([x, nome]) => `<strong>${x.qtd}</strong> ${nome} (${brl(x.total)})`).join(' · ') : '';
     const lista = (arr, f) => arr.slice(0, 6).map(f).join('') + (arr.length > 6 ? `<li>… e mais ${arr.length - 6}</li>` : '');
     openModal('Pacote da tesouraria pronto', `
       <p style="margin-bottom:10px"><strong>${esc(nomeZip)}</strong> foi baixado (${mb.toFixed(1).replace('.', ',')} MB).</p>
@@ -1417,17 +1431,18 @@ async function pagarGerarPacote(rows, dataPg) {
         <li><strong>${rows.length}</strong> título(s) · ${brl(rows.reduce((s, r) => s + Number(r.amount || 0), 0))}</li>
         <li><strong>${boletosIncluidos}</strong> boleto(s) · <strong>${aprovIncluidas}</strong> aprovação(ões) distinta(s)</li>
         <li>PDF, Excel e <strong>LEIAME.txt</strong> (em espanhol)</li>
-        ${lote ? `<li>Lote Santander: <strong>${lote.pix.qtd}</strong> PIX (${brl(lote.pix.total)}) e <strong>${lote.boleto.qtd}</strong> boleto(s) (${brl(lote.boleto.total)}), na pasta <strong>Lote_Santander</strong>${lote.pix.qtd + lote.boleto.qtd ? '. Esses títulos ficaram como enviados à tesouraria' : ''}</li>` : ''}
+        ${lote ? `<li>Lote Santander: ${partesLote ? partesLote + ', na pasta <strong>Lote_Santander</strong>. Esses títulos ficaram como enviados à tesouraria' : 'nenhum título entrou nas planilhas do banco, e nenhum foi marcado como enviado'}</li>` : ''}
       </ul>
       ${loteErro ? `<div class="alert-item late" style="margin-top:10px">Não foi possível gerar o lote do Santander: ${esc(loteErro)}. O restante do pacote foi gerado.</div>` : ''}
       ${lote && lote.problemas.length ? `<div class="alert-item warn" style="margin-top:10px">⚠️ <strong>${lote.problemas.length} título(s) ficaram de fora do lote do Santander</strong> até corrigir (lista também em PENDENCIAS.txt no ZIP):<div style="max-height:240px;overflow:auto;margin-top:6px"><table class="tbl-lote"><thead><tr><th>ID</th><th>Fornecedor</th><th>Forma</th><th>Pendência</th></tr></thead><tbody>${lote.problemas.map(p => `<tr><td>${p.id}</td><td>${esc(p.fornecedor || '—')}</td><td>${esc(p.forma)}</td><td>${esc(p.motivo)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-      ${mb > 20 ? `<div class="alert-item warn" style="margin-top:10px">⚠️ O ZIP tem ${mb.toFixed(1).replace('.', ',')} MB e pode passar do limite de anexo do seu e-mail (em geral 20–25 MB). Filtre menos títulos e gere de novo, se precisar.</div>` : ''}
+      ${semForma.length ? `<div class="alert-item warn" style="margin-top:10px">⚠️ <strong>${semForma.length} título(s) sem forma de pagamento</strong>: estão no PDF e no Excel, mas ficaram fora das planilhas do Santander e não foram marcados como enviados. Para incluir, informe PIX, boleto ou transferência no título e gere de novo:<ul class="pk-resumo">${lista(semForma, r => `<li>${r.id} · ${esc(r.description)}</li>`)}</ul></div>` : ''}
+      ${mb > 20 ? `<div class="alert-item warn" style="margin-top:10px">⚠️ O ZIP tem ${mb.toFixed(1).replace('.', ',')} MB e pode passar do limite de anexo do seu e-mail (em geral 20–25 MB). Se precisar, gere de novo com menos títulos.</div>` : ''}
       ${sinAprob.length ? `<div class="alert-item warn" style="margin-top:10px">⚠️ <strong>${sinAprob.length} título(s) sem aprovação</strong> (✘ na coluna Aprov.):<ul class="pk-resumo">${lista(sinAprob, r => `<li>${r.id} · ${esc(r.description)}</li>`)}</ul></div>` : ''}
       ${sinBoleto.length ? `<div class="alert-item warn" style="margin-top:10px">⚠️ <strong>${sinBoleto.length} título(s) de boleto sem o arquivo do boleto</strong>:<ul class="pk-resumo">${lista(sinBoleto, r => `<li>${r.id} · ${esc(r.description)}</li>`)}</ul></div>` : ''}
       ${fallas.length ? `<div class="alert-item late" style="margin-top:10px">Não foi possível baixar ${fallas.length} arquivo(s); eles ficaram de fora e estão listados no LEIAME.txt.</div>` : ''}
       <p class="hint" style="margin-top:10px">O aviso de títulos sem aprovação também está no LEIAME.txt, para a tesouraria ver.</p>`,
       [{ label: 'Fechar', cls: 'primary', onClick: closeModal }], { wide: true, xwide: true });
-    if (lote && lote.pix.qtd + lote.boleto.qtd) renderPagar();
+    if (qtdNoLote(lote)) renderPagar();
   } catch (e) {
     console.error(e);
     if (!cancelado) { closeModal(); toast('Não foi possível gerar o pacote: ' + e.message); }

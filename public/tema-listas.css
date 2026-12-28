@@ -129,6 +129,11 @@ html[data-tema="escuro"] .nd-dock { background: color-mix(in srgb, #1B2A22 94%, 
 .nd-dock-acoes .nd-dock-sec { background: rgba(255,255,255,.1); }
 .nd-dock.nd-dock-sel { box-shadow: 0 20px 50px -12px rgba(0,0,0,.55), inset 0 0 0 1px rgba(61,220,132,.5); }
 @media (max-width: 1100px) { .nd-resumo { grid-template-columns: 1fr 1fr; } .nd-dock-dica { display: none; } }
+/* tela estreita: os botões da seleção não cabem ao lado do total; vão para a linha de baixo e quebram se precisar */
+@media (max-width: 780px) {
+  .nd-dock.nd-dock-sel { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; border-radius: 24px; width: max-content; }
+  .nd-dock.nd-dock-sel .nd-dock-acoes { flex-wrap: wrap; }
+}
 @media (max-width: 560px) { .nd-resumo { grid-template-columns: 1fr; } }
 
 /* ============================================================
