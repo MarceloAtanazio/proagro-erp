@@ -935,7 +935,7 @@ button.badge-toggle:disabled { cursor: default; opacity: .6; }
 .tbl-flash .c-inc { text-align: center; }
 /* Conceito nao reconhecido: aviso de segunda linha, no tom de erro do sistema
    em vez do vermelho cru que estava no style inline. */
-.tbl-flash .fl-aviso { display: block; margin-top: 2px; font-size: 11.5px; color: var(--danger); }
+:is(.tbl-flash, .tbl-desp) .fl-aviso { display: block; margin-top: 2px; font-size: 11.5px; color: var(--danger); }
 /* O select ocupa a coluna inteira: em largura automatica ele encostava na borda
    do modal e o rotulo saia cortado ("Passagem de O..."). */
 .tbl-flash .fl-cat {
@@ -1970,6 +1970,7 @@ tr.via-fam-linha td.num { padding-left: 0; }
 
 /* Viáticos: prazo de comprovação (3 dias úteis) — mensagem sob o status e botão de liberar */
 .via-prazo { display: block; margin-top: 5px; font-size: 11.5px; line-height: 1.35; font-weight: 500; }
+.via-prazo-sub { display: block; }
 .via-prazo.ok { color: var(--muted); }
 .via-prazo.aviso { color: var(--warn); font-weight: 600; }
 .via-prazo.atraso { color: var(--danger); font-weight: 600; }
@@ -2209,6 +2210,13 @@ tr.sup-tam-det > td { padding: 0 16px 14px !important; background: color-mix(in 
 .tbl-fpdf td:nth-child(2) { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tbl-fpdf td.num { font-variant-numeric: tabular-nums; }
 .tbl-fpdf .fl-cat { max-width: 100%; }
+/* Janela estreita: as colunas fixas somavam a largura toda e o estabelecimento ficava com uma letra por linha. */
+@media (max-width: 1180px) {
+  .tbl-fpdf col.c-id { width: 92px; } .tbl-fpdf col.c-dt { width: 96px; } .tbl-fpdf col.c-vl { width: 104px; }
+  .tbl-fpdf col.c-ct { width: 156px; } .tbl-fpdf col.c-st { width: 158px; } .tbl-fpdf col.c-cp { width: 64px; } .tbl-fpdf col.c-im { width: 78px; }
+  .modal .tbl-fpdf :is(th, td) { padding-left: 8px; padding-right: 8px; } .tbl-fpdf th { white-space: normal; }
+}
+@media (max-width: 980px) { .tbl-fpdf { min-width: 940px; } .tbl-flash:not(.tbl-fpdf) { min-width: 640px; } }
 
 /* Orçamento: detalhamento (sub-categorias) de uma linha */
 .orc-grid tr.orc-subrow td { font-size: 12px; color: var(--muted); }

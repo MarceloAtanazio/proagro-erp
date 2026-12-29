@@ -64,11 +64,12 @@
         <h1 class="nd-hero-titulo">${page.title}</h1>
         ${DESCRICAO[hash] ? `<p class="nd-hero-sub">${DESCRICAO[hash]}</p>` : ''}
       </div>
-      <div class="nd-hero-chips"></div>`;
+      <div class="nd-hero-lado"><div class="nd-hero-chips"></div><div class="nd-hero-acoes"></div></div>`;
     const chipsEl = hero.querySelector('.nd-hero-chips');
     const montarChips = () => { const m = contarLinhas(c); let h = m != null ? '<span class="nd-chip">' + textoEtiqueta(hash, m) + '</span>' : ''; if (EXTRA[hash]) EXTRA[hash](c).forEach(x => { h += '<span class="nd-chip ' + x.cls + '">' + x.t + '</span>'; }); chipsEl.innerHTML = h; };
     montarChips();
     c.insertBefore(hero, c.firstChild);
+    arrumarBarra(c, hero);
     // a etiqueta acompanha a tabela quando ela é redesenhada (filtros, busca)
     if (observaTabela) { observaTabela.disconnect(); observaTabela = null; }
     const tabela = c.querySelector('.table-wrap table');
@@ -76,6 +77,27 @@
       observaTabela = new MutationObserver(montarChips);
       observaTabela.observe(tabela, { childList: true });
     }
+  }
+
+  // Barra de filtros só com filtros: os botões do fim dela (Exportar, + Novo…) sobem para o cabeçalho, sempre no mesmo lugar, e a lista começa mais
+  // alto. "Limpar filtros" só aparece quando há filtro. No celular os campos ficam atrás do botão "Filtros", que mostra quantos estão em uso.
+  // Os botões são MOVIDOS (não copiados): continuam com o id e o clique que app.js deu a eles, e com o bloqueio de quem só tem leitura.
+  function arrumarBarra(c, hero) {
+    const tb = c.querySelector(':scope > .toolbar'); if (!tb) return;
+    const sp = tb.querySelector(':scope > .spacer'), acoes = hero.querySelector('.nd-hero-acoes');
+    if (sp) { while (sp.nextElementSibling) acoes.appendChild(sp.nextElementSibling); sp.remove(); }
+    const busca = tb.querySelector('input[type="search"]');
+    const campos = [...tb.querySelectorAll('select, input[type="date"]')].filter(x => x.style.display !== 'none' && !(x.id === 'f-status' && tb.querySelector('.nd-tabs')));
+    if (!campos.length || !tb.querySelector('#btn-clear')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn nd-filtros-btn'; b.setAttribute('aria-expanded', 'false');
+    b.onclick = () => b.setAttribute('aria-expanded', String(tb.classList.toggle('nd-filtros-abertos')));
+    if (busca) busca.after(b); else tb.insertBefore(b, tb.firstChild);
+    const conta = () => {
+      const n = campos.filter(x => x.value).length;
+      b.innerHTML = 'Filtros' + (n ? '<b>' + n + '</b>' : ''); b.setAttribute('aria-label', n ? 'Filtros, ' + n + ' em uso' : 'Filtros');
+      tb.classList.toggle('nd-sem-filtro', !n && !(busca && busca.value));
+    };
+    ['input', 'change'].forEach(ev => tb.addEventListener(ev, conta)); tb.addEventListener('click', () => setTimeout(conta, 0)); conta();
   }
 
   function aplicar(hash) {

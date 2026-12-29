@@ -8242,7 +8242,7 @@ async function renderViaticos() {
       ${READONLY ? '' : `<button class="btn" id="btn-config">Configurações</button>
       <button class="btn primary" id="btn-new">+ Nova solicitação</button>`}
     </div>
-    <div class="table-wrap"><table id="tbl"></table></div>`;
+    <div class="table-wrap"><table id="tbl" class="tbl-via"></table></div>`;
 
   if ($('#btn-solicitar-viagem')) $('#btn-solicitar-viagem').onclick = () => {
     const atras = meuColaborador ? sols.filter(x => x.colaborador_id === meuColaborador.id && viaRaizDe(x) === x.id && x.comprov_bloqueada) : [];
@@ -8295,9 +8295,10 @@ async function renderViaticos() {
     const idsFiltrados = new Set(filtered.map(x => x.id));
     const aninhada = x => viaRaizDe(x) !== x.id && idsFiltrados.has(viaRaizDe(x));
     const topo = filtered.filter(x => !aninhada(x));
+    const acaoVia = (s, fechada) => fechada ? 'Ver' : s.status === 'em_approvals' ? 'Ver detalhes' : 'Comprovar';   // ainda em aprovação não há o que comprovar
     const acoesHtml = (s, fechada) => `<td class="actions via-acoes">${READONLY
         ? `<button class="btn-ic ok" data-view="${s.id}" title="Ver detalhes" aria-label="Ver detalhes">👁</button>`
-        : `<button class="btn-ic ok" data-view="${s.id}" title="${fechada ? 'Ver' : 'Comprovar'}" aria-label="${fechada ? 'Ver' : 'Comprovar'}">${fechada ? '👁' : '✓'}</button>
+        : `<button class="btn-ic ok" data-view="${s.id}" title="${acaoVia(s, fechada)}" aria-label="${acaoVia(s, fechada)}">${acaoVia(s, fechada) === 'Comprovar' ? '✓' : '👁'}</button>
         ${s.comprov_bloqueada && !fechada ? `<button class="btn-ic" data-liberar="${s.id}" ${USER.role === 'admin' ? '' : 'disabled'} title="${USER.role === 'admin' ? 'Liberar o colaborador apesar do atraso (pede a justificativa): ele volta a poder solicitar e receber repasse' : 'Só o administrador pode liberar o bloqueio por comprovação em atraso'}" aria-label="Liberar bloqueio">🔓</button>` : ''}
         <button class="btn-ic" data-transf="${s.id}" title="Transferência: confere as ocorrências anteriores e registra o valor a transferir no Flash" aria-label="Transferência">⇄</button>
         <button class="btn-ic" data-edit="${s.id}" title="Editar" aria-label="Editar">✎</button>`}
@@ -8332,7 +8333,7 @@ async function renderViaticos() {
           <td><span class="via-fam-seta-filho" aria-hidden="true">↪</span> <strong>OT ${esc(s.ordem_trabalho || s.id)}</strong><br><small ${cor}>${esc(rotuloCompl(s))}</small></td>
           <td></td>
           <td><small ${cor} ${destinosAttr}>${destinosTxt}</small></td>
-          <td>${brDate(s.data_inicio)} – ${brDate(s.data_fim)}</td>
+          <td class="via-periodo" title="${brDate(s.data_inicio)} a ${brDate(s.data_fim)}">${viaPeriodoCurto(s.data_inicio, s.data_fim)}</td>
           <td class="num">${brl(viaTotalSolicitado(s))}</td>
           <td class="num">${brl(s.valor_liberado)}${!s.valor_liberado && viaTotalSolicitado(s) > 0 && s.status !== 'cancelada' ? '<br><small ' + cor + '>a transferir</small>' : ''}</td>
           <td class="num"><small ${cor}>na comprovação da OT ${esc((raizObj && (raizObj.ordem_trabalho || raizObj.id)) || '')}</small></td>
@@ -8343,12 +8344,12 @@ async function renderViaticos() {
       const chip = filhos.length
         ? `<br><button type="button" class="via-fam-chip" data-fam="${s.id}" aria-expanded="${aberta}" title="${aberta ? 'Recolher' : 'Ver'} as complementares desta OT">↪ ${filhos.length} complementar${filhos.length > 1 ? 'es' : ''} <span aria-hidden="true">${aberta ? '▴' : '▾'}</span></button>` : '';
       return `<tr class="${filhos.length ? 'via-fam-raiz ' : ''}${viaClasseLinha(s)}">
-          <td><strong>${esc(s.colaborador_name)}</strong>${s.colaborador_cargo ? `<br><small ${cor}>${esc(s.colaborador_cargo)}</small>` : ''}</td>
+          <td><strong>${esc(s.colaborador_name)}</strong>${s.colaborador_cargo ? `<br><small ${cor}>${esc(s.colaborador_cargo)}<span class="via-tier-junto"> · Tier ${s.tier}</span></small>` : `<span class="via-tier-junto"><br><small ${cor}>Tier ${s.tier}</small></span>`}</td>
           <td>${s.tier}</td>
-          <td>${LOCAL_LABEL[s.categoria_local]}${s.ordem_trabalho ? `<br><small ${cor}>OT ${esc(s.ordem_trabalho)}</small>` : ''}
+          <td>${LOCAL_LABEL[s.categoria_local]}${s.ordem_trabalho ? `<br class="via-ot-br"> <small ${cor} class="via-ot">OT ${esc(s.ordem_trabalho)}</small>` : ''}
             ${destinosTxt ? `<br><small ${cor} ${destinosAttr}>${destinosTxt}</small>` : ''}
             ${o.soltaDe ? `<br><small ${cor}>↪ complementar da OT ${esc((raizObj && (raizObj.ordem_trabalho || raizObj.id)) || '')}</small>` : ''}${chip}</td>
-          <td>${brDate((tot && tot.inicio) || s.data_inicio)} – ${brDate((tot && tot.fim) || s.data_fim)}${vencida ? '<br><small style="color:#B23A2F">Flash expirado</small>' : ''}</td>
+          <td class="via-periodo" title="${brDate((tot && tot.inicio) || s.data_inicio)} a ${brDate((tot && tot.fim) || s.data_fim)}">${viaPeriodoCurto((tot && tot.inicio) || s.data_inicio, (tot && tot.fim) || s.data_fim)}${vencida ? '<br><small style="color:#B23A2F">Flash expirado</small>' : ''}</td>
           <td class="num">${brl(solic)}${filhos.length ? `<br><small ${cor}>OT + ${filhos.length} compl.</small>` : ''}</td>
           <td class="num">${brl(lib)}${!lib && solic > 0 ? `<br><small ${cor}>a transferir</small>` : ''}</td>
           <td class="num">${brl(comp)}${s.anexos_count ? ` <small ${cor}>(📎${s.anexos_count})</small>` : ''}</td>
@@ -8779,8 +8780,15 @@ function viaPrazoInfo(s) {
   return { cls: d <= 1 ? 'aviso' : 'ok', txt: d === 1 ? 'Falta 1 dia para comprovar' : `Faltam ${d} dias para comprovar` };
 }
 function viaPrazoHtml(s) {
-  const p = viaPrazoInfo(s);
-  return p ? `<small class="via-prazo ${p.cls}" title="Prazo: 3 dias úteis após o fim da viagem (até ${brDate(s.comprov_prazo)})${s.comprov_liberada_motivo ? ' · Justificativa: ' + esc(s.comprov_liberada_motivo) : ''}">${esc(p.txt)}${p.sub ? `<br>${esc(p.sub)}` : ''}</small>` : '';
+  const p = viaPrazoInfo(s), bloq = p && p.cls === 'atraso' && s.comprov_bloqueada;   // na lista, só "bloqueado"; o que isso impede vai na dica
+  return p ? `<small class="via-prazo ${p.cls}" title="Prazo: 3 dias úteis após o fim da viagem (até ${brDate(s.comprov_prazo)})${bloq ? ' · Bloqueado: sem nova solicitação nem repasse até comprovar' : ''}${s.comprov_liberada_motivo ? ' · Justificativa: ' + esc(s.comprov_liberada_motivo) : ''}">${esc(p.txt)}${bloq || p.sub ? `<span class="via-prazo-sub">${bloq ? '🔒 bloqueado' : esc(p.sub)}</span>` : ''}</small>` : '';
+}
+// Período numa linha só: "04 a 08/01/2027"; em meses diferentes, "28/10 a 03/11/2026"; na virada do ano, "28/12/26 a 04/01/27".
+function viaPeriodoCurto(ini, fim) {
+  const a = brDate(ini), b = brDate(fim); if (!fim || a === b) return a;
+  const [da, ma, ya] = a.split('/'), [db, mb, yb] = b.split('/');
+  if (ya !== yb) return `${da}/${ma}/${String(ya).slice(2)} a ${db}/${mb}/${String(yb).slice(2)}`;
+  return `${ma === mb ? da : da + '/' + ma} a ${b}`;
 }
 function viaAtrasoQtd(sols) {   // OTs de origem aguardando comprovação já vencidas (bloqueadas = ainda sem liberação)
   const r = (sols || []).filter(x => viaRaizDe(x) === x.id && x.status === 'aguardando_comprovacao' && x.comprov_atraso > 0);
@@ -8947,7 +8955,7 @@ async function viewSolicitacao(id) {
     <h4 style="margin:18px 0 6px">Despesas reprovadas no Flash <span class="badge late">${brl(totRepr)}</span></h4>
     <p class="hint" style="margin:0 0 8px">Não entram no comprovado: o colaborador usou o valor: ele saiu da conta do Flash, não volta ao saldo e é descontado na próxima OT dele.
       ${finalizada && !s.pendencia_resolvida && Number(s.valor_pendencia) > 0 ? `<strong>Pendência a descontar na próxima OT: ${brl(s.valor_pendencia)}.</strong>` : ''}</p>
-    <div class="table-wrap"><table>
+    <div class="table-wrap"><table class="tbl-desp tbl-repr">
       <thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><th class="actions"></th></tr></thead>
       <tbody>${reprovadasFlash.map(r => `<tr><td>${brDate(r.data)}</td><td>${esc(r.descricao || '—')}</td><td class="num">${brl(r.valor)}</td>
         <td class="actions">${somenteLeitura ? '' : `<button class="btn sm danger-ghost" data-delrepr="${r.id}" type="button">Excluir</button>`}</td></tr>`).join('')}</tbody>
@@ -9031,7 +9039,7 @@ async function viewSolicitacao(id) {
     : esc(s.destino || '—');
   const infoOT = `
     <div class="card" style="margin-bottom:14px; padding:14px 16px; background:var(--verde-050,#EAF5EC); border-color:#CDE5D6">
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px 20px; font-size:13px">
+      <div class="via-info-grade" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px 20px; font-size:13px">
         <div><small style="color:var(--muted)">Ordem de Trabalho</small><br><strong>${s.ordem_trabalho ? 'OT ' + esc(s.ordem_trabalho) : '—'}</strong></div>
         <div><small style="color:var(--muted)">Local / Tier</small><br><strong>${LOCAL_LABEL[s.categoria_local] || '—'} · Tier ${esc(s.tier || '—')}</strong></div>
         <div><small style="color:var(--muted)">Período${familia.length > 1 ? ' (todas as OTs)' : ''}</small><br><strong>${brDate(totaisFam.inicio || s.data_inicio)} – ${brDate(totaisFam.fim || s.data_fim)}</strong></div>
@@ -9122,7 +9130,7 @@ async function viewSolicitacao(id) {
       <button class="btn sm primary" id="via-prestacao-guardar" type="button">📄 Guardar o PDF</button></div>`
     : '<div style="margin-top:10px"><button class="btn sm" id="via-prestacao-pdf" type="button" title="PDF de prestação de contas do Flash que foi importado nesta comprovação">📄 PDF do Flash importado</button></div>'}
     ${!finalizada && !somenteLeitura && despesas.length && typeof viaComprovantesPasta === 'function' ? '<div style="margin-top:10px"><button class="btn sm" id="via-pasta-btn" type="button" title="Escolha a pasta com os comprovantes: o sistema lê cada um, sugere a despesa de cada e abre uma tela para conferir">📁 Anexar comprovantes da pasta</button></div>' : ''}
-    <div class="table-wrap" style="margin-top:10px"><table>
+    <div class="table-wrap" style="margin-top:10px"><table class="tbl-desp">
       <thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th class="actions">Ações</th></tr></thead>
       <tbody>${despesas.map(d => `<tr>
         <td>${brDate(d.data)}</td><td>${DESP_CAT_LABEL[d.categoria]}</td><td>${esc(d.descricao || '—')}${d.flash_exp_id ? `<small class="fl-aviso" style="color:var(--muted)">Flash ${esc(d.flash_exp_id)}${d.flash_status === 'Finalizada' ? ' · aprovada' : d.flash_status ? ' · ' + esc(d.flash_status.toLowerCase()) : ''}</small>` : ''}</td>

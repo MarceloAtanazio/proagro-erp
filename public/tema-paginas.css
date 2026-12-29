@@ -104,3 +104,23 @@ html[data-ui="novo"] .empty, html[data-ui="novo"] .rh-vazio { border-radius: 18p
 html[data-ui="novo"] .content .card > .empty, html[data-ui="novo"] .cfg-list > .empty { border: 1px dashed var(--line); background: color-mix(in srgb, var(--muted) 5%, transparent); }
 html[data-ui="novo"] .empty::before { content: '✦'; display: block; font-size: 20px; margin-bottom: 8px; opacity: .45; }
 html[data-ui="novo"] td .empty::before { display: none; }
+
+/* ---------- cabeçalho: contagem e botões da página, sempre no canto direito ---------- */
+.nd-hero-lado { display: flex; align-items: center; justify-content: flex-end; gap: 10px 14px; flex-wrap: wrap; }
+.nd-hero-acoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nd-hero-acoes:empty { display: none; }
+html[data-ui="novo"] .nd-hero-acoes .btn { border-radius: 999px; padding: 10px 18px; }
+@media (min-width: 981px) {
+  .nd-pagina-hero:has(.nd-hero-acoes > .btn) { flex-wrap: nowrap; }
+  .nd-pagina-hero:has(.nd-hero-acoes > .btn) .nd-pagina-hero-txt { min-width: 0; flex: 1 1 260px; }
+  .nd-pagina-hero .nd-hero-lado { flex: 0 1 auto; }
+}
+@media (min-width: 981px) and (max-width: 1500px) {
+  html[data-ui="novo"] .nd-hero-acoes .btn { padding: 9px 14px; font-size: 13px; }
+  html[data-ui="novo"] .nd-hero-acoes { flex-wrap: nowrap; }
+}
+/* um botão verde por tela: com dois principais, o verde fica no último (criar) e o outro vira secundário */
+html[data-ui="novo"] .nd-hero-acoes .btn.primary:not(:last-child) { background: var(--card); color: var(--verde-700); border: 1px solid color-mix(in srgb, var(--verde-500) 45%, var(--line)); box-shadow: none; }
+
+/* ---------- abas do RH numa linha só em tela de notebook ---------- */
+@media (min-width: 981px) and (max-width: 1500px) { html[data-ui="novo"] .rh-aba { padding: 9px 12px; font-size: 13px; } }

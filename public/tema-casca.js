@@ -116,7 +116,31 @@
     else { let c = false; try { c = localStorage.getItem('proagro_sidebar_collapsed') === '1'; } catch (e) { /* ok */ } app.classList.toggle('side-collapsed', c); }
   }
   window.addEventListener('proagro:tema', aplicarLogoMenu);
-  const iniciar = () => { montarRail(); if (document.querySelector('.topbar')) montar(); };
+  // ---------- celular e janela estreita: o menu vira uma gaveta, aberta pelo botão do topo (estilo em tema-celular.css) ----------
+  const SVG_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>';
+  function montarGaveta() {
+    const app = document.getElementById('view-app'), topo = document.querySelector('.topbar'), side = document.querySelector('.sidebar');
+    if (!app || !topo || !side || topo.querySelector('.nd-menu-btn')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nd-menu-btn'; b.setAttribute('aria-label', 'Abrir o menu'); b.setAttribute('aria-expanded', 'false'); b.innerHTML = SVG_MENU;
+    topo.appendChild(b);   // no fim, para o título seguir como primeiro filho (regras do computador dependem disso); o CSS o mostra à esquerda
+    const fundo = document.createElement('div'); fundo.className = 'nd-menu-fundo'; app.appendChild(fundo);
+    // no celular o seletor Clássico/Novo não cabe no topo: fica no menu, nos dois visuais (tema.js cuida do clique e de marcar o ativo)
+    const vis = document.createElement('div'); vis.className = 'nd-menu-visual';
+    vis.innerHTML = '<span>Aparência</span><div class="tema-seg" role="group" aria-label="Aparência do sistema"><button type="button" data-ui-acao="classico">Clássico</button><button type="button" data-ui-acao="novo">Novo ✦</button></div>';
+    vis.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(!!window.ProagroTema && ProagroTema.ui === x.dataset.uiAcao)));
+    side.insertBefore(vis, side.querySelector('.userbox'));
+    const aberto = () => app.classList.contains('nd-menu-aberto');
+    const abre = on => {
+      if (on === aberto()) return;
+      app.classList.toggle('nd-menu-aberto', on); document.documentElement.classList.toggle('nd-trava', on); b.setAttribute('aria-expanded', String(on));
+      if (on) { const a = side.querySelector('.nav a.active') || side.querySelector('.nav a'); if (a) setTimeout(() => a.focus({ preventScroll: true }), 60); } else if (side.contains(document.activeElement)) b.focus();
+    };
+    b.onclick = () => abre(!aberto()); fundo.onclick = () => abre(false);
+    side.addEventListener('click', e => { if (e.target.closest('.nav a, .userbox button')) abre(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') abre(false); });
+    window.addEventListener('hashchange', () => abre(false)); window.addEventListener('proagro:tema', () => abre(false));
+  }
+  const iniciar = () => { montarRail(); montarGaveta(); if (document.querySelector('.topbar')) montar(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   window.addEventListener('load', iniciar);
   window.ProagroCmdk = { abrir, fechar };

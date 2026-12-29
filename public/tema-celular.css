@@ -1,0 +1,268 @@
+/* ============================================================
+   CELULAR, TABLET E JANELA ESTREITA — visual novo.
+   Até 980 px (onde não cabe o menu lateral): menu em gaveta, topo de
+   uma linha, indicadores numa faixa e listas em cartões.
+   Até 780 px: botão principal fixo embaixo, filtros recolhidos e
+   janelas ocupando a tela.
+   Só vale com <html data-ui="novo">. Carregado por último.
+   ============================================================ */
+.nd-menu-btn, .nd-menu-fundo, .nd-filtros-btn, .nd-menu-visual { display: none; }
+.nd-menu-visual { align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; border-top: 1px solid rgba(255,255,255,.08); font-size: 12.5px; color: rgba(255,255,255,.62); }
+.nd-menu-visual .tema-seg { display: inline-flex; background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.16); }
+.nd-menu-visual .tema-seg button { color: rgba(255,255,255,.78); }
+.nd-menu-visual .tema-seg button[aria-pressed="true"] { background: var(--verde-500); color: #fff; }
+@media (max-width: 720px) { .nd-menu-visual { display: flex; } }   /* no clássico, só onde o seletor do topo some */
+
+@media (max-width: 980px) {
+  /* ---------- topo: menu, título, busca e tema numa linha ---------- */
+  html[data-ui="novo"] .topbar { padding: 8px 14px; gap: 6px; min-height: 60px; }
+  html[data-ui="novo"] .topbar > div:first-child { flex: 1; min-width: 0; }
+  html[data-ui="novo"] .topbar h2 { font-size: 18px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-ui="novo"] .topbar .crumb, html[data-ui="novo"] #btn-logout-top, html[data-ui="novo"] .topbar .tema-seg { display: none; }
+  html[data-ui="novo"] .topbar-right { gap: 6px; }
+  html[data-ui="novo"] .nd-menu-btn, html[data-ui="novo"] .nd-cmdk-btn, html[data-ui="novo"] .topbar .tema-icone {
+    display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 14px; background: transparent; color: var(--ink-2); cursor: pointer;
+  }
+  html[data-ui="novo"] .nd-menu-btn { order: -1; margin-left: -8px; color: var(--ink); }
+  html[data-ui="novo"] .nd-menu-btn svg { width: 24px; height: 24px; }
+  html[data-ui="novo"] .nd-cmdk-btn svg, html[data-ui="novo"] .topbar .tema-icone svg { width: 20px; height: 20px; }
+  html[data-ui="novo"] .nd-cmdk-btn span, html[data-ui="novo"] .nd-cmdk-btn kbd { display: none; }
+  html[data-ui="novo"] :is(.nd-menu-btn, .nd-cmdk-btn, .topbar .tema-icone):is(:hover, :active) { background: color-mix(in srgb, var(--muted) 12%, transparent); box-shadow: none; }
+
+  /* ---------- menu em gaveta ---------- */
+  html.nd-trava { overflow: hidden; }
+  html[data-ui="novo"] .app.visible .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: min(84vw, 312px); height: auto; z-index: 46; border-radius: 0 26px 26px 0; overflow: hidden;
+    transform: translateX(-104%); visibility: hidden; transition: transform .28s var(--curva), visibility 0s linear .28s; box-shadow: none;
+  }
+  html[data-ui="novo"] .app.visible.nd-menu-aberto .sidebar { transform: none; visibility: visible; transition: transform .28s var(--curva); box-shadow: 0 0 60px rgba(0,0,0,.45); }
+  html[data-ui="novo"] .nd-menu-fundo { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(7,24,16,.5); opacity: 0; pointer-events: none; transition: opacity .28s; }
+  html[data-ui="novo"] .nd-menu-aberto .nd-menu-fundo { opacity: 1; pointer-events: auto; }
+  html[data-ui="novo"] .app.visible .sidebar .brand { padding: 20px 20px 16px; }
+  html[data-ui="novo"] .app.visible .sidebar .brand > div { display: none; }
+  html[data-ui="novo"] .app.visible .sidebar .brand > img { height: 34px; }
+  html[data-ui="novo"] .app.visible .sidebar .nav { display: block; padding: 10px 12px; overscroll-behavior: contain; }
+  html[data-ui="novo"] .app.visible .sidebar .nav a { padding: 12px 14px; gap: 14px; font-size: 15px; border-radius: 14px; }
+  html[data-ui="novo"] .app.visible .sidebar .nav a svg { width: 20px; height: 20px; }
+  html[data-ui="novo"] .nd-menu-visual { display: flex; }
+  html[data-ui="novo"] .app.visible .sidebar .userbox { padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); }
+  html[data-ui="novo"] .app.visible .sidebar .userbox button { padding: 10px 16px; border-radius: 12px; font-size: 13px; }
+
+  html[data-ui="novo"] .content { padding: 18px 16px 72px; }
+  /* o título já está no topo: do cabeçalho da página ficam a contagem e os botões */
+  html[data-ui="novo"] .nd-pagina-hero-txt { display: none; }
+  html[data-ui="novo"] .nd-pagina-hero { margin-bottom: 14px; }
+  html[data-ui="novo"] .nd-pagina-hero:not(:has(.nd-chip, .btn)) { display: none; }
+  html[data-ui="novo"] .nd-hero-lado { flex: 1; justify-content: space-between; }
+
+  /* ---------- abas numa linha, deslizando de lado ---------- */
+  html[data-ui="novo"] :is(.nd-tabs, .rh-abas) { flex: 1 1 100%; width: auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-radius: 18px; }
+  html[data-ui="novo"] :is(.nd-tabs, .rh-abas) > button { flex-shrink: 0; min-height: 40px; white-space: nowrap; }
+  html[data-ui="novo"] .sup-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  html[data-ui="novo"] .sup-tab { flex-shrink: 0; white-space: nowrap; }
+  html[data-ui="novo"] .toolbar > .nd-via-abas { margin: 0; gap: 0; }
+  html[data-ui="novo"] .toolbar > .nd-via-abas .nd-via-abas-dica { display: none; }
+
+  /* ---------- indicadores: uma faixa que desliza de lado, para a lista começar mais alto ---------- */
+  html[data-ui="novo"] .nd-via-kpis { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 4px; }
+  html[data-ui="novo"] :is(.nd-resumo, .nd-via-grade) { display: flex; gap: 10px; min-width: 0; margin: 0 -16px; padding: 2px 16px 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  html[data-ui="novo"] :is(.nd-resumo, .nd-via-grade) .nd-kpi { flex: 1 0 150px; scroll-snap-align: start; scroll-margin-left: 16px; padding: 13px 14px 12px; border-radius: 16px; }
+  html[data-ui="novo"] :is(.nd-resumo, .nd-via-grade) .nd-kpi-label { min-height: 2.6em; font-size: 10.5px; letter-spacing: .05em; line-height: 1.3; }
+  html[data-ui="novo"] :is(.nd-resumo, .nd-via-grade) .nd-kpi-valor { font-size: 19px; margin-top: 5px; }
+  html[data-ui="novo"] .nd-via-ic { display: none; }
+  html[data-ui="novo"] .nd-via-hero { padding: 16px; }
+  html[data-ui="novo"] .nd-via-hero .nd-saldo-valor { margin-top: 6px; }
+  html[data-ui="novo"] .nd-via-hero .nd-via-medidor { margin: 10px 0 8px; }
+
+  /* ---------- listas em cartões: base (duas colunas no tablet) ---------- */
+  html[data-ui="novo"] .content > .table-wrap:has(> :is(.tbl-via, .tbl-fin)) { overflow: visible; padding: 0; }
+  html[data-ui="novo"] .content > .table-wrap > :is(.tbl-via, .tbl-fin) { display: block; min-width: 0; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) > tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 10px; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) > tbody > tr {
+    display: grid; align-content: start; column-gap: 12px; padding: 14px 16px 12px; border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 18px; background: var(--card); box-shadow: var(--shadow);
+  }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) > tbody > tr:hover { background: var(--card); }
+  /* a célula perde a moldura de linha de tabela: quem tem moldura agora é o cartão */
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) > tbody > tr > td { display: block; }
+  html[data-ui="novo"] .content > .table-wrap > :is(.tbl-via, .tbl-fin) > tbody > tr > td { min-width: 0; width: auto; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; text-align: left; position: static; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) > tbody > tr:has(> td[colspan]) { grid-column: 1 / -1; border-left-width: 1px; }
+  html[data-ui="novo"] .content > .table-wrap > :is(.tbl-via, .tbl-fin) > tbody > tr > td[colspan] { grid-area: auto; grid-column: 1 / -1; text-align: center; }
+  html[data-ui="novo"] .content > .table-wrap > :is(.tbl-via, .tbl-fin) > tbody > tr > td.actions { grid-area: acoes; align-self: end; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; padding-top: 12px !important; border-top: 1px solid var(--line) !important; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions .btn-ic, html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions .btn-ic.exc { width: 42px; height: 42px; margin: 0; border-radius: 14px; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions .btn-ic::before { width: 19px; height: 19px; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions .btn-ic-vazio { display: none; }
+  /* a ação principal ocupa o espaço que sobra e diz o nome */
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions .btn-ic.ok { flex: 1 1 100px; width: auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions .btn-ic.ok::after { content: attr(aria-label); font-size: 13.5px; font-weight: 700; }
+  html[data-ui="novo"] :is(.tbl-via, .tbl-fin) td.actions:has(> .btn-ic:nth-of-type(6)) > .btn-ic.ok, html[data-ui="novo"] .tbl-via .via-fam-filho td.actions:has(> .btn-ic:nth-of-type(5)) > .btn-ic.ok { flex-basis: 100%; }   /* não cabe tudo numa linha: a ação principal em cima, os ícones embaixo */
+  html[data-ui="novo"] .tbl-fin td.actions .btn-ic.ok[aria-label="Registrar recebimento"]::after { content: 'Receber'; }
+
+  /* ---------- Viáticos: 1 pessoa · 2 tier · 3 local · 4 período · 5 a 7 valores · 8 status · 9 ações ---------- */
+  html[data-ui="novo"] .tbl-via > tbody > tr { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto 1fr; grid-template-areas: "status status periodo" "quem quem quem" "local local local" "v1 v2 v3" "acoes acoes acoes"; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(1) { grid-area: quem; margin-top: 10px; font-size: 15px; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(1) br { display: none; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(1) small { display: block; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(2) { display: none; }
+  /* "Interior · OT 42 · Maringá/PR" corrido, em vez de um por linha */
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(3) { grid-area: local; display: flex; flex-wrap: wrap; align-items: baseline; margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(3) br { display: none; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(3) small { display: inline; max-width: 100%; font-size: 13px; white-space: normal; }
+  html[data-ui="novo"] .tbl-via > tbody > tr:not(.via-fam-filho) > td:nth-child(3) small::before { content: '·'; margin: 0 6px; }
+  html[data-ui="novo"] .tbl-via .via-prazo { max-width: 200px; }
+  html[data-ui="novo"] .tbl-via .via-fam-chip { margin: 8px 0 0; padding: 7px 13px; font-size: 12.5px; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(3) .via-fam-chip { flex-basis: auto; margin-right: auto; }
+  html[data-ui="novo"] .content > .table-wrap > .tbl-via > tbody > tr > td:nth-child(4) { grid-area: periodo; justify-self: end; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(8) { grid-area: status; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td.num { margin-top: 12px; font-size: 13.5px; font-weight: 700; letter-spacing: -.02em; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td.num, html[data-ui="novo"] .tbl-via > tbody > tr > td.num small { white-space: normal; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td.num small { display: block; font-weight: 500; letter-spacing: 0; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td.num br { display: none; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td.num::before { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-bottom: 1px; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(5) { grid-area: v1; } html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(5)::before { content: 'Solicitado'; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(6) { grid-area: v2; } html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(6)::before { content: 'Liberado'; }
+  html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(7) { grid-area: v3; } html[data-ui="novo"] .tbl-via > tbody > tr > td:nth-child(7)::before { content: 'Comprovado'; }
+  html[data-ui="novo"] .via-tier-junto { display: inline; }
+  html[data-ui="novo"] .tbl-via > tbody > tr.via-aberta { border-left-color: var(--azul-700); }
+  html[data-ui="novo"] .tbl-via > tbody > tr.via-diverg { border-left-color: #D9A62B; }
+  html[data-ui="novo"] .tbl-via > tbody > tr:is(.via-fechada, .via-cancelada) { background: color-mix(in srgb, var(--muted) 7%, var(--card)); box-shadow: none; }
+  html[data-ui="novo"] .tbl-via > tbody > tr.via-fam-filho { margin-left: 18px; }
+
+  /* ---------- Contas a Pagar e a Receber: 1 marcar · 2 vencimento · 3 descrição · 4 parte · 5 forma/documento · 6 valor · 7 status · … ---------- */
+  html[data-ui="novo"] .tbl-fin > tbody > tr { grid-template-columns: 26px minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto 1fr; grid-template-areas: "marca parte valor" ". descr status" ". venc forma" ". aprov conc" "acoes acoes acoes"; row-gap: 3px; align-items: start; }
+  html[data-ui="novo"] .tbl-fin > tbody > tr > td:nth-child(1) { grid-area: marca; }
+  html[data-ui="novo"] .tbl-fin .nd-sel-wrap { padding: 2px 8px 10px 0; } html[data-ui="novo"] .tbl-fin .nd-sel-wrap small { display: none; }
+  html[data-ui="novo"] .nd-fin input[type="checkbox"].nd-sel { width: 20px; height: 20px; }
+  html[data-ui="novo"] .tbl-fin > tbody > tr > td:nth-child(2) { grid-area: venc; font-size: 13px; margin-top: 4px; }
+  html[data-ui="novo"] .tbl-fin .nd-rel { display: inline; margin-left: 6px; }
+  html[data-ui="novo"] .tbl-fin > tbody > tr > td:nth-child(3) { grid-area: descr; font-size: 13px; color: var(--ink-2); }
+  html[data-ui="novo"] .tbl-fin > tbody > tr > td:nth-child(4) { grid-area: parte; font-size: 15px; font-weight: 700; color: var(--ink); }
+  html[data-ui="novo"] .content > .table-wrap > .tbl-fin > tbody > tr > td:nth-child(5) { grid-area: forma; font-size: 12.5px; color: var(--muted); margin-top: 4px; text-align: right; }
+  html[data-ui="novo"] .content > .table-wrap > .tbl-fin > tbody > tr > td:nth-child(6) { grid-area: valor; text-align: right; }
+  html[data-ui="novo"] .content > .table-wrap > .tbl-fin > tbody > tr > td:nth-child(7) { grid-area: status; text-align: right; }
+  /* aprovação e conciliação aparecem com nome quando há o que dizer; o traço de "não se aplica" fica de fora */
+  html[data-ui="novo"] .tbl-fin > tbody > tr > td.c-aprov-cell { grid-area: aprov; }
+  html[data-ui="novo"] .content > .table-wrap > .tbl-fin > tbody > tr > td.c-conc-cell { grid-area: conc; text-align: right; font-size: 12.5px; padding-top: 6px !important; }
+  html[data-ui="novo"] .tbl-fin > tbody > tr > td:is(.c-aprov-cell, .c-conc-cell):has(.conc-na) { display: none; }
+  html[data-ui="novo"] .tbl-fin .aprov-btn { margin-top: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; }
+  html[data-ui="novo"] .tbl-fin .aprov-btn.conc-sim::after { content: ' Aprovação anexada'; } html[data-ui="novo"] .tbl-fin .aprov-btn.conc-nao::after { content: ' Sem aprovação'; }
+  html[data-ui="novo"] .tbl-fin .c-conc-cell .conc-sim::after { content: ' Conciliado'; } html[data-ui="novo"] .tbl-fin .c-conc-cell .conc-nao::after { content: ' Não conciliado'; }
+  html[data-ui="novo"] .tbl-fin > tbody > tr.nd-atrasada { border-left-color: var(--danger); }
+  html[data-ui="novo"] .tbl-fin > tbody > tr.nd-aberta { border-left-color: var(--azul-700); }
+  html[data-ui="novo"] .tbl-fin > tbody > tr.nd-feita { border-left-color: var(--verde-500); }
+  html[data-ui="novo"] .tbl-fin > tbody > tr.nd-marcada { background: color-mix(in srgb, var(--verde-500) 9%, var(--card)); border-color: color-mix(in srgb, var(--verde-500) 45%, var(--line)); }
+
+  /* ---------- despesas dentro das janelas (viagem, PDF e Excel do Flash): cada uma vira um bloco, com o valor sempre à vista ---------- */
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash), html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > tbody { display: block; width: auto; min-width: 0; }
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > :is(thead, colgroup) { display: none; }
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > tbody > tr { display: grid; column-gap: 10px; row-gap: 3px; align-items: start; padding: 13px 14px; border-bottom: 1px solid var(--line); }
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > tbody > tr:last-child { border-bottom: 0; }
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > tbody > tr > td { display: block; padding: 0; border: 0; white-space: normal; text-align: left; font-size: 13px; color: var(--ink-2); }
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > tbody > tr > td.num { grid-area: valor; text-align: right; white-space: nowrap; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+  html[data-ui="novo"] .modal :is(.tbl-desp, .tbl-flash) > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  /* da viagem: 1 data · 2 categoria · 3 descrição · 4 valor · 5 ações (reprovadas: 1 data · 2 descrição · 3 valor · 4 ações) */
+  html[data-ui="novo"] .modal .tbl-desp > tbody > tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "titulo valor" "descr acoes" "data acoes"; }
+  html[data-ui="novo"] .modal .tbl-desp > tbody > tr:has(> .actions > .btn:nth-of-type(2)) { grid-template-areas: "titulo valor" "descr descr" "data data" "acoes acoes"; }
+  html[data-ui="novo"] .modal .tbl-desp.tbl-repr > tbody > tr { grid-template-areas: "titulo valor" "data acoes"; }
+  html[data-ui="novo"] .modal .tbl-desp > tbody > tr > td:nth-child(1) { grid-area: data; }
+  html[data-ui="novo"] .modal .tbl-desp > tbody > tr > td:nth-child(2) { grid-area: titulo; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+  html[data-ui="novo"] .modal .tbl-desp:not(.tbl-repr) > tbody > tr > td:nth-child(3) { grid-area: descr; overflow-wrap: anywhere; }
+  html[data-ui="novo"] .modal .tbl-desp > tbody > tr > td.actions { grid-area: acoes; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  html[data-ui="novo"] .modal .tbl-desp > tbody > tr > td.actions .btn { min-height: 40px; margin: 4px 0 0; }
+  /* do Excel do Flash: 1 data · 2 descrição · 3 valor · 4 categoria · 5 incluir */
+  html[data-ui="novo"] .modal .tbl-flash > tbody > tr { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "inc titulo valor" ". data data" ". cat cat"; }
+  html[data-ui="novo"] .modal .tbl-flash > tbody > tr > td.c-inc { grid-area: inc; }
+  html[data-ui="novo"] .modal .tbl-flash > tbody > tr > td.c-inc input { width: 21px; height: 21px; margin: 0; accent-color: var(--verde-700); }
+  html[data-ui="novo"] .modal .tbl-flash > tbody > tr > td:has(> .fl-cat) { grid-area: cat; }
+  html[data-ui="novo"] .modal .tbl-flash .fl-cat { min-height: 44px; margin-top: 6px; }
+  html[data-ui="novo"] .modal .tbl-flash:not(.tbl-fpdf) > tbody > tr > td:nth-child(1) { grid-area: data; }
+  html[data-ui="novo"] .modal .tbl-flash:not(.tbl-fpdf) > tbody > tr > td:nth-child(2), html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr > td:nth-child(3) { grid-area: titulo; font-size: 14.5px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  html[data-ui="novo"] .modal .tbl-flash .fl-aviso { font-weight: 500; }
+  /* do PDF do Flash: 1 número · 2 data · 3 estabelecimento · 4 valor · 5 categoria · 6 situação · 7 página · 8 importar */
+  html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr { grid-template-columns: 24px auto auto minmax(0, 1fr) auto; grid-template-areas: "inc titulo titulo titulo valor" ". data id pag pag" ". sit sit sit sit" ". cat cat cat cat"; }
+  html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr > td:nth-child(1) { grid-area: id; }
+  html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr > td:nth-child(2) { grid-area: data; }
+  html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr > td:nth-child(6) { grid-area: sit; }
+  html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr > td.num:nth-child(7) { grid-area: pag; text-align: left; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+  html[data-ui="novo"] .modal .tbl-fpdf > tbody > tr > td.num:nth-child(7)::before { content: 'pág. '; }
+}
+
+@media (max-width: 780px) {
+  html[data-ui="novo"] .modal.modal-xwide:has(.tbl-fpdf) { width: 100%; max-width: none; }
+  /* campo com letra menor que 16 px faz o iPhone ampliar a página ao tocar */
+  html[data-ui="novo"] :is(.content, .modal, .login-card, .nd-cmdk) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font-size: 16px; }
+
+  /* ---------- botão principal da página: fixo embaixo, ao alcance do polegar ---------- */
+  html[data-ui="novo"] .nd-pagina-hero { animation: none; }   /* animação com transform prenderia o botão fixo dentro do cabeçalho */
+  html[data-ui="novo"] .nd-hero-acoes > .btn.primary:last-child {
+    position: fixed; left: 16px; right: 16px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 28; justify-content: center; padding: 15px 20px; font-size: 16px; border-radius: 18px;
+    box-shadow: 0 16px 34px -10px rgba(0,90,48,.75), inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  html[data-ui="novo"] .nd-hero-acoes > .btn.primary:last-child:hover { transform: none; }
+  html[data-ui="novo"] .content:has(.nd-hero-acoes > .btn.primary:last-child) { padding-bottom: 104px; }
+  html[data-ui="novo"] body:has(.nd-dock-sel) .nd-hero-acoes > .btn.primary:last-child { display: none; }   /* com linhas marcadas, o lugar é da barra de seleção */
+  html[data-ui="novo"] .nd-dock:not(.nd-dock-sel) { display: none; }
+  html[data-ui="novo"] .nd-hero-lado { flex-wrap: nowrap; gap: 8px; min-width: 0; }
+  html[data-ui="novo"] .nd-hero-acoes { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  html[data-ui="novo"] .nd-hero-acoes .btn { flex-shrink: 0; padding: 9px 13px; font-size: 13px; }
+  html[data-ui="novo"] body:has(.nd-hero-acoes > .btn.primary:last-child) .toast { bottom: calc(82px + env(safe-area-inset-bottom)); }
+  html[data-ui="novo"] .via-fila .via-fila-ic { display: none; }
+
+  /* ---------- pedido de viagem: as etapas numa linha, deslizando ---------- */
+  html[data-ui="novo"] .via-wiz-steps { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 16px; padding: 0 16px; }
+  html[data-ui="novo"] .via-wiz-step { flex-shrink: 0; padding: 7px 13px; }
+
+  /* ---------- filtros recolhidos ---------- */
+  html[data-ui="novo"] .content > .toolbar, html[data-ui="novo"] .toolbar-spaced { position: static; padding: 10px; gap: 8px; margin-bottom: 14px; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html[data-ui="novo"] .toolbar input[type="search"] { flex: 1 1 0; min-width: 0; width: auto; height: 46px; }
+  html[data-ui="novo"] .toolbar .nd-filtros-btn { display: inline-flex; height: 46px; gap: 8px; padding: 0 16px; border-radius: 999px; }
+  html[data-ui="novo"] .nd-filtros-btn b { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--verde-700); color: #fff; font-size: 11.5px; }
+  html[data-ui="novo"] .toolbar:has(.nd-filtros-btn):not(.nd-filtros-abertos) > :is(select, .date-range, #btn-clear) { display: none !important; }
+  html[data-ui="novo"] .toolbar.nd-filtros-abertos > select { flex: 1 1 100%; height: 46px; }
+  html[data-ui="novo"] .toolbar.nd-filtros-abertos > .date-range { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+  html[data-ui="novo"] .toolbar.nd-filtros-abertos > .date-range label { flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); font-size: 11.5px; color: var(--muted); }
+  html[data-ui="novo"] .toolbar.nd-filtros-abertos > .date-range input { width: 100%; min-width: 0; padding: 0; border: 0; }
+  html[data-ui="novo"] .toolbar.nd-filtros-abertos > #btn-clear { flex: 1 1 100%; justify-content: center; height: 44px; }
+  html[data-ui="novo"] .toolbar > .nd-via-abas { flex: 1 1 100%; }
+  html[data-ui="novo"] .toolbar > .nd-via-abas .nd-via-seg { width: 100%; }
+  html[data-ui="novo"] .toolbar > .nd-via-abas .nd-via-seg button { flex: 1; min-height: 40px; }
+
+  html[data-ui="novo"] .content .grid.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-ui="novo"] .content .grid.kpis .kpi { padding: 13px 14px; }
+  html[data-ui="novo"] .rh-painel-sec { padding: 16px 14px; }
+  html[data-ui="novo"] .rh-painel-sec .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-ui="novo"] .rh-painel-sec .kpi.nd-rh-k { padding: 14px 13px 12px; }
+  html[data-ui="novo"] .rh-painel-sec .nd-rh-ic { display: none; }   /* sem o ícone, o nome do indicador cabe inteiro */
+  html[data-ui="novo"] .rh-painel-sec .nd-rh-top { min-height: 28px; align-items: flex-start; }
+  html[data-ui="novo"] .rh-painel-sec .nd-rh-top .kpi-r { min-width: 0; font-size: 10.5px; letter-spacing: .04em; line-height: 1.3; }
+  html[data-ui="novo"] .rh-painel-sec .nd-rh-k .kpi-v { font-size: 22px; margin-top: 6px; }
+
+  /* ---------- Fluxo de Caixa e Orçado: filtros e avisos sem espremer o texto ---------- */
+  html[data-ui="novo"] #fluxo-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-ui="novo"] #fluxo-toolbar > span { display: none; }
+  html[data-ui="novo"] #fluxo-toolbar > :is(input, select) { width: 100%; min-width: 0; height: 46px; }
+  html[data-ui="novo"] #fluxo-toolbar > :is(#fx-cc, #fx-clear) { grid-column: 1 / -1; justify-content: center; }
+  html[data-ui="novo"] .nd-fx-alerta { flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 14px; }
+  html[data-ui="novo"] .nd-fx-alerta > div { flex: 1 1 200px; }
+  html[data-ui="novo"] .nd-fx-alerta > .btn { flex: 1 1 100%; justify-content: center; }
+  html[data-ui="novo"] .orc-bp-top { flex-wrap: wrap; row-gap: 8px; margin-bottom: 10px; }
+
+  /* ---------- janelas: ocupam a tela, com o rodapé sempre à vista ---------- */
+  html[data-ui="novo"] .modal-back { padding: 0; align-items: flex-end; }
+  html[data-ui="novo"] .modal { display: flex; flex-direction: column; max-width: none; max-height: 94vh; max-height: 94dvh; border-radius: 24px 24px 0 0; }
+  html[data-ui="novo"] .modal > .body { overflow-y: auto; padding: 16px; overscroll-behavior: contain; }
+  html[data-ui="novo"] .modal > header { padding: 14px 12px 14px 18px; gap: 10px; }
+  html[data-ui="novo"] .modal > header h3 { font-size: 15.5px; line-height: 1.35; }
+  html[data-ui="novo"] .modal > header .x-close { width: 44px; height: 44px; flex-shrink: 0; }
+  html[data-ui="novo"] .modal > footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  html[data-ui="novo"] .modal > footer .btn { min-height: 46px; flex: 1 1 auto; justify-content: center; }
+  html[data-ui="novo"] .modal .via-info-grade { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px 12px !important; }
+  html[data-ui="novo"] .modal .via-info-grade > div:has(> .badge) { grid-column: 1 / -1; }   /* a situação cabe numa linha */
+  html[data-ui="novo"] .modal .field-row { flex-wrap: wrap; }
+  html[data-ui="novo"] .modal .field-row > .field { flex: 1 1 130px; min-width: 0; }
+  html[data-ui="novo"] .modal .body .btn { max-width: 100%; white-space: normal; }
+  html[data-ui="novo"] .modal .grid.kpis { grid-template-columns: 1fr 1fr; gap: 8px; }
+  html[data-ui="novo"] .modal .grid.kpis .kpi { padding: 11px 13px; border-radius: 14px; }
+  html[data-ui="novo"] .modal .grid.kpis .kpi .label { font-size: 10px; letter-spacing: .04em; }
+  html[data-ui="novo"] .modal .grid.kpis .kpi .value { font-size: 17px; margin-top: 3px; }
+}

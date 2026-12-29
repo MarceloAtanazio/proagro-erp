@@ -86,7 +86,7 @@
     const barra = document.createElement('div'); barra.className = 'nd-via-abas';
     barra.innerHTML = `<div class="nd-seg nd-via-seg" role="tablist" aria-label="Visão"><button type="button" role="tab" data-aba="lista">Lista</button><button type="button" role="tab" data-aba="painel">Painel do período</button></div>
       <span class="nd-via-abas-dica" id="nd-via-dica"></span>`;
-    tb.parentNode.insertBefore(barra, tb);
+    tb.insertBefore(barra, tb.firstChild);
     barra.querySelectorAll('[data-aba]').forEach(b => { b.onclick = () => aba(b.dataset.aba); });
     const painel = document.createElement('section'); painel.id = 'nd-via-painel'; painel.className = 'nd-via-painel'; painel.hidden = true;
     const tw = $('.table-wrap', c); tw.parentNode.insertBefore(painel, tw);
@@ -303,7 +303,7 @@
 
   function aplica() {
     if (!novo()) return; const V = window.ProagroVia, c = $('#content');
-    if (!V || !c || !$('.toolbar #btn-export', c)) return;
+    if (!V || !c || !$('.tbl-via', c)) return;
     c.classList.add('nd-via-page'); indicadores(V); abas(); atualizaFiltro(V);
     clearTimeout(timer); timer = setTimeout(painelRender, 260);
   }
