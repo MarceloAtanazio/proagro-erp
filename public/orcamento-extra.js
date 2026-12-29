@@ -29,12 +29,13 @@
   // Projeção do ano no ritmo atual: a conta ÚNICA das telas e dos relatórios exportados. `porMes` = realizado de cada mês do ano.
   // A média usa só os meses já fechados, desde o primeiro com despesa: o mês em curso está pela metade e a derrubaria. O fechamento é o que já foi realizado,
   // mais o que falta ao mês em curso para chegar à média, mais a média em cada mês que ainda vem. Sem mês fechado com despesa não há ritmo para projetar (nulo).
+  // `de` e `ate` (posições, de janeiro = 0; `ate` fica de fora) dizem quais meses entraram na média.
   function projecaoDoAno(porMes, ano, hoje) {
     const nowM = mesesDecorridos(ano, hoje), emCurso = Number(ano) === (hoje || new Date()).getFullYear(), inicio = porMes.findIndex(v => v > 0.004);
     const fechados = inicio < 0 ? [] : porMes.slice(inicio, emCurso ? nowM - 1 : nowM);
-    if (!fechados.length) return { mediaMes: null, fechamento: null };
+    if (!fechados.length) return { mediaMes: null, fechamento: null, de: 0, ate: 0 };
     const mediaMes = soma(fechados) / fechados.length;
-    return { mediaMes, fechamento: soma(porMes.slice(0, nowM)) + (emCurso ? Math.max(0, mediaMes - (porMes[nowM - 1] || 0)) + mediaMes * (12 - nowM) : 0) };
+    return { mediaMes, de: inicio, ate: inicio + fechados.length, fechamento: soma(porMes.slice(0, nowM)) + (emCurso ? Math.max(0, mediaMes - (porMes[nowM - 1] || 0)) + mediaMes * (12 - nowM) : 0) };
   }
 
   // Análise detalhada de Viáticos. Orçado = linha "Viáticos" do orçamento (e o detalhamento em sub-categorias, se houver);

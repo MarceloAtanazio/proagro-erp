@@ -22,8 +22,8 @@
   const p1 = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   const sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '');
   let graficos = [], modoMes = 'desp';
-  // fechamento do ano no ritmo atual (conta única em orcamento-extra.js); nulo enquanto não houver mês fechado
-  const projetar = O => { const m = Array(12).fill(0); O.actuals.despesas.forEach(a => { m[a.month - 1] += Number(a.total) || 0; }); return window.projecaoDoAno(m, O.year).fechamento; };
+  // média mensal e fechamento do ano no ritmo atual (conta única em orcamento-extra.js); nulos enquanto não houver mês fechado
+  const projetar = O => { const m = Array(12).fill(0); O.actuals.despesas.forEach(a => { m[a.month - 1] += Number(a.total) || 0; }); return window.projecaoDoAno(m, O.year); };
 
   function clique(el, fn) { el.onclick = fn; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }; }
 
@@ -50,7 +50,10 @@
     const maiorR = [...comOrc].sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif))[0], maiorP = [...comOrc].sort((x, y) => y.pct - x.pct)[0];
     const tOrcR = O.rec.reduce((s, r) => s + r.orc, 0), tRealR = O.rec.reduce((s, r) => s + r.real, 0), pctR = tOrcR ? tRealR / tOrcR * 100 : null;
     const orcAno = O.budgets.filter(b => b.type === 'despesa').reduce((s, b) => s + (Number(b.amount) || 0), 0);
-    const proj = O.maxM < 12 ? projetar(O) : null, projPct = proj != null && orcAno ? proj / orcAno * 100 : null;
+    const ritmo = projetar(O), mesesF = ritmo.ate - ritmo.de;
+    // média orçada nos mesmos meses da realizada; sem mês fechado, a do período da tela
+    const mediaOrc = mesesF ? O.budgets.filter(b => b.type === 'despesa' && b.month > ritmo.de && b.month <= ritmo.ate).reduce((s, b) => s + (Number(b.amount) || 0), 0) / mesesF : tOrc / (O.maxM || 1);
+    const proj = O.maxM < 12 ? ritmo.fechamento : null, projPct = proj != null && orcAno ? proj / orcAno * 100 : null;
     const periodo = O.scope === 'ytd' ? 'Jan–' + MESES[O.maxM - 1] : 'ano completo';
     const raio = 62, circ = 2 * Math.PI * raio, ocup = pct == null ? 0 : Math.min(1.5, pct / 100) / 1.5;   // o anel vai a 150%; a marca de 100% fica em 2/3
     const corAnel = pct == null ? 'var(--muted)' : pct <= 100 ? 'var(--verde-500)' : pct <= 110 ? 'var(--warn)' : 'var(--danger)';
@@ -82,7 +85,7 @@
             </dl></div>
           <div class="nd-ovr-hero-pe">
             <div class="nd-ovr-hero-barra" title="Realizado em relação ao orçado (a marca é o 100%)">${medidor(pct == null ? 0 : Math.min(150, pct) / 150 * 100, 100 / 150 * 100)}</div>
-            <div class="nd-ovr-hero-med"><div><small>Média mensal orçada</small><b>${brl(tOrc / (O.maxM || 1))}</b></div><div><small>Média mensal realizada</small><b>${brl(tReal / (O.maxM || 1))}</b></div><div><small>Categorias</small><b>${comOrc.length}</b></div></div>
+            <div class="nd-ovr-hero-med" title="${mesesF ? 'Médias dos meses já fechados: ' + MESES[ritmo.de] + ' a ' + MESES[ritmo.ate - 1] : 'A média realizada aparece quando o primeiro mês fechar'}"><div><small>Média mensal orçada</small><b>${brl(mediaOrc)}</b></div><div><small>Média mensal realizada</small><b>${mesesF ? brl(ritmo.mediaMes) : '—'}</b></div><div><small>Categorias</small><b>${comOrc.length}</b></div></div>
           </div>
         </article>
         <div class="nd-ovr-grade">
@@ -132,7 +135,7 @@
     const vendas = temReal ? real : prev;   // base do percentual: o realizado, quando informado; senão a previsão do BP
     const hoje = new Date(), cur = hoje.getFullYear();
     const mesesDec = O.year < cur ? 12 : O.year === cur ? hoje.getMonth() + 1 : 0;
-    const proj = temReal ? null : projetar(O);   // com vendas realizadas (acumulado) não se projeta
+    const proj = temReal ? null : projetar(O).fechamento;   // com vendas realizadas (acumulado) não se projeta
     const pct2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
     const irOrcamento = () => { try { sessionStorage.setItem('orc-year', String(O.year)); } catch (e) { /* segue */ } location.hash = 'orcamento'; };
     const teto = vendas ? vendas * meta / 100 : null;
