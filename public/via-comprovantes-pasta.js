@@ -112,7 +112,7 @@
       for (let p = 1; p <= paginas; p++) { const c = await (await pdf.getPage(p)).getTextContent(); t += c.items.map(i => i.str).join(' ') + '\n'; }
       if (t.replace(/\s+/g, '').length >= 40) return { texto: t, metodo: 'texto do PDF' };
       const pg = await pdf.getPage(1), vp = pg.getViewport({ scale: 2 }), cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
-      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      await window.desenharPaginaPdf(pg, cv.getContext('2d'), vp);
       return { texto: (await (await ocr()).recognize(cv)).data.text, metodo: 'OCR do PDF' };
     }
     const cv = reduzir(await imgDeArquivo(file), 2200);

@@ -135,7 +135,7 @@
       const f = Math.min(2, (maxPx || 1400) / Math.max(v1.width, v1.height)), vp = pg.getViewport({ scale: f });
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
-      await pg.render({ canvasContext: cx, viewport: vp }).promise;
+      await window.desenharPaginaPdf(pg, cx, vp);
       const img = cv.toDataURL('image/jpeg', qualidade || 0.6), w = v1.width * 0.75, h = v1.height * 0.75; // pt
       if (!doc) doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'l' : 'p', compress: true }); else doc.addPage([w, h], w > h ? 'l' : 'p');
       doc.addImage(img, 'JPEG', 0, 0, w, h, undefined, 'FAST');

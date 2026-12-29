@@ -7,7 +7,9 @@
  * PDFs ≥ 300 KB: cada página é rasterizada (1600 px, JPEG 0,65) e remontada;
  * só substitui se o resultado ficar ≤ 55% do original (PDF de texto/vetor quase
  * nunca passa nessa regra e segue intacto). Não mexe em PDF com assinatura
- * digital (/ByteRange), com mais de 40 páginas, ou em caso de erro. */
+ * digital (/ByteRange), com mais de 40 páginas, ou em caso de erro.
+ * window.desenharPaginaPdf(página, contexto, viewport) desenha as páginas aqui,
+ * na importação do Flash e na leitura de comprovantes escaneados. */
 (function () {
   const MAX_LADO = 1600, QUALIDADE = 0.72, MIN_BYTES = 150 * 1024;
   const IMG = ['image/jpeg', 'image/png', 'image/webp'];
@@ -42,6 +44,19 @@
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_W;
     return window.pdfjsLib;
   }
+  // Devolve a vez ao navegador sem depender da tela nem de setTimeout, que ficam parados ou lentos com a aba em segundo plano.
+  const canal = new MessageChannel(), espera = [];
+  canal.port1.onmessage = () => espera.shift()();
+  const ceder = () => new Promise(ok => { espera.push(ok); canal.port2.postMessage(0); });
+  // O modo normal do pdf.js só avança quando a tela é pintada, e o navegador para de pintar a aba em segundo plano. O modo de impressão não espera a tela; o onContinue
+  // devolve a vez a cada fatia, para o ERP não travar. Os dois só diferem nas anotações (carimbo, campo, comentário): se a página tem alguma visível que não se imprime
+  // (bandeiras 0) ou que só sai no papel (36), vale o modo normal, para o arquivo guardado ficar igual ao que se vê. 39 = invisível 1 + oculta 2 + imprimível 4 + sem exibição 32.
+  window.desenharPaginaPdf = async function (pg, canvasContext, viewport) {
+    const difere = await pg.getAnnotations({ intent: 'any' }).then(l => l.some(a => [0, 36].includes(a.annotationFlags & 39) && (a.hasAppearance || !['Link', 'Popup'].includes(a.subtype))), () => true);
+    const tarefa = pg.render({ canvasContext, viewport, intent: difere ? 'display' : 'print' });
+    tarefa.onContinue = continuar => ceder().then(continuar);
+    await tarefa.promise;
+  };
   async function comprimirPdf(body) {
     const bin = atob(body.data);
     if (bin.length < PDF_MIN || bin.includes('/ByteRange')) return body;
@@ -57,7 +72,7 @@
       const f = Math.min(2, PDF_PX / Math.max(v1.width, v1.height)), vp = pg.getViewport({ scale: f });
       const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
       const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
-      await pg.render({ canvasContext: cx, viewport: vp }).promise;
+      await window.desenharPaginaPdf(pg, cx, vp);
       const img = cv.toDataURL('image/jpeg', PDF_Q), w = v1.width, h = v1.height;
       if (!doc) doc = new jsPDF({ unit: 'pt', format: [w, h], orientation: w > h ? 'l' : 'p', compress: true }); else doc.addPage([w, h], w > h ? 'l' : 'p');
       doc.addImage(img, 'JPEG', 0, 0, w, h, undefined, 'FAST');
