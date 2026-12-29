@@ -1,7 +1,7 @@
 // Propósito: testa public/orcamento-extra.js (análises extras do orçamento: BP, previsto x realizado, ano anterior).
 // Entradas: nenhuma. Saídas: "OK" ou erro. Como executar: node scripts/2026-12-16_testa_orcamento_extra.js (raiz do repo)
 const assert = require('assert');
-const { orcamentoExtra, mesesDecorridos } = require('../public/orcamento-extra');
+const { orcamentoExtra, mesesDecorridos, projecaoDoAno } = require('../public/orcamento-extra');
 const linhas = [];
 for (let m = 1; m <= 12; m++) { linhas.push({ type: 'despesa', category: 'Aluguel', month: m, amount: 1000 }, { type: 'despesa', category: 'Folha', month: m, amount: 9000 }, { type: 'receita', category: 'Comissões', month: m, amount: 20000 }); }
 // ano futuro: sem realizado
@@ -25,7 +25,7 @@ const folha = e.despesas.find(l => l.cat === 'Folha'); assert.strictEqual(folha.
 const alu = e.despesas.find(l => l.cat === 'Aluguel'); assert.strictEqual(alu.real, 2000); assert.strictEqual(alu.orc, 3000);
 assert.strictEqual(e.despesas.find(l => l.cat === 'Extra').situacao, 'Sem orçamento'); assert.strictEqual(e.semOrcamento.length, 1);
 assert.strictEqual(e.totDespesa.real, 14500); assert.strictEqual(e.mensal.length, 3);
-assert.strictEqual(e.projecao.fechamento, 14500 / 3 * 12);
+assert.strictEqual(e.projecao.mediaMes, 1250); assert.strictEqual(e.projecao.fechamento, 14500 + 1250 * 9);   // janeiro e fevereiro fechados; março, em curso, já passou da média
 assert.ok(Math.abs(e.vendasReal.pctDespesa - 14500 / 300000 * 100) < 1e-9);
 assert.strictEqual(e.receitas[0].situacao, 'Abaixo do orçado');   // 15000 de 60000: -75%
 // situação acima / atenção
@@ -35,4 +35,19 @@ assert.strictEqual(y.exec.despesas.find(l => l.cat === 'A').situacao, 'Atenção
 x = orcamentoExtra({ ano: 2027, linhas, bp: null, prev: { ok: true, despesa: { Aluguel: 10000, Folha: 100000 }, receita: {} } });
 assert.strictEqual(x.anoAnterior.ano, 2026); assert.strictEqual(x.anoAnterior.despesas.anterior, 110000); assert.ok(Math.abs(x.anoAnterior.despesas.lista.find(l => l.cat === 'Folha').pct - 8) < 1e-9);
 assert.strictEqual(mesesDecorridos(2025, new Date(2026, 5, 1)), 12);
+// projeção do ano: média dos meses fechados, sem o mês em curso
+const mes = (...v) => v.concat(Array(12 - v.length).fill(0)), dia = (a, m, d) => new Date(a, m - 1, d);
+assert.deepStrictEqual(projecaoDoAno(mes(80), 2027, dia(2027, 1, 5)), { mediaMes: null, fechamento: null });                      // janeiro: nada fechado
+assert.deepStrictEqual(projecaoDoAno(mes(), 2027, dia(2027, 6, 5)), { mediaMes: null, fechamento: null });                        // sem despesa
+assert.deepStrictEqual(projecaoDoAno(mes(100), 2027, dia(2027, 2, 1)), { mediaMes: 100, fechamento: 1200 });                      // virada do mês
+assert.deepStrictEqual(projecaoDoAno(mes(100, 100, 100, 30), 2027, dia(2027, 4, 9)), { mediaMes: 100, fechamento: 1200 });        // mês em curso pela metade não derruba
+assert.deepStrictEqual(projecaoDoAno(mes(100, 100, 100, 150), 2027, dia(2027, 4, 29)), { mediaMes: 100, fechamento: 1250 });      // mês em curso já acima da média
+assert.deepStrictEqual(projecaoDoAno(mes(0, 0, 100, 200, 50), 2027, dia(2027, 5, 2)), { mediaMes: 150, fechamento: 1500 });       // empresa começou em março
+assert.deepStrictEqual(projecaoDoAno(mes(0, 0, 100, 0, 50), 2027, dia(2027, 5, 2)), { mediaMes: 50, fechamento: 500 });           // mês parado no meio conta como zero
+assert.deepStrictEqual(projecaoDoAno(Array(12).fill(100), 2027, dia(2027, 12, 30)), { mediaMes: 100, fechamento: 1200 });         // dezembro
+assert.deepStrictEqual(projecaoDoAno(mes(0, 0, 100, 200), 2026, dia(2027, 3, 1)), { mediaMes: 30, fechamento: 300 });             // ano passado: fecha no realizado
+assert.deepStrictEqual(projecaoDoAno(mes(100), 2028, dia(2027, 3, 1)), { mediaMes: null, fechamento: null });                     // ano futuro
+const jan = orcamentoExtra({ ano: 2027, linhas, bp: { vendas_previstas: 1000000, meta_pct: 8 }, actuals: { despesas: [{ month: 1, category: 'Viáticos', total: 80 }], receitas: [] }, hoje: dia(2027, 1, 5) });
+assert.strictEqual(jan.exec.projecao.fechamento, null); assert.strictEqual(jan.exec.projecao.difTeto, null); assert.strictEqual(jan.viaticos.fechamento, null); assert.strictEqual(jan.viaticos.pctProj, null);
+assert.ok(!jan.alertas.some(t => /ritmo atual/.test(t)));
 console.log('OK');

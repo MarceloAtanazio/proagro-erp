@@ -26,6 +26,16 @@
     return ano < a ? 12 : ano > a ? 0 : h.getMonth() + 1;
   }
 
+  // Projeção do ano no ritmo atual: a conta ÚNICA das telas e dos relatórios exportados. `porMes` = realizado de cada mês do ano.
+  // A média usa só os meses já fechados, desde o primeiro com despesa: o mês em curso está pela metade e a derrubaria. O fechamento é o que já foi realizado,
+  // mais o que falta ao mês em curso para chegar à média, mais a média em cada mês que ainda vem. Sem mês fechado com despesa não há ritmo para projetar (nulo).
+  function projecaoDoAno(porMes, ano, hoje) {
+    const nowM = mesesDecorridos(ano, hoje), emCurso = Number(ano) === (hoje || new Date()).getFullYear(), inicio = porMes.findIndex(v => v > 0.004);
+    const fechados = inicio < 0 ? [] : porMes.slice(inicio, emCurso ? nowM - 1 : nowM);
+    if (!fechados.length) return { mediaMes: null, fechamento: null };
+    const mediaMes = soma(fechados) / fechados.length;
+    return { mediaMes, fechamento: soma(porMes.slice(0, nowM)) + (emCurso ? Math.max(0, mediaMes - (porMes[nowM - 1] || 0)) + mediaMes * (12 - nowM) : 0) };
+  }
 
   // Análise detalhada de Viáticos. Orçado = linha "Viáticos" do orçamento (e o detalhamento em sub-categorias, se houver);
   // realizado = mesmo critério da tela Orçado x Realizado (/api/reports/actuals): pagos em Contas a Pagar + comprovado nas viagens.
@@ -57,12 +67,12 @@
     categorias.sort((a, b) => (a.nota ? 1 : 0) - (b.nota ? 1 : 0) || b.orcAno - a.orcAno || b.real - a.real);
     let aO = 0, aR = 0;
     const mensal = MESES.map((mes, i) => { aO += orcMes[i]; aR += realMes[i]; const dec = i < nowM; return { mes, orc: orcMes[i], real: dec ? realMes[i] : null, dif: dec ? realMes[i] - orcMes[i] : null, pct: dec && orcMes[i] ? realMes[i] / orcMes[i] * 100 : null, acumOrc: aO, acumReal: dec ? aR : null }; });
-    const v = act && act.viaticos ? act.viaticos : null, mediaMes = nowM ? real / nowM : 0, fech = mediaMes * 12;
+    const v = act && act.viaticos ? act.viaticos : null, { mediaMes, fechamento } = projecaoDoAno(realMes, o.ano, o.hoje);
     const r = {
       orcAno, orcYtd, real, dif: real - orcYtd, pct: orcYtd ? real / orcYtd * 100 : null, pctAnoUsado: orcAno ? real / orcAno * 100 : null,
       pesoDespesa: orcDAno ? orcAno / orcDAno * 100 : null,
       pctBP: bpb ? orcAno / bpb.vendas * 100 : null, pctTeto: bpb && bpb.teto ? orcAno / bpb.teto * 100 : null,
-      mediaMes, fechamento: nowM ? fech : null, pctProj: nowM && orcAno ? fech / orcAno * 100 : null, difProj: nowM ? fech - orcAno : null,
+      mediaMes, fechamento, pctProj: fechamento != null && orcAno ? fechamento / orcAno * 100 : null, difProj: fechamento != null ? fechamento - orcAno : null,
       pctVendasReal: bp && Number(bp.vendas_realizadas) > 0 && real ? real / Number(bp.vendas_realizadas) * 100 : null,
       ctx: v ? { comprovado: v.comprovado, reembolsado: v.reembolsado, repassado: v.repassado, aguardando: v.aguardando_comprovacao || null } : null,
       categorias, mensal, nowM, temRealizado: !!act && nowM > 0, detalhado: Object.keys(orcSub).length > 0
@@ -135,8 +145,8 @@
         aO += o; aR += r;
         return { mes, orc: o, real: r, dif: r - o, pct: o ? r / o * 100 : null, acumOrc: aO, acumReal: aR, receitaOrc: ro, receitaReal: rr };
       });
-      const mediaMes = nowM ? tD.real / nowM : 0, fechamento = mediaMes * 12;
-      const proj = { realYtd: tD.real, mediaMes, fechamento, orcAno: orcDAno, difProj: fechamento - orcDAno, pctProj: orcDAno ? fechamento / orcDAno * 100 : null, tetoBP: out.bp ? out.bp.teto : null, difTeto: out.bp ? fechamento - out.bp.teto : null };
+      const { mediaMes, fechamento } = projecaoDoAno(mensal.map(m => m.real), ano, o.hoje), temProj = fechamento != null;
+      const proj = { realYtd: tD.real, mediaMes, fechamento, orcAno: orcDAno, difProj: temProj ? fechamento - orcDAno : null, pctProj: temProj && orcDAno ? fechamento / orcDAno * 100 : null, tetoBP: out.bp ? out.bp.teto : null, difTeto: temProj && out.bp ? fechamento - out.bp.teto : null };
       // Vendas realizadas (digitadas/importadas no BP): quanto a despesa realizada pesa sobre elas.
       let vendasReal = null;
       if (bp && Number(bp.vendas_realizadas) > 0) vendasReal = { valor: Number(bp.vendas_realizadas), ate: bp.vendas_realizadas_ate || null, pctDespesa: tD.real / Number(bp.vendas_realizadas) * 100, meta: meta || null };
@@ -173,7 +183,7 @@
     return out;
   }
 
-  const api = { orcamentoExtra, situacao, mesesDecorridos };
-  if (typeof window !== 'undefined') { window.orcamentoExtra = orcamentoExtra; window.orcamentoExtraSituacao = situacao; }
+  const api = { orcamentoExtra, situacao, mesesDecorridos, projecaoDoAno };
+  if (typeof window !== 'undefined') { window.orcamentoExtra = orcamentoExtra; window.orcamentoExtraSituacao = situacao; window.projecaoDoAno = projecaoDoAno; }
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

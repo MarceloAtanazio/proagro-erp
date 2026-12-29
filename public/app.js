@@ -5920,8 +5920,8 @@ function orcViaticosPdf(doc, a, secao, rodape, completo) {
   if (v.pctBP != null) kv.push(['Orçado sobre o Business Plan', pc(v.pctBP) + (v.pctTeto != null ? '  (' + pc(v.pctTeto) + ' do teto de despesas)' : '')]);
   if (v.temRealizado) {
     kv.push(['Orçado até ' + mesFim.toLowerCase(), brl(v.orcYtd)], ['Realizado até ' + mesFim.toLowerCase(), brl(v.real)], ['Diferença (realizado - orçado)', sg(v.dif)],
-      ['Execução do orçado até o mês', pc(v.pct)], ['Uso do orçamento do ano', pc(v.pctAnoUsado)], ['Média mensal realizada', brl(v.mediaMes)],
-      ['Projeção de fechamento (média x 12)', brl(v.fechamento)], ['Projeção x orçado do ano', pc(v.pctProj)]);
+      ['Execução do orçado até o mês', pc(v.pct)], ['Uso do orçamento do ano', pc(v.pctAnoUsado)], ['Média mensal (meses fechados)', v.mediaMes == null ? '—' : brl(v.mediaMes)],
+      ['Projeção de fechamento no ritmo atual', v.fechamento == null ? '—' : brl(v.fechamento)], ['Projeção x orçado do ano', pc(v.pctProj)]);
     if (v.pctVendasReal != null) kv.push(['Realizado sobre vendas realizadas', pc(v.pctVendasReal)]);
     if (v.ctx) {
       kv.push(['Comprovado nas viagens', brl(v.ctx.comprovado)], ['Reembolsos pagos em Contas a Pagar', brl(v.ctx.reembolsado)]);
@@ -6015,9 +6015,9 @@ function orcExtraPdf(doc, a, secao, rodape, completo) {
       ['Diferença (realizado - orçado)', sg(e.totDespesa.dif)],
       ['Execução do orçado até o mês', pc(e.totDespesa.pct)],
       ['Uso do orçamento do ano', pc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null)],
-      ['Projeção de fechamento (média mensal × 12)', brl(pe.fechamento)],
+      ['Projeção de fechamento no ritmo atual', pe.fechamento == null ? '—' : brl(pe.fechamento)],
       ['Projeção × orçado do ano', pc(pe.pctProj)],
-      ...(pe.tetoBP != null ? [['Projeção × teto do BP', sg(pe.difTeto)]] : []),
+      ...(pe.difTeto != null ? [['Projeção × teto do BP', sg(pe.difTeto)]] : []),
       ...(e.vendasReal ? [['Despesa realizada sobre vendas realizadas', pc(e.vendasReal.pctDespesa) + (e.vendasReal.meta ? ' (meta ' + pc(e.vendasReal.meta) + ')' : '')]] : [])
     ]);
     const tabelaCat = (titulo, lista, tot) => {
@@ -6314,8 +6314,8 @@ function orcViaticosExcelAba(wb, a, sub, idLogo) {
   if (v.pctTeto != null) kv.push(['Orçado sobre o teto de despesas do BP', orcXlPc(v.pctTeto), 'pct']);
   if (v.temRealizado) {
     kv.push(['Orçado até ' + mesFim, v.orcYtd, 'money'], ['Realizado até ' + mesFim, v.real, 'money'], ['Diferença (realizado − orçado)', v.dif, 'money'],
-      ['Execução do orçado até o mês', orcXlPc(v.pct), 'pct'], ['Uso do orçamento do ano', orcXlPc(v.pctAnoUsado), 'pct'], ['Média mensal realizada', v.mediaMes, 'money'],
-      ['Projeção de fechamento (média × 12)', v.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(v.pctProj), 'pct']);
+      ['Execução do orçado até o mês', orcXlPc(v.pct), 'pct'], ['Uso do orçamento do ano', orcXlPc(v.pctAnoUsado), 'pct'], ['Média mensal (meses fechados)', v.mediaMes, 'money'],
+      ['Projeção de fechamento no ritmo atual', v.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(v.pctProj), 'pct']);
     if (v.pctVendasReal != null) kv.push(['Realizado sobre vendas realizadas', orcXlPc(v.pctVendasReal), 'pct']);
     if (v.ctx) {
       kv.push(['Comprovado nas viagens', v.ctx.comprovado, 'money'], ['Reembolsos pagos em Contas a Pagar', v.ctx.reembolsado, 'money']);
@@ -6370,7 +6370,7 @@ function orcExtraExcelAbas(wb, a, sub, idLogo, completo) {
     L2 = orcExtraXlKV(ws2, L2, `Resumo (jan a ${mesFim.toLowerCase()})`, [
       ['Despesa orçada até o mês', e.totDespesa.orc, 'money'], ['Despesa realizada até o mês', e.totDespesa.real, 'money'], ['Diferença (realizado − orçado)', e.totDespesa.dif, 'money'],
       ['Execução do orçado até o mês', orcXlPc(e.totDespesa.pct), 'pct'], ['Uso do orçamento do ano', orcXlPc(pe.orcAno ? pe.realYtd / pe.orcAno * 100 : null), 'pct'],
-      ['Média mensal realizada', pe.mediaMes, 'money'], ['Projeção de fechamento (média × 12)', pe.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(pe.pctProj), 'pct'],
+      ['Média mensal (meses fechados)', pe.mediaMes, 'money'], ['Projeção de fechamento no ritmo atual', pe.fechamento, 'money'], ['Projeção × orçado do ano', orcXlPc(pe.pctProj), 'pct'],
       ...(pe.tetoBP != null ? [['Teto de despesas do BP', pe.tetoBP, 'money'], ['Projeção − teto do BP', pe.difTeto, 'money']] : []),
       ...(e.vendasReal ? [['Despesa realizada sobre vendas realizadas', orcXlPc(e.vendasReal.pctDespesa), 'pct']] : [])
     ]);

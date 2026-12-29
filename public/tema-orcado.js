@@ -22,6 +22,8 @@
   const p1 = v => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
   const sinal = v => (v > 0 ? '+' : v < 0 ? '−' : '');
   let graficos = [], modoMes = 'desp';
+  // fechamento do ano no ritmo atual (conta única em orcamento-extra.js); nulo enquanto não houver mês fechado
+  const projetar = O => { const m = Array(12).fill(0); O.actuals.despesas.forEach(a => { m[a.month - 1] += Number(a.total) || 0; }); return window.projecaoDoAno(m, O.year).fechamento; };
 
   function clique(el, fn) { el.onclick = fn; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } }; }
 
@@ -48,7 +50,7 @@
     const maiorR = [...comOrc].sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif))[0], maiorP = [...comOrc].sort((x, y) => y.pct - x.pct)[0];
     const tOrcR = O.rec.reduce((s, r) => s + r.orc, 0), tRealR = O.rec.reduce((s, r) => s + r.real, 0), pctR = tOrcR ? tRealR / tOrcR * 100 : null;
     const orcAno = O.budgets.filter(b => b.type === 'despesa').reduce((s, b) => s + (Number(b.amount) || 0), 0);
-    const proj = O.maxM > 0 && O.maxM < 12 ? tReal / O.maxM * 12 : null, projPct = proj != null && orcAno ? proj / orcAno * 100 : null;
+    const proj = O.maxM < 12 ? projetar(O) : null, projPct = proj != null && orcAno ? proj / orcAno * 100 : null;
     const periodo = O.scope === 'ytd' ? 'Jan–' + MESES[O.maxM - 1] : 'ano completo';
     const raio = 62, circ = 2 * Math.PI * raio, ocup = pct == null ? 0 : Math.min(1.5, pct / 100) / 1.5;   // o anel vai a 150%; a marca de 100% fica em 2/3
     const corAnel = pct == null ? 'var(--muted)' : pct <= 100 ? 'var(--verde-500)' : pct <= 110 ? 'var(--warn)' : 'var(--danger)';
@@ -130,7 +132,7 @@
     const vendas = temReal ? real : prev;   // base do percentual: o realizado, quando informado; senão a previsão do BP
     const hoje = new Date(), cur = hoje.getFullYear();
     const mesesDec = O.year < cur ? 12 : O.year === cur ? hoje.getMonth() + 1 : 0;
-    const proj = temReal ? null : mesesDec === 12 ? tReal : mesesDec > 0 ? tReal / mesesDec * 12 : null;   // com vendas realizadas (acumulado) não se projeta
+    const proj = temReal ? null : projetar(O);   // com vendas realizadas (acumulado) não se projeta
     const pct2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + '%';
     const irOrcamento = () => { try { sessionStorage.setItem('orc-year', String(O.year)); } catch (e) { /* segue */ } location.hash = 'orcamento'; };
     const teto = vendas ? vendas * meta / 100 : null;

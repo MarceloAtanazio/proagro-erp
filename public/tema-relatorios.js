@@ -204,7 +204,7 @@
     const prev = Number(bp.vendas_previstas) || 0, meta = Number(bp.meta_pct) || 0, cur = new Date().getFullYear();
     const real = bp.vendas_realizadas == null ? null : Number(bp.vendas_realizadas), temReal = real != null && isFinite(real) && real > 0;
     const vendas = temReal ? real : prev;
-    const proj = !temReal && d.ano === cur && K.meses < 12 && K.meses > 0 ? K.despesa / K.meses * 12 : null;   // com realizado (acumulado) não se projeta
+    const proj = !temReal && d.ano === cur && K.meses < 12 ? window.projecaoDoAno(K.mensal.desp, d.ano).fechamento : null;   // com realizado (acumulado) não se projeta
     const pReal = vendas ? K.despesa / vendas * 100 : null, pProj = vendas && proj != null ? proj / vendas * 100 : null, pOrc = prev && K.despesaO > 0 ? K.despesaO / prev * 100 : null;
     const ref = pProj != null ? pProj : pReal;
     const estado = ref == null ? '' : ref <= meta ? 'ok' : ref <= meta * 1.1 ? 'warn' : 'late';
