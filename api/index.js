@@ -1388,6 +1388,9 @@ app.post('/api/attachments/:type/:id', requireAuth, h(async (req, res) => {
     ? (req.body.doc_tipo === 'curriculo' || RH_AVAL_TIPOS.some(d => d.cod === req.body.doc_tipo) ? req.body.doc_tipo : 'outro')
     : req.params.type === 'viatico_km'
     ? (['odometro_inicial', 'odometro_final'].includes(req.body.doc_tipo) ? req.body.doc_tipo : 'outro')
+    // Impressão digital (SHA-256) do PDF do Flash importado: uma nova importação reconhece o mesmo arquivo e não o guarda duas vezes.
+    : req.params.type === 'viatico_prestacao' && typeof req.body.doc_tipo === 'string' && /^[0-9a-f]{64}$/.test(req.body.doc_tipo)
+    ? req.body.doc_tipo
     : null;
 
   const ins = await query(

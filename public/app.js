@@ -8872,7 +8872,7 @@ async function viewSolicitacao(id) {
   // Comprovação única: abrir uma complementar leva à comprovação da OT de origem, onde ficam as despesas da família inteira.
   if (alvo && viaRaizDe(alvo) !== id) return viewSolicitacao(viaRaizDe(alvo));
   const familia = viaFamiliaDe(todas, id).sort((a, b) => (a.id === id ? -1 : b.id === id ? 1 : viaDia(a.data_inicio).localeCompare(viaDia(b.data_inicio)) || a.id - b.id));
-  const [despesas, tud, km, reprovadasFlash, conferir] = await Promise.all([
+  const [despesas, tud, km, reprovadasFlash, conferir, prestacao] = await Promise.all([
     api(`/api/viaticos/solicitacoes/${id}/despesas`), api('/api/viaticos/tud'),
     // A quilometragem não pode derrubar o modal inteiro se falhar: ela é uma
     // seção a mais numa tela que já funcionava sem ela.
@@ -8880,7 +8880,9 @@ async function viewSolicitacao(id) {
     // Despesas reprovadas no Flash: seção a mais, não pode derrubar a tela.
     api(`/api/viaticos/solicitacoes/${id}/reprovadas`).catch(() => []),
     // Estorno do Flash / diferença a conferir: também é seção a mais, não pode derrubar a tela.
-    api(`/api/viaticos/solicitacoes/${id}/conferir`).catch(() => null)
+    api(`/api/viaticos/solicitacoes/${id}/conferir`).catch(() => null),
+    // PDF do Flash guardado na viagem (só a lista de nomes): serve para avisar quando ele falta.
+    api(`/api/attachments/viatico_prestacao/${id}`).catch(() => null)
   ]);
   const s = alvo;
   const totaisFam = viaFamiliaTotais(familia);
@@ -8889,6 +8891,8 @@ async function viewSolicitacao(id) {
   // completos da OT e a comprovação, sem nenhum controle de edição.
   const bloqueada = !!s.comprov_bloqueada && !finalizada;   // prazo vencido e sem liberação do administrador
   const somenteLeitura = READONLY;
+  // Despesas importadas do PDF e nenhum PDF guardado: o aviso aparece também na comprovação encerrada, que não tem botão de importar.
+  const faltaPdfFlash = !somenteLeitura && !!prestacao && !prestacao.length && despesas.some(d => d.flash_exp_id) && typeof viaFlashPdfModal === 'function';
   const comprovado = despesas.reduce((sum, d) => sum + d.valor, 0);
   const liberadoTot = totaisFam.liberado;      // liberado da família (sem as canceladas)
   const solicitadoTot = totaisFam.solicitado;
@@ -9083,7 +9087,10 @@ async function viewSolicitacao(id) {
     </div>
     <div class="field">${fld('de-desc', 'Descrição (opcional)', 'text', '')}</div>` : ''}
 
-    <div style="margin-top:10px"><button class="btn sm" id="via-prestacao-pdf" type="button" title="PDF de prestação de contas do Flash que foi importado nesta comprovação">📄 PDF do Flash importado</button></div>
+    ${faltaPdfFlash ? `<div class="alert-item warn" style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+      <span style="flex:1 1 260px"><strong>O PDF do Flash desta viagem não está guardado.</strong> As despesas já estão lançadas; falta só o arquivo.</span>
+      <button class="btn sm primary" id="via-prestacao-guardar" type="button">📄 Guardar o PDF</button></div>`
+    : '<div style="margin-top:10px"><button class="btn sm" id="via-prestacao-pdf" type="button" title="PDF de prestação de contas do Flash que foi importado nesta comprovação">📄 PDF do Flash importado</button></div>'}
     ${!finalizada && !somenteLeitura && despesas.length && typeof viaComprovantesPasta === 'function' ? '<div style="margin-top:10px"><button class="btn sm" id="via-pasta-btn" type="button" title="Escolha a pasta com os comprovantes: o sistema lê cada um, sugere a despesa de cada e abre uma tela para conferir">📁 Anexar comprovantes da pasta</button></div>' : ''}
     <div class="table-wrap" style="margin-top:10px"><table>
       <thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th class="actions">Ações</th></tr></thead>
@@ -9323,6 +9330,7 @@ async function viewSolicitacao(id) {
   document.querySelectorAll('[data-fampdf]').forEach(b => b.onclick = () => { const m = familia.find(x => x.id == b.dataset.fampdf); if (m) viaBaixarPdfSolicitacao(m, familia); });
   document.querySelectorAll('[data-att]').forEach(b => b.onclick = () => openAttachments('viatico', b.dataset.att, DESP_CAT_LABEL[despesas.find(d => d.id == b.dataset.att)?.categoria] || 'Comprovante'));
   const btnPrestacao = $('#via-prestacao-pdf'); if (btnPrestacao) btnPrestacao.onclick = () => openAttachments('viatico_prestacao', s.id, 'PDF do Flash importado');
+  const btnGuardarPdf = $('#via-prestacao-guardar'); if (btnGuardarPdf) btnGuardarPdf.onclick = () => viaFlashPdfModal(s, { soGuardar: finalizada });
   const btnPasta = $('#via-pasta-btn'); if (btnPasta) btnPasta.onclick = () => viaComprovantesPasta(s, despesas, () => viewSolicitacao(id));
   document.querySelectorAll('[data-desfazer-exc]').forEach(b => b.onclick = async () => {
     try { await api(`/api/viaticos/solicitacoes/${id}/excesso-status`, { method: 'POST', body: { chave: b.dataset.desfazerExc, status: 'pendente' } }); toast('Decisão desfeita: o excesso voltou a aguardar análise.'); viewSolicitacao(id); }
@@ -19153,7 +19161,7 @@ function openAttachments(type, id, label) {
   const editable = canEditPage(pageForType(type));
   // Tipo já sugerido pelo contexto: em Contratos o anexo esperado é o próprio
   // contrato assinado, não faz sentido a pessoa ter de escolher "Outro" e trocar.
-  const kindPadrao = type === 'contrato' ? 'contrato' : type === 'envio_termo' ? 'comprovante' : 'outro';
+  const kindPadrao = type === 'contrato' ? 'contrato' : ['envio_termo', 'viatico_prestacao'].includes(type) ? 'comprovante' : 'outro';
   const opt = (v, t) => `<option value="${v}"${v === kindPadrao ? ' selected' : ''}>${t}</option>`;
   // Aprovação compartilhada (Contas a Pagar): candidatos = títulos filtrados na tela, sem aprovação, exceto este.
   const pagarCands = type === 'payable' ? PAGAR_FILTRADOS.filter(r => r.id !== id && !(r.aprovacao_count > 0)) : [];

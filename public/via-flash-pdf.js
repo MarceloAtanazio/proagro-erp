@@ -1,8 +1,8 @@
 /* Viáticos > comprovação: "Importar prestação (PDF do Flash)".
    O PDF "Prestação de conta dos gastos com cartão corporativo" traz, numa só peça: o resumo, UMA página por despesa (ID EXP-xxxx, data, estabelecimento,
    valor, categoria, status, comentário) e, logo depois de cada despesa, as páginas dos comprovantes dela. O sistema lê tudo no próprio navegador, confere as somas
-   com o resumo da 1ª página, mostra uma tela de conferência e só então grava: cada despesa com o ID e o status do Flash (Finalizada = aprovada) e os comprovantes
-   comprimidos, num único PDF por despesa. Nada sai do computador para serviços externos (pdf.js carrega do jsDelivr, como na leitura de comprovantes da pasta).
+   com o resumo da 1ª página, mostra uma tela de conferência e só então grava: cada despesa com o ID e o status do Flash (Finalizada = aprovada) e o próprio PDF,
+   comprimido, uma vez por viagem. Nada sai do computador para serviços externos (pdf.js carrega do jsDelivr, como na leitura de comprovantes da pasta).
    As funções flashPdf* (leitura do texto) são puras e testadas em Node: scripts/2026-12-08_verifica_flash_pdf.js. */
 (function () {
   'use strict';
@@ -148,12 +148,50 @@
   const KB = n => (n / 1024 < 1024 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB');
 
   // ---------------- tela ----------------
-  function viaFlashPdfModal(s) {
-    openModal(`Importar prestação (PDF do Flash) — ${E(s.colaborador_name)}`, `
+  // soGuardar: comprovação já encerrada e sem o PDF. O arquivo é lido e conferido do mesmo jeito, mas nenhuma despesa é lançada nem alterada.
+  function viaFlashPdfModal(s, { soGuardar = false } = {}) {
+    openModal(`${soGuardar ? 'Guardar o PDF do Flash' : 'Importar prestação (PDF do Flash)'} — ${s.colaborador_name}`, `
       <div class="field"><label>PDF "Prestação de conta" do Flash</label><input type="file" id="fp-file" accept="application/pdf,.pdf"></div>
-      <div id="fp-box"><div style="font-size:13px; color:var(--muted)">Escolha o PDF exportado do Flash. O sistema lê tudo aqui no navegador, confere as somas e mostra o que vai ser lançado antes de gravar. Despesas <strong>Finalizadas</strong> entram como aprovadas.</div></div>`,
-      [{ label: 'Voltar', onClick: () => viewSolicitacao(s.id) }], { xwide: true });
-    let lido = null, pdf = null, linhas = [], arq = null, lote = null;
+      <div id="fp-box"><div style="font-size:13px; color:var(--muted)">${soGuardar
+        ? 'Escolha o PDF que foi importado nesta viagem. O sistema confere o colaborador, a OT e as despesas e guarda o arquivo para consulta. Nenhuma despesa é lançada ou alterada.'
+        : 'Escolha o PDF exportado do Flash. O sistema lê tudo aqui no navegador, confere as somas e mostra o que vai ser lançado antes de gravar. Despesas <strong>Finalizadas</strong> entram como aprovadas.'}</div></div>`,
+      [{ label: 'Voltar', onClick: () => viewSolicitacao(s.id) }], { xwide: !soGuardar });
+    let lido = null, pdf = null, linhas = [], arq = null, lote = null, guardado = null;   // guardado: este PDF já está na viagem? null = não deu para conferir
+
+    const nomeAnexo = () => (arq.name || 'prestacao-flash.pdf').replace(/[^\w .()\-À-ÿ]/g, '_');
+    // Reconhece o mesmo arquivo pela impressão digital, ainda que renomeado. PDF anexado à mão não tem; nesse caso vale o nome.
+    const conferirGuardado = async () => (await api(`/api/attachments/viatico_prestacao/${s.id}`)).some(a => a.doc_tipo ? a.doc_tipo === lote : a.file_name === nomeAnexo());
+    const aLancar = () => linhas.filter(l => l.incluir && l.status !== 'Cancelada' && l.status !== 'Aberta');
+    // Nada a lançar, despesas já na viagem e arquivo fora dela: a importação serve só para guardar o PDF.
+    const soFaltaPdf = () => guardado === false && !aLancar().length && linhas.some(l => l.jaImportada);
+    const rotulo = () => (soGuardar || soFaltaPdf()) ? 'Guardar o PDF na viagem' : 'Confirmar importação';
+
+    // O PDF importado fica guardado na viagem, em vez de um comprovante por despesa: economiza espaço e dá a visão completa. Devolve o tamanho, ou 0 se ele já estava lá.
+    async function guardarPdf() {
+      if (await conferirGuardado()) return 0;
+      $('#fp-prog').textContent = 'Comprimindo o PDF para guardar…';
+      const LIMITE = 3 * 1024 * 1024, todas = Array.from({ length: pdf.numPages }, (_, k) => k + 1);
+      let blob = null;
+      for (const [max, q] of [[1400, 0.6], [1100, 0.5], [900, 0.4]]) { blob = await pdfDosComprovantes(pdf, todas, max, q); if (blob && blob.size <= LIMITE) break; blob = null; }
+      if (arq.size <= (blob ? blob.size : LIMITE)) blob = arq;   // o original, quando já é o menor ou é o único que cabe
+      if (!blob) throw new Error('ficou acima de 3 MB mesmo comprimido');
+      await api(`/api/attachments/viatico_prestacao/${s.id}`, { method: 'POST', body: { file_name: nomeAnexo(), mime_type: 'application/pdf', kind: 'comprovante', doc_tipo: lote, data: await b64(blob) } });
+      return blob.size;
+    }
+
+    // Comprovação encerrada: só o resultado da conferência e o botão de guardar.
+    const desenharSoGuardar = () => {
+      const finais = linhas.filter(l => l.status === 'Finalizada'), fora = finais.filter(l => !l.jaImportada && !l.existenteId), aqui = finais.filter(l => !fora.includes(l));
+      const semBotao = guardado || !aqui.length;
+      $('#fp-box').innerHTML = guardado ? '<div class="alert-item ok" style="margin:12px 0">✅ Este PDF já está guardado nesta viagem.</div>'
+        : !aqui.length ? '<div class="alert-item red" style="margin:12px 0">🚫 Nenhuma despesa deste PDF está nesta viagem. Confira se é o arquivo certo.</div>'
+        : `<div class="alert-item ok" style="margin:12px 0">✅ ${aqui.length} de ${finais.length} despesa(s) finalizada(s) deste PDF estão nesta viagem (${MONEY(aqui.reduce((t, l) => t + l.valor, 0))}).</div>
+          ${fora.length ? `<div class="alert-item warn" style="margin:8px 0">⚠️ Fora desta viagem: ${fora.map(l => `${E(l.id)} (${MONEY(l.valor)})`).join(', ')}. O PDF pode ser guardado assim mesmo; para lançar o que falta, reabra a comprovação.</div>` : ''}`;
+      if (semBotao) return;
+      $('#fp-box').insertAdjacentHTML('beforeend', `<button class="btn primary" id="fp-confirm" type="button" style="margin-top:14px">${rotulo()}</button>
+        <div id="fp-prog" style="margin-top:8px; font-size:13px; color:var(--muted)"></div>`);
+      $('#fp-confirm').onclick = gravar;
+    };
 
     const desenhar = () => {
       const box = $('#fp-box'), r = lido, av = [];
@@ -165,6 +203,7 @@
       box.innerHTML = `
         ${falhas.length ? `<div class="alert-item late" style="margin:12px 0">🚫 ${falhas.join('<br>🚫 ')}<br>Não grave antes de entender a diferença — confira se é o PDF completo.</div>` : `<div class="alert-item ok" style="margin:12px 0">✅ Somas conferem com o resumo do PDF: ${grupos}.</div>`}
         ${mostraAv.length ? `<div class="alert-item warn" style="margin:8px 0">⚠️ ${mostraAv.join('<br>⚠️ ')}</div>` : ''}
+        ${soFaltaPdf() ? '<div class="alert-item info" style="margin:8px 0">📄 As despesas deste PDF já estão nesta viagem. Falta só guardar o arquivo.</div>' : ''}
         <div class="table-wrap"><table class="tbl-flash tbl-fpdf">
           <colgroup><col class="c-id"><col class="c-dt"><col><col class="c-vl"><col class="c-ct"><col class="c-st"><col class="c-cp"><col class="c-im"></colgroup>
           <thead><tr><th>ID Flash</th><th>Data</th><th>Estabelecimento</th><th class="num">Valor</th><th>Categoria</th><th>Status Flash</th><th class="num">Pág. no PDF</th><th class="c-inc">Importar</th></tr></thead>
@@ -178,26 +217,25 @@
             <td class="c-inc"><input type="checkbox" class="fp-inc" data-i="${i}" ${l.incluir ? 'checked' : ''}${l.status === 'Cancelada' ? ' disabled' : ''}></td></tr>`).join('')}</tbody>
         </table></div>
         <div style="font-size:12.5px; color:var(--muted); margin-top:8px">Finalizadas viram despesas aprovadas; Reprovadas entram como pendência a descontar na próxima OT; Abertas e Canceladas ficam de fora (Abertas ainda dependem de aprovação no Flash).</div>
-        <button class="btn primary" id="fp-confirm" type="button" style="margin-top:14px">Confirmar importação</button>
+        <button class="btn primary" id="fp-confirm" type="button" style="margin-top:14px">${rotulo()}</button>
         <div id="fp-prog" style="margin-top:8px; font-size:13px; color:var(--muted)"></div>`;
       box.querySelectorAll('.fp-cat').forEach(sel => sel.onchange = () => {
         const l = linhas[Number(sel.dataset.i)]; l.categoria = sel.value;
         if (sel.value) sel.removeAttribute('data-pendente'); else sel.setAttribute('data-pendente', '');
       });
-      box.querySelectorAll('.fp-inc').forEach(c => c.onchange = () => { linhas[Number(c.dataset.i)].incluir = c.checked; });
+      box.querySelectorAll('.fp-inc').forEach(c => c.onchange = () => { linhas[Number(c.dataset.i)].incluir = c.checked; $('#fp-confirm').textContent = rotulo(); });
       $('#fp-confirm').onclick = gravar;
     };
 
     async function gravar() {
       const btn = $('#fp-confirm'); if (btn.disabled) return;
       const rot = btn.textContent; btn.disabled = true;
-      const liberar = () => { btn.disabled = false; btn.textContent = rot; };
-      const prog = t => { $('#fp-prog').textContent = t; };
-      const sel = linhas.filter(l => l.incluir && l.status !== 'Cancelada' && l.status !== 'Aberta');
+      const liberar = () => { btn.disabled = false; btn.textContent = rot; $('#fp-prog').textContent = ''; };
+      const sel = soGuardar ? [] : aLancar(), soArquivo = soGuardar || soFaltaPdf();
       const aprov = sel.filter(l => l.status === 'Finalizada'), repr = sel.filter(l => l.status === 'Reprovada');
       if (aprov.some(l => !l.categoria)) { liberar(); return toast('Escolha a categoria das despesas marcadas antes de importar.'); }
-      if (!sel.length) { liberar(); return toast('Nada selecionado para importar.'); }
-      let novas = 0, vinculadas = 0, jaTinham = 0, anexos = 0, bytes = 0, anexoJa = false; const erros = [];
+      if (!sel.length && !soArquivo) { liberar(); return toast('Nada selecionado para importar.'); }
+      let novas = 0, vinculadas = 0, jaTinham = 0; const erros = [];
       for (let i = 0; i < aprov.length; i++) {
         const l = aprov[i]; btn.textContent = `Importando ${i + 1} de ${aprov.length}…`;
         try {
@@ -221,29 +259,19 @@
           if (resp && resp.duplicada) regJa++; else reg++;
         } catch (e) { erros.push(`${l.id}: ${e.message}`); }
       }
-      // O PDF importado fica guardado UMA vez, na solicitação (comprimido), em vez de um comprovante por despesa: economiza espaço e dá a visão completa.
-      if (novas || vinculadas || reg) {
-        try {
-          const nomeAnexo = (arq.name || 'prestacao-flash.pdf').replace(/[^\w .()\-À-ÿ]/g, '_');
-          const ja = await api(`/api/attachments/viatico_prestacao/${s.id}`);
-          if (ja.some(a => a.file_name === nomeAnexo)) anexoJa = true;
-          else {
-            prog('Comprimindo o PDF importado para guardar…');
-            let blob = null;
-            const todas = Array.from({ length: pdf.numPages }, (_, k) => k + 1);
-            for (const [max, q] of [[1400, 0.6], [1100, 0.5], [900, 0.4]]) { blob = await pdfDosComprovantes(pdf, todas, max, q); if (blob && blob.size <= 3 * 1024 * 1024) break; blob = null; }
-            if (!blob && arq.size <= 3 * 1024 * 1024) blob = arq; // não deu para comprimir abaixo de 3 MB: guarda o original se couber
-            if (blob) { await api(`/api/attachments/viatico_prestacao/${s.id}`, { method: 'POST', body: { file_name: nomeAnexo, mime_type: 'application/pdf', kind: 'comprovante', data: await b64(blob) } }); anexos = 1; bytes = blob.size; }
-            else erros.push('o PDF ficou acima de 3 MB mesmo comprimido e não foi guardado');
-          }
-        } catch (e) { erros.push('PDF não guardado: ' + e.message); }
+      // Também na reimportação: é assim que se completa a viagem cujas despesas entraram e o arquivo não.
+      let bytes = 0, pdfJa = false, pdfErro = '';
+      if (soArquivo || novas || vinculadas || jaTinham || reg || regJa) {
+        try { bytes = await guardarPdf(); pdfJa = !bytes; } catch (e) { pdfErro = e.message; }
       }
+      if (soArquivo && pdfErro) { liberar(); return toast('O PDF não ficou guardado: ' + pdfErro); }
       const p = [];
+      if (pdfErro) p.push(`⚠️ O PDF não ficou guardado (${pdfErro}) — use "Guardar o PDF" na viagem`);   // primeiro, para não se perder no meio dos totais
       if (novas) p.push(`${novas} despesa(s) importada(s) como aprovada(s)`);
       if (vinculadas) p.push(`${vinculadas} já lançada(s) vinculada(s) ao Flash`);
       if (jaTinham) p.push(`${jaTinham} já importada(s) antes`);
-      if (anexos) p.push(`PDF importado guardado para consulta (${KB(bytes)})`);
-      if (anexoJa) p.push('PDF já estava guardado');
+      if (bytes) p.push(`PDF guardado na viagem (${KB(bytes)})`);
+      if (pdfJa) p.push('PDF já estava guardado');
       if (reg) p.push(`${reg} reprovada(s) registrada(s) para desconto`);
       if (regJa) p.push(`${regJa} reprovada(s) já registrada(s)`);
       if (erros.length) p.push(`${erros.length} com erro (${erros.join('; ')})`);
@@ -268,20 +296,21 @@
         if (bloqueios.length) { pdf = null; lido = null; linhas = []; box.innerHTML = `<div class="alert-item late" style="margin:12px 0">🚫 ${bloqueios.map(E).join('<br>🚫 ')}<br><br>Importação bloqueada: o PDF precisa ser do mesmo colaborador e da mesma OT.</div>`; return toast(bloqueios[0]); }
         if (!lido.despesas.length) throw new Error('Não encontrei despesas neste PDF. Confira se é o PDF "Prestação de conta" do Flash.');
         lote = await flashHashArquivo(f);
+        guardado = await conferirGuardado().catch(() => null);
         // O que já está lançado: mesmo ID do Flash (não duplica) ou mesma data e valor sem ID (vincula, em vez de lançar de novo).
-        let ja = []; try { ja = await api(`/api/viaticos/solicitacoes/${s.id}/despesas`); } catch { /* segue sem a conferência */ }
+        let ja = []; try { ja = await api(`/api/viaticos/solicitacoes/${s.id}/despesas`); } catch (e) { if (soGuardar) throw e; /* na importação, segue sem a conferência */ }
         const pool = ja.filter(d => !d.flash_exp_id).slice();
         linhas = lido.despesas.map(d => {
-          const l = { ...d, incluir: d.status === 'Finalizada' || d.status === 'Reprovada', situacao: '' };
+          const l = { ...d, incluir: !soGuardar && (d.status === 'Finalizada' || d.status === 'Reprovada'), situacao: '' };
           const igual = ja.find(x => x.flash_exp_id === d.id);
-          if (igual) { l.incluir = false; l.situacao = 'já importada antes — não será importada de novo'; return l; }
+          if (igual) { l.incluir = false; l.jaImportada = true; l.situacao = 'já importada antes — não será importada de novo'; return l; }
           if (d.status === 'Finalizada') {
             const k = pool.findIndex(x => String(x.data).slice(0, 10) === d.data && Math.abs(Number(x.valor) - d.valor) < 0.005);
             if (k >= 0) { l.existenteId = pool[k].id; pool.splice(k, 1); l.situacao = 'já lançada (mesma data e valor) — será vinculada ao Flash, sem duplicar'; }
           }
           return l;
         });
-        desenhar();
+        if (soGuardar) desenharSoGuardar(); else desenhar();
       } catch (e) { box.innerHTML = `<div class="alert-item late" style="margin:12px 0">⚠️ ${E(e.message)}</div>`; toast(e.message); }
     };
   }
