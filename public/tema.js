@@ -1,15 +1,14 @@
 /* ============================================================
-   TEMA: claro/escuro + "visual novo" (experimento).
+   TEMA: claro/escuro + visual novo ou clássico.
    - Carrega no <head>, ANTES do CSS ser pintado: aplica os atributos
      data-tema e data-ui no <html> para a tela não "piscar".
    - A escolha fica salva no navegador de cada pessoa (localStorage).
-     Padrão: claro + clássico = o sistema exatamente como era.
+     Padrão: claro + novo. Quem já escolheu o clássico continua nele.
    - Cria os botões no topo (e na tela de entrada).
    - Configura os gráficos (Chart.js) conforme o tema: cores de texto e
      grade, e, no visual novo, animação, dica ao passar o mouse,
      barras arredondadas, linhas suaves com degradê e rosca.
-   Para desfazer: botão "Clássico" no topo (ou remover este arquivo,
-   tema.css, tema-escuro.css e as linhas do index.html).
+   Para voltar: botão "Clássico" no topo (no celular, dentro do menu).
    ============================================================ */
 (function () {
   'use strict';
@@ -18,7 +17,7 @@
   const ler = (k, padrao, validos) => { try { const v = localStorage.getItem(k); return validos.includes(v) ? v : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* navegador sem armazenamento: vale só nesta sessão */ } };
   let tema = ler(K_TEMA, 'claro', ['claro', 'escuro']);
-  let ui = ler(K_UI, 'classico', ['classico', 'novo']);
+  let ui = ler(K_UI, 'novo', ['classico', 'novo']);
   const aplicar = () => { root.setAttribute('data-tema', tema); root.setAttribute('data-ui', ui); };
   aplicar();                                   // já no <head>: sem piscar
 
@@ -116,8 +115,8 @@
   const SVG_SOL = '<svg class="i-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
   const marcacao = classes => `<div class="tema-ctl ${classes || ''}" data-tema-ctl>
       <div class="tema-seg" role="group" aria-label="Aparência do sistema">
-        <button type="button" data-ui-acao="classico" title="Visual clássico (o atual)">Clássico</button>
-        <button type="button" data-ui-acao="novo" title="Experimentar o novo visual — dá para voltar ao clássico a qualquer momento">Novo ✦</button>
+        <button type="button" data-ui-acao="classico" title="Visual clássico">Clássico</button>
+        <button type="button" data-ui-acao="novo" title="Visual novo (padrão) — dá para voltar ao clássico a qualquer momento">Novo ✦</button>
       </div>
       <button type="button" class="tema-icone" data-tema-acao title="Alternar entre tema claro e escuro" aria-label="Alternar entre tema claro e escuro">${SVG_LUA}${SVG_SOL}</button>
     </div>`;
