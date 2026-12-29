@@ -19,6 +19,7 @@ let charts = [];
 let READONLY = false;      // página atual é somente-leitura para este usuário?
 let CURRENT_PAGE = 'dashboard';
 let FORCE_MODAL = false;   // trava o modal (troca de senha obrigatória)
+let MODAL_PREENCHIDO = false;   // a pessoa preencheu algo na janela aberta e ainda não salvou
 
 // Páginas com acesso configurável (espelha PERM_PAGES do backend)
 const PERM_PAGES = ['dashboard','pagar','receber','fluxo','conciliacao','fornecedores','orcamento','orcadoreal','relatorios','viaticos','suprimentos','contratos','rh'];
@@ -147,19 +148,23 @@ async function api(path, opts = {}) {
     err.dados = data; err.status = res.status;
     throw err;
   }
+  if (method !== 'GET') MODAL_PREENCHIDO = false;   // gravou: o que estava na janela já não se perde
   return data;
 }
 
+// O aviso fica na tela o tempo de ser lido: 2,6 s nas frases curtas e mais conforme o tamanho, até 12 s. Clicar nele fecha antes.
 function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+  const t = $('#toast'), txt = String(msg ?? ''); t.textContent = txt; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), Math.min(12000, Math.max(2600, 1200 + txt.length * 65)));
 }
+$('#toast').onclick = () => $('#toast').classList.remove('show');
 
 function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
 function makeChart(canvas, cfg) { if (window.ProagroTema) ProagroTema.aplicarChart(); const c = new Chart(canvas, cfg); charts.push(c); return c; }
 
 // ------------------ Modal ------------------
 function openModal(title, bodyHTML, buttons, opts) {
+  modalFecharPergunta(); MODAL_PREENCHIDO = false;
   $('#modal-title').textContent = title;
   $('#modal-body').innerHTML = bodyHTML;
   document.querySelector('.modal').classList.toggle('modal-wide', !!(opts && opts.wide));
@@ -174,12 +179,52 @@ function openModal(title, bodyHTML, buttons, opts) {
 }
 function closeModal() {
   if (FORCE_MODAL) return;
+  modalFecharPergunta(); MODAL_PREENCHIDO = false;
   $('#modal-back').classList.remove('open');
   $('#modal-close').style.display = '';
 }
 $('#modal-close').onclick = closeModal;
-$('#modal-back').addEventListener('click', e => { if (e.target.id === 'modal-back') closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// Esc e clique fora acontecem sem querer: com algo preenchido, a janela pergunta antes de descartar. O X e o botão Cancelar são escolha da pessoa e
+// fecham direto. Conta como preenchido o que a própria pessoa digitou ou mudou (não o que o sistema preencheu), fora os campos de busca; em janela
+// sem botão principal (exportar, consultar), trocar uma opção ou uma data não é preencher um formulário.
+const modalAnotarPreenchido = e => {
+  const c = e.target;
+  if (!e.isTrusted || !c.matches || !c.matches('input, select, textarea') || c.type === 'search' || c.closest('[data-sem-aviso]')) return;
+  if (c.matches('select, [type=checkbox], [type=radio], [type=date], [type=month]') && !$('#modal-footer .btn.primary')) return;
+  MODAL_PREENCHIDO = true;
+};
+['input', 'change'].forEach(ev => $('#modal-body').addEventListener(ev, modalAnotarPreenchido));
+function modalFecharPergunta(voltar) {
+  const p = $('#modal-pergunta'); if (!p) return;
+  p.remove();
+  if (voltar && p.foco && p.foco.isConnected) p.foco.focus();
+}
+function modalSaidaSemQuerer() {
+  if (FORCE_MODAL || !$('#modal-back').classList.contains('open')) return;
+  if ($('#modal-pergunta')) return modalFecharPergunta(true);   // Esc de novo: volta ao formulário
+  if (!MODAL_PREENCHIDO) return closeModal();
+  const p = el('div', 'modal-pergunta', `<div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="mp-titulo" aria-describedby="mp-texto">
+      <div class="body"><h3 id="mp-titulo">Descartar o que você preencheu?</h3><p id="mp-texto">Esta janela tem informações que ainda não foram salvas.</p></div>
+      <footer><button type="button" class="btn" data-mp="descartar">Descartar</button><button type="button" class="btn primary" data-mp="continuar">Continuar preenchendo</button></footer>
+    </div>`);
+  p.id = 'modal-pergunta'; p.foco = document.activeElement;
+  p.onclick = e => {
+    const b = e.target.closest('[data-mp]');
+    if (b && b.dataset.mp === 'descartar') closeModal(); else if (b || e.target === p) modalFecharPergunta(true);
+  };
+  p.onkeydown = e => {   // o Tab circula só entre os dois botões
+    if (e.key !== 'Tab') return;
+    e.preventDefault(); const bs = [...p.querySelectorAll('button')]; bs[(bs.indexOf(document.activeElement) + 1) % bs.length].focus();
+  };
+  document.body.appendChild(p);
+  p.querySelector('[data-mp="continuar"]').focus();
+}
+// Só vale o clique que COMEÇOU fora: selecionar um texto arrastando e soltar fora da janela também chega aqui como clique no fundo.
+let modalCliqueFora = false;
+$('#modal-back').addEventListener('mousedown', e => { modalCliqueFora = e.target.id === 'modal-back'; });
+$('#modal-back').addEventListener('click', e => { if (e.target.id === 'modal-back' && modalCliqueFora) modalSaidaSemQuerer(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') modalSaidaSemQuerer(); });
 
 function modalError(msg) {
   let m = $('#modal-body .form-msg');
@@ -750,6 +795,7 @@ async function renderPagar() {
   const c = $('#content');
   const FKEY = 'filters-pagar';
   const saved = loadFilters(FKEY);
+  if (saved.status === undefined) saved.status = 'pendente';   // primeira abertura: o que falta pagar. Quem escolhe "Todos" (vazio) continua em Todos
   c.innerHTML = `
     <div class="toolbar toolbar-spaced" id="pagar-toolbar">
       <input type="search" id="q" placeholder="Buscar descrição, fornecedor…" value="${esc(saved.q || '')}">
@@ -777,7 +823,7 @@ async function renderPagar() {
   const topbarEl = document.querySelector('.topbar');
   if (topbarEl) $('#pagar-toolbar').style.top = topbarEl.offsetHeight + 'px';
 
-  let lastFiltered = rows;
+  let lastFiltered = rows, todosOsStatus = rows;   // o que está na tela, e o mesmo sem o filtro de status (Fechamento do período)
   const draw = () => {
     const q = $('#q').value.toLowerCase(), fs = $('#f-status').value, fc = $('#f-cat').value, fcc = $('#f-cc').value, today = todayISO();
     const de = $('#f-de').value, ate = $('#f-ate').value;
@@ -800,7 +846,7 @@ async function renderPagar() {
     // números das abas: respeitam os demais filtros (busca, categoria, centro de custo, datas), cada aba com o seu status
     window.ProagroFin.contagens = Object.fromEntries(['', 'pendente', 'pendsel', 'enviado', 'vencido', 'pago'].map(k => [k, rows.filter(r => passa(r, k)).length]));
     window.dispatchEvent(new Event('proagro:contagens'));
-    lastFiltered = filtered; PAGAR_FILTRADOS = filtered; PAGAR_TODOS = rows;
+    lastFiltered = filtered; todosOsStatus = rows.filter(r => passa(r, '')); PAGAR_FILTRADOS = filtered; PAGAR_TODOS = rows;
     const total = filtered.reduce((s, r) => s + r.amount, 0);
     const PM_LABELS = { boleto: 'Boleto', pix: 'PIX', transferencia: 'Transferência' };
     $('#tbl').innerHTML = `
@@ -876,7 +922,7 @@ async function renderPagar() {
   $('#btn-export').onclick = () => {
     const op = (k, t, d, cls) => '<button type="button" class="exp-op ' + (cls || '') + '" data-exp="' + k + '"><strong>' + t + '</strong><span>' + d + '</span></button>';
     openModal('Exportar Contas a Pagar',
-      '<p style="font-size:13.5px; color:var(--ink-2)">Em qual formato você quer exportar (respeitando os filtros aplicados na tela)?</p>' +
+      '<p style="font-size:13.5px; color:var(--ink-2)">Em qual formato você quer exportar? Sai o que está na tela: <strong>' + lastFiltered.length + ' título(s)</strong>' + (pagarFiltrosTexto('pt') ? ' · ' + esc(pagarFiltrosTexto('pt')) : ', sem filtros') + '.</p>' +
       '<div class="exp-grade">' +
         op('fech', 'Fechamento do período', 'Relatório gerencial do que foi efetivamente pago e do que está em aberto, por categoria, fornecedor, centro de custo e forma de pagamento, com a lista de títulos. Em Excel ou PDF.', 'exp-main') +
         op('zip', 'Pacote ZIP (tesouraria)', 'PDF, Excel, boletos e aprovações (cada aprovação uma vez só), LEIAME.txt em espanhol e as planilhas do lote Santander. Marca os títulos como enviados à tesouraria.', 'exp-main') +
@@ -886,14 +932,24 @@ async function renderPagar() {
         op('csv', 'CSV', 'Arquivo de texto separado por ponto e vírgula.') +
       '</div>',
       [{ label: 'Cancelar', onClick: closeModal }], { wide: true });
+    // O Fechamento compara o pago com o que está em aberto. Com um status filtrado (a tela abre em "Em aberto") ele sairia pela metade sem ninguém
+    // notar; por isso a janela avisa e oferece todos os status, já marcado quando a tela está em "Em aberto".
     const fechamento = () => {
-      if (!lastFiltered.length) return toast('Nenhum título nos filtros atuais para exportar.');
-      const f = pagarBuildFechamento(lastFiltered, pagarFiltrosTexto('pt'));
+      const selSt = $('#f-status'), st = selSt.value, rotSt = selSt.options[selSt.selectedIndex].text.replace(/ \(.*\)$/, '');
+      if (!(st ? todosOsStatus : lastFiltered).length) return toast('Nenhum título nos filtros atuais para exportar.');
+      let f = null;
+      const montar = todos => {
+        f = pagarBuildFechamento(todos ? todosOsStatus : lastFiltered, pagarFiltrosTexto('pt', todos));
+        return `${esc(f.rotulo)} · ${f.kpis.titulos} título(s) · pago ${brl(f.kpis.pago.total)} · em aberto ${brl(f.kpis.aberto.total)}`;
+      };
       openModal('Fechamento do período — formato', `<p style="font-size:13.5px; color:var(--ink-2)">Em qual formato?</p>
-        <p style="font-size:12px; color:var(--muted); margin-top:6px">${esc(f.rotulo || 'Sem filtros')} · ${f.kpis.titulos} título(s) · pago ${brl(f.kpis.pago.total)} · em aberto ${brl(f.kpis.aberto.total)}.<br>O Excel sai com uma aba por bloco (resumo, categoria, fornecedor, centro de custo, forma de pagamento e títulos); o PDF traz tudo num documento só.</p>`,
+        ${st ? `<label class="fech-status" data-sem-aviso><input type="checkbox" id="fech-todos" ${st === 'pendente' ? 'checked' : ''}> <span>Incluir todos os status, inclusive os pagos <small>(a tela mostra só "${esc(rotSt)}")</small></span></label>` : ''}
+        <p style="font-size:12px; color:var(--muted); margin-top:6px" id="fech-resumo">${montar(st === 'pendente')}</p>
+        <p style="font-size:12px; color:var(--muted); margin-top:6px">O Excel sai com uma aba por bloco (resumo, categoria, fornecedor, centro de custo, forma de pagamento e títulos); o PDF traz tudo num documento só.</p>`,
         [{ label: 'Cancelar', onClick: closeModal },
          { label: 'Excel', onClick: () => { closeModal(); exportPagarFechamentoExcel(f); } },
          { label: 'PDF', cls: 'primary', onClick: () => { closeModal(); exportPagarFechamentoPDF(f); } }]);
+      if ($('#fech-todos')) $('#fech-todos').onchange = e => { $('#fech-resumo').innerHTML = montar(e.target.checked); };
     };
     const acao = { fech: fechamento, zip: () => pagarPacoteComData(lastFiltered), lote: () => pagarLoteSantander(lastFiltered), pdf: exportarPagarPDF, excel: exportarPagarExcel, csv: exportarPagarCSV };
     document.querySelectorAll('.exp-op').forEach(b => { b.onclick = () => { closeModal(); acao[b.dataset.exp](); }; });
@@ -1106,11 +1162,11 @@ async function exportPagarFechamentoExcel(f) {
 }
 
 // Descrição dos filtros da tela, em português (cabeçalho do PDF) e em espanhol (LEIAME do pacote).
-function pagarFiltrosTexto(idioma) {
+function pagarFiltrosTexto(idioma, semStatus) {
   const es = idioma === 'es', p = [];
   const v = id => ($('#' + id) ? $('#' + id).value : '');
   if (v('q')) p.push((es ? 'Búsqueda: "' : 'Busca: "') + v('q') + '"');
-  if (v('f-status')) p.push((es ? 'Estatus: ' : 'Status: ') + (es ? { pendente: 'Por pagar', pendsel: 'Pendientes', aenviar: 'Por enviar a Tesorería', enviado: 'Enviados a Tesorería', vencido: 'Vencidos', pago: 'Pagados' }
+  if (v('f-status') && !semStatus) p.push((es ? 'Estatus: ' : 'Status: ') + (es ? { pendente: 'Por pagar', pendsel: 'Pendientes', aenviar: 'Por enviar a Tesorería', enviado: 'Enviados a Tesorería', vencido: 'Vencidos', pago: 'Pagados' }
     : { pendente: 'Em aberto', pendsel: 'Pendentes', aenviar: 'A enviar à tesouraria', enviado: 'Enviados à tesouraria', vencido: 'Vencidos', pago: 'Pagos' })[v('f-status')]);
   if (v('f-cat')) p.push((es ? 'Categoría: ' : 'Categoria: ') + v('f-cat'));
   if (v('f-cc')) p.push((es ? 'Centro de costo: ' : 'Centro de custo: ') + v('f-cc'));
@@ -6592,13 +6648,13 @@ async function renderOrcamento() {
             <td class="num orc-tot" data-ct></td>
             <td class="orc-share"><div class="orc-bar"><i data-cbar></i></div><span data-cshare></span></td>
             ${mostraPrev ? `<td class="num orc-prev" data-cprev></td><td class="num" data-cdelta></td>` : ''}
-            <td class="actions">
+            <td class="actions"><div class="orc-acoes">
               ${grupo === 'cat'
                 ? `<button class="btn sm" data-addcc title="Adicionar centro de custo a esta categoria">+ CC</button>
                    <button class="btn sm danger-ghost" data-delcat title="Remover a categoria inteira">×</button>`
                 : `<button class="btn sm" data-addcatcc title="Adicionar uma categoria a este centro de custo">+ Cat.</button>
                    <button class="btn sm danger-ghost" data-delcc title="Remover este centro de custo (todas as categorias dele)">×</button>`}
-            </td>
+            </div></td>
           </tr>
           ${filhos.map(fl => `
           <tr class="orc-cc" data-grp="${esc(k)}" data-cat="${esc(fl.cat)}" data-cc="${esc(fl.cc)}">
@@ -6607,12 +6663,12 @@ async function renderOrcamento() {
             <td class="num orc-tot" data-rt></td>
             <td class="orc-share"><span data-rshare></span></td>
             ${mostraPrev ? '<td></td><td></td>' : ''}
-            <td class="actions">
+            <td class="actions"><div class="orc-acoes">
               ${t === 'despesa' && ORC_DETALHA.includes(fl.cat) ? `<button class="btn sm" data-orc-sub title="Detalhar esta linha em sub-categorias (alimentação, hospedagem, combustível...)">${subDe(fl.cat, fl.cc) ? 'Editar detalhe' : 'Detalhar'}</button>` : ''}
               ${t === 'despesa' && subDe(fl.cat, fl.cc) ? '' : `<button class="btn sm" data-fill title="Replicar o valor de Jan para todos os meses">→12</button>
               <button class="btn sm" data-orc-reaj title="Aplicar um reajuste percentual nesta linha">%</button>`}
               <button class="btn sm danger-ghost" data-delline title="Remover esta linha">×</button>
-            </td>
+            </div></td>
           </tr>
           ${t === 'despesa' && subDe(fl.cat, fl.cc) ? (() => { const L = subLista(fl.cat, fl.cc), so = esc(fl.cat + '\u0001' + fl.cc), cls = 'orc-subrow' + (subAberto ? '' : ' orc-sub-fechada'); return `
           <tr class="${cls} orc-subcomp" data-grp="${esc(k)}" data-subof="${so}">
@@ -8128,7 +8184,7 @@ async function renderViaticos() {
         <div class="value ${dash.saldoCarteira < 0 ? 'neg' : ''}">${brl(dash.saldoCarteira)}</div>
         <div class="detail">Transferido (total): ${brl(dash.transferido)}</div></div>
       <div class="card kpi blue"><div class="label">Transferido no mês</div><div class="value">${brl(dash.transferidoMes)}</div>
-        <div class="detail">Contas a Pagar, categoria "Viáticos"</div></div>`}
+        <div class="detail">Contas a Pagar, categoria "Repasse de Viáticos"</div></div>`}
       ${dash.kmPendentes ? `<div class="card kpi ${dash.kmPendentes.n ? 'warn' : ''} ${dash.kmPendentes.n ? 'card-acionavel' : ''}" ${dash.kmPendentes.n ? 'id="via-km-fila-card" role="button" tabindex="0"' : ''}>
         <div class="label">Reembolsos de km a aprovar</div>
         <div class="value">${dash.kmPendentes.n}</div>
@@ -8144,7 +8200,7 @@ async function renderViaticos() {
     <div class="toolbar">
       <input type="search" id="q" placeholder="Buscar colaborador, destino..." value="${esc(saved.q || '')}">
       <select id="f-status"><option value="">Todos os status</option>${Object.entries(VIA_STATUS_LABEL).map(([v, t]) => `<option value="${v}" ${saved.status === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <select id="f-equipe" title="Equipe de campo: gerente, coordenadores e técnicos"><option value="">Toda a empresa</option><option value="campo" ${saved.equipe === 'campo' ? 'selected' : ''}>Equipe de campo (gerente, coord. e técnicos)</option></select>
+      <select id="f-equipe" ${escopoProprio ? 'style="display:none"' : ''} title="Equipe de campo: gerente, coordenadores e técnicos"><option value="">Toda a empresa</option><option value="campo" ${saved.equipe === 'campo' && !escopoProprio ? 'selected' : ''}>Equipe de campo (gerente, coord. e técnicos)</option></select>
       <div class="date-range">
         <label>De <input type="date" id="f-de" value="${saved.de || ''}"></label>
         <label>Até <input type="date" id="f-ate" value="${saved.ate || ''}"></label>
@@ -8484,7 +8540,7 @@ async function formSolicitacao(existing) {
     <p class="hint" style="margin:-6px 0 10px">Preenchido sozinho com o dia seguinte ao fim da viagem (a validade que se coloca no repasse do Flash). Altere só se for diferente.</p>
     <div class="field-row">
       ${fld('vs-solicitado', 'Valor solicitado (referência)', 'number', existing ? (viaTotalSolicitado(existing) || '') : '', 'step="0.01" min="0"')}
-      ${fld('vs-liberado', 'Valor liberado no Flash', 'number', existing ? existing.valor_liberado : '', 'step="0.01" min="0"')}
+      ${fld('vs-liberado', 'Valor liberado no Flash', 'number', existing ? existing.valor_liberado : '', 'step="0.01" min="0"' + (USER.role === 'admin' ? '' : ' disabled title="Somente um administrador registra o valor liberado"'))}
     </div>
     ${fld('vs-notes', 'Observações', 'text', existing ? existing.notes || '' : '')}`;
 
@@ -9042,7 +9098,7 @@ async function viewSolicitacao(id) {
 
   const botoes = [{ label: 'Fechar', onClick: closeModal }];
   // Baixar o PDF da solicitação — disponível para todos (inclusive só-leitura).
-  botoes.push({ label: familia.length > 1 ? 'Baixar PDF (OT de origem)' : 'Baixar PDF', onClick: () => viaBaixarPdfSolicitacao(s) });
+  botoes.push({ label: familia.length > 1 ? 'Baixar PDF (OT de origem)' : 'Baixar PDF', onClick: () => viaBaixarPdfSolicitacao(s, familia) });
   if (s.transporte_detalhes && s.transporte_detalhes.direcionador && typeof viaDirecionadorVer === 'function') botoes.push({ label: '🧭 Direcionador', onClick: () => viaDirecionadorVer(s) });
   if (bloqueada && USER.role === 'admin' && !READONLY) botoes.push({ label: 'Liberar bloqueio', onClick: () => { closeModal(); viaLiberarComprovacaoModal(s, () => viewSolicitacao(id)); } });
   if (somenteLeitura) {
@@ -9212,6 +9268,7 @@ async function viewSolicitacao(id) {
       // liberado passa a existir. Sem pedir, a solicitação continuava com
       // Liberado R$ 0,00 e não havia como fechar a comprovação depois.
       if (novo === 'transferencia_agendada' && !s.valor_liberado) {
+        if (USER.role !== 'admin') return toast('Somente um administrador registra a transferência no Flash.');
         let pendAg = { resolver: v => ({ decisao: null, liquido: v }) };
         openModal('Agendar transferência no Flash', `
           <p style="font-size:13.5px; color:var(--ink-2)">A solicitação pede <strong>${brl(solicitado)}</strong>.
@@ -9263,7 +9320,7 @@ async function viewSolicitacao(id) {
     });
   }
   document.querySelectorAll('[data-deldesp]').forEach(b => b.onclick = () => confirmDelete('esta despesa', `/api/viaticos/despesas/${b.dataset.deldesp}`, () => viewSolicitacao(id)));
-  document.querySelectorAll('[data-fampdf]').forEach(b => b.onclick = () => { const m = familia.find(x => x.id == b.dataset.fampdf); if (m) viaBaixarPdfSolicitacao(m); });
+  document.querySelectorAll('[data-fampdf]').forEach(b => b.onclick = () => { const m = familia.find(x => x.id == b.dataset.fampdf); if (m) viaBaixarPdfSolicitacao(m, familia); });
   document.querySelectorAll('[data-att]').forEach(b => b.onclick = () => openAttachments('viatico', b.dataset.att, DESP_CAT_LABEL[despesas.find(d => d.id == b.dataset.att)?.categoria] || 'Comprovante'));
   const btnPrestacao = $('#via-prestacao-pdf'); if (btnPrestacao) btnPrestacao.onclick = () => openAttachments('viatico_prestacao', s.id, 'PDF do Flash importado');
   const btnPasta = $('#via-pasta-btn'); if (btnPasta) btnPasta.onclick = () => viaComprovantesPasta(s, despesas, () => viewSolicitacao(id));
@@ -11531,16 +11588,17 @@ function viaPerguntarImprimirPdf(gerar) {
 function viaTemPdfSolicitacao(s) { return !!s && s.origem === 'colaborador'; }
 
 // Regenera e baixa o PDF de uma solicitação já salva, a partir dos dados
-// gravados (mesmo conteúdo emitido na solicitação — inclui o trajeto/mapa,
-// pois a geometria da rota fica guardada em transporte_detalhes).
-async function viaBaixarPdfSolicitacao(s) {
+// gravados (mesmo conteúdo emitido na solicitação — inclui o trajeto/mapa).
+// O traçado do mapa não vem na lista, por ser pesado: é buscado aqui, só da
+// solicitação pedida. `familia` são as OTs da mesma comprovação, já carregadas
+// pela tela que chama.
+async function viaBaixarPdfSolicitacao(s, familia) {
   if (!viaTemPdfSolicitacao(s)) {
     return toast('Esta solicitação não possui PDF (foi criada antes do novo modelo de autosserviço).');
   }
   if (s.complementar_tipo === 'custo_extra') {
     toast('Gerando PDF…');
-    let pai = null;
-    try { pai = (await api('/api/viaticos/solicitacoes')).find(x => x.id === s.solicitacao_pai_id) || null; } catch (e) { /* segue sem o detalhe da OT de origem */ }
+    const pai = (familia || []).find(x => x.id === s.solicitacao_pai_id) || null;
     const m = String(s.objetivo || '').match(/^Custo extra — (.+?)(?: \(([^)]*)\))?: ([\s\S]*)$/);
     const prevCusto = s.previsao_por_categoria && typeof s.previsao_por_categoria === 'object' ? s.previsao_por_categoria : {};
     return viaGerarPdfCustoExtra({
@@ -11550,6 +11608,10 @@ async function viaBaixarPdfSolicitacao(s) {
       justificativa: m ? m[3] : (s.objetivo || ''), categoria: Object.keys(prevCusto)[0], destinos: Array.isArray(s.destinos) ? s.destinos : [], dataEmissao: s.created_at
     });
   }
+  toast('Gerando PDF…');
+  let transporte;
+  try { transporte = (await api(`/api/viaticos/solicitacoes/${s.id}/transporte`)).transporte_detalhes; }
+  catch (e) { return toast('Não foi possível gerar o PDF: ' + e.message); }
   const cat = s.previsao_por_categoria && typeof s.previsao_por_categoria === 'object' ? s.previsao_por_categoria : {};
   const total = Object.values(cat).reduce((a, b) => a + (Number(b) || 0), 0);
   const { dias } = viaDiasNoites(s.data_inicio, s.data_fim, !!s.solicitacao_pai_id);
@@ -11569,9 +11631,8 @@ async function viaBaixarPdfSolicitacao(s) {
       cidade_base_municipio: s.colaborador_cidade_base_municipio || null,
       veiculo_consumo_kml: s.colaborador_veiculo_consumo_kml || null
     },
-    transporte: (s.transporte_detalhes && typeof s.transporte_detalhes === 'object') ? s.transporte_detalhes : {}
+    transporte: (transporte && typeof transporte === 'object') ? transporte : {}
   };
-  toast('Gerando PDF…');
   const evidDir = (w.transporte.direcionador && w.transporte.direcionador.evidencia && typeof viaDirecionadorEvidenciaSalva === 'function') ? await viaDirecionadorEvidenciaSalva(s) : null;
   await viaGerarPDF(w, { cat, total, dias, memoria: viaMemoriaCategorias(w, cat) }, { dataEmissao: s.created_at, direcionadorEvidencia: evidDir });
 }

@@ -294,6 +294,13 @@ button.badge-toggle:disabled { cursor: default; opacity: .6; }
 .modal .body { padding: 20px 22px; }
 .modal footer { padding: 14px 22px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 10px; }
 .x-close { background: none; border: none; font-size: 20px; color: var(--muted); cursor: pointer; line-height: 1; }
+.fech-status { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 13.5px; cursor: pointer; }
+.fech-status input { margin-top: 3px; } .fech-status small { color: var(--muted); }
+/* Pergunta antes de descartar um formulário preenchido (Esc ou clique fora da janela) */
+.modal-pergunta { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(10, 25, 17, .38); }
+.modal-pergunta .modal { max-width: 430px; }
+.modal-pergunta h3 { font-size: 16px; margin: 0 0 6px; }
+.modal-pergunta p { font-size: 13.5px; color: var(--ink-2); margin: 0; }
 
 /* ---------- Orçamento ---------- */
 .budget-grid td input {
@@ -321,6 +328,7 @@ button.badge-toggle:disabled { cursor: default; opacity: .6; }
   position: fixed; bottom: 24px; right: 24px; background: var(--verde-900); color: #fff;
   padding: 12px 18px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
   font-size: 13.5px; z-index: 100; display: none;
+  max-width: min(520px, calc(100vw - 48px)); line-height: 1.45; cursor: pointer;
 }
 .toast.show { display: block; animation: pop .18s ease; }
 .hint { font-size: 12.5px; color: var(--muted); margin-top: 8px; }

@@ -82,6 +82,7 @@
     const a = app(), c = conteudo(); if (!a || !c) return;
     if (!novo()) { a.classList.remove('nd-tem-hero'); return; }
     if (hash !== 'fluxo') c.classList.remove('nd-fx-page');   // marca do Fluxo não vaza para outras telas
+    if (hash !== 'orcadoreal') c.classList.remove('nd-ovr-page');   // nem a do Orçado x Realizado
     if (CARREGANDO(c)) return;
     // já enfeitada (o Dashboard tem o cabeçalho próprio, de tema-dashboard.js)
     if (c.querySelector('.nd-hero, .nd-pagina-hero')) { a.classList.add('nd-tem-hero'); return; }

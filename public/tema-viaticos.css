@@ -3,7 +3,7 @@
    Só vale com <html data-ui="novo">.
    ============================================================ */
 html[data-ui="novo"] .nd-via-orig { display: none; }
-html[data-ui="novo"] .nd-via-painel-on .table-wrap { display: none; }
+html[data-ui="novo"] .nd-via-painel:not([hidden]) ~ .table-wrap { display: none; }   /* a lista vem logo depois do painel */
 .nd-via-painel[hidden] { display: none; }
 
 /* ---- indicadores ---- */

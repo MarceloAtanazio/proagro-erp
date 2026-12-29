@@ -58,7 +58,7 @@
     const km = d.kmPendentes ? card(d.kmPendentes.n ? 'warn' : '', ICONE.km, 'Reembolsos de km', d.kmPendentes.n, d.kmPendentes.n ? `${brl(d.kmPendentes.valor)} · clique para revisar` : 'nada na fila',
       d.kmPendentes.n ? 'role="button" tabindex="0" data-via="km"' : '') : '';
     sec.innerHTML = `${hero}<div class="nd-via-grade">
-      ${V.escopoProprio ? '' : card('blue', ICONE.mes, 'Transferido no mês', num(d.transferidoMes), 'Contas a Pagar, categoria "Viáticos"', '', true)}
+      ${V.escopoProprio ? '' : card('blue', ICONE.mes, 'Transferido no mês', num(d.transferidoMes), 'Contas a Pagar, categoria "Repasse de Viáticos"', '', true)}
       ${km}
       ${(() => { const at = typeof viaAtrasoQtd === 'function' ? viaAtrasoQtd(V.sols) : { n: 0, bloq: 0 }; return card(at.n ? 'red' : 'warn', ICONE.comp, 'Aguardando comprovação', num(d.aguardandoComprovacao.n), brl(d.aguardandoComprovacao.v) + ' · ' + (at.n ? `<b class="nd-via-atraso">${at.n} em atraso</b>${at.bloq ? ' (' + at.bloq + ' bloqueada' + (at.bloq > 1 ? 's' : '') + ')' : ''}` : 'ver na lista'), 'role="button" tabindex="0" data-via="aguardando_comprovacao"'); })()}
       ${card(d.vencidas.n ? 'red' : '', ICONE.venc, 'Vencidas (Flash expirado)', num(d.vencidas.n), brl(d.vencidas.v))}
@@ -94,7 +94,6 @@
   }
   function aba(qual, semRender) {
     const c = $('#content'); if (!c) return; guardaAba(qual);
-    c.classList.toggle('nd-via-painel-on', qual === 'painel');
     $$('[data-aba]', c).forEach(b => b.setAttribute('aria-selected', String(b.dataset.aba === qual)));
     const p = $('#nd-via-painel'); if (p) p.hidden = qual !== 'painel';
     if (qual === 'painel' && !semRender) painelRender(); else if (qual === 'painel') painelRender();

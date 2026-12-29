@@ -174,28 +174,55 @@ function passwordStrongEnough(pw) {
 
 // Rate limit de login usando tabela Postgres (funções serverless não
 // compartilham memória entre execuções, então um Map() local não funciona).
+//
+// Só o erro conta, em três contadores de 15 minutos: a conta nesta rede (10), a rede (50) e a conta vinda de qualquer rede (50). Assim quem erra a
+// senha fica barrado sozinho, sem impedir a entrada dos colegas. A coluna `ip` guarda a chave do contador.
+const loginChaveConta = email => 'conta:' + String(sanitize(email) || '').toLowerCase().slice(0, 120);
+function loginContadores(req) {
+  // Na Vercel, req.ip é o proxy interno, igual para todo mundo; o endereço de quem acessa vem neste cabeçalho, que ela mesma reescreve.
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim().slice(0, 64) || 'desconhecida';
+  const rede = 'rede:' + (ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip);   // em IPv6, a rede (/64) e não o aparelho
+  const conta = loginChaveConta(req.body && req.body.email);
+  return { rede, conta, contaNaRede: conta + '@' + rede };
+}
 async function loginRateLimit(req, res, next) {
   try {
-    const ip = String(req.ip || req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
-    const rows = await query(`
+    const c = loginContadores(req), chaves = [c.rede, c.conta, c.contaNaRede];
+    const limites = { [c.rede]: 50, [c.conta]: 50, [c.contaNaRede]: 10 };
+    const barrar = () => res.status(429).json({ error: 'Muitas tentativas de login com erro. Aguarde 15 minutos ou peça ao administrador para redefinir a sua senha.' });
+    // Já barrado não conta de novo: insistir não prolonga o bloqueio nem gasta o limite dos colegas da mesma rede.
+    const atuais = await query(`SELECT ip, count FROM erp_login_attempts
+      WHERE ip = ANY($1::text[]) AND first_attempt > now() - interval '15 minutes'`, [chaves]);
+    if (atuais.some(l => l.count >= limites[l.ip])) return barrar();
+    const linhas = await query(`
       INSERT INTO erp_login_attempts (ip, count, first_attempt)
-      VALUES ($1, 1, now())
+      SELECT k, 1, now() FROM unnest($1::text[]) AS k
       ON CONFLICT (ip) DO UPDATE SET
         count = CASE WHEN now() - erp_login_attempts.first_attempt > interval '15 minutes'
                      THEN 1 ELSE erp_login_attempts.count + 1 END,
         first_attempt = CASE WHEN now() - erp_login_attempts.first_attempt > interval '15 minutes'
                      THEN now() ELSE erp_login_attempts.first_attempt END
-      RETURNING count
-    `, [ip]);
-    if (rows[0].count > 10) {
-      return res.status(429).json({ error: 'Muitas tentativas de login. Aguarde 15 minutos.' });
-    }
+      RETURNING ip, count
+    `, [chaves]);
+    if (linhas.some(l => l.count > limites[l.ip])) return barrar();   // várias tentativas ao mesmo tempo
+    req.loginContadores = c;
     next();
   } catch (e) {
     console.error('[loginRateLimit]', e);
     next(); // não bloqueia o login por falha do rate limiter
   }
 }
+// Entrou: zera os contadores da conta e devolve a tentativa à rede. Aproveita para apagar os contadores vencidos.
+async function loginAcertou(req) {
+  const c = req.loginContadores; if (!c) return;
+  try {
+    await query("DELETE FROM erp_login_attempts WHERE ip = ANY($1::text[]) OR first_attempt < now() - interval '1 day'", [[c.conta, c.contaNaRede]]);
+    await query('UPDATE erp_login_attempts SET count = GREATEST(count - 1, 0) WHERE ip = $1', [c.rede]);
+  } catch (e) { console.error('[loginAcertou]', e); }
+}
+// O administrador trocou a senha: a pessoa entra com a nova sem esperar os 15 minutos.
+const loginDesbloquear = email => query('DELETE FROM erp_login_attempts WHERE ip = $1 OR starts_with(ip, $2)', [loginChaveConta(email), loginChaveConta(email) + '@'])
+  .catch(e => console.error('[loginDesbloquear]', e));
 
 // O cifrão do placeholder do Postgres vive nesta constante. Escrito direto
 // dentro de template literal (`$` seguido de `${i+1}`) ele já se perdeu duas
@@ -478,6 +505,7 @@ app.post('/api/auth/login', loginRateLimit, h(async (req, res) => {
     return res.status(403).json({ error: 'Conta inativa. Contate o administrador.' });
   }
   setAuthCookie(res, user);
+  await loginAcertou(req);
   query('UPDATE erp_users SET last_seen_at = now(), ultimo_acesso_em = now() WHERE id = $1', [user.id]).catch(() => {});
   logAudit(user, 'Login realizado');
   res.json({ ok: true, user: {
@@ -1183,8 +1211,9 @@ async function anexoSolicitacaoNoEscopo(user, solicitacaoId) {
 // Retornamos em base64 dentro de um JSON (texto puro) em vez de enviar o
 // binário cru: funções serverless da Vercel às vezes corrompem respostas
 // binárias dependendo do Content-Type — texto nunca tem esse problema.
+// O arquivo já vem do banco em base64: lido direto (bytea), ele viaja em hexadecimal, com o dobro do tamanho.
 app.get('/api/attachments/file/:id', requireAuth, h(async (req, res) => {
-  const rows = await query('SELECT entity_type, entity_id, file_name, mime_type, data FROM erp_attachments WHERE id=$1', [Number(req.params.id)]);
+  const rows = await query("SELECT entity_type, entity_id, file_name, mime_type, encode(data, 'base64') AS data_b64 FROM erp_attachments WHERE id=$1", [Number(req.params.id)]);
   const a = rows[0];
   if (!a) return res.status(404).json({ error: 'Anexo não encontrado.' });
   const page = pageForType(a.entity_type);
@@ -1206,7 +1235,8 @@ app.get('/api/attachments/file/:id', requireAuth, h(async (req, res) => {
   if ((a.entity_type === 'viatico_cotacao' || a.entity_type === 'viatico_prestacao') && !(await anexoSolicitacaoNoEscopo(req.user, a.entity_id))) {
     return res.status(403).json({ error: 'Este anexo pertence à solicitação de outro colaborador.' });
   }
-  res.json({ file_name: a.file_name, mime_type: a.mime_type || 'application/octet-stream', data: a.data.toString('base64') });
+  // o Postgres quebra o base64 em linhas de 76 caracteres; o navegador espera uma linha só
+  res.json({ file_name: a.file_name, mime_type: a.mime_type || 'application/octet-stream', data: String(a.data_b64 || '').replace(/\n/g, '') });
 }));
 
 // Contagem de anexos por título (para exibir o total na listagem).
@@ -2022,6 +2052,25 @@ app.get('/api/reports/cashflow/:year', requireAuth, requireViewAny(['dashboard',
 
 // Projeção diária do saldo de caixa até o fim do mês corrente — alimenta o
 // alerta de "até quando temos saldo" e "quanto falta para fechar o mês" em Fluxo de Caixa.
+// Alerta de caixa: primeiro dia com saldo negativo e pior dia, de hoje até `dias` à frente. É a mesma conta para o Dashboard e o Fluxo de Caixa, para
+// as duas telas darem a mesma data. `movimentos` são TODOS os títulos ({ dia, valor }, saída negativa): os realizados na data do pagamento ou
+// recebimento, os pendentes no vencimento (os vencidos em aberto já pesam no saldo de hoje). Não depende dos filtros da tela.
+function alertaDeCaixa(movimentos, hoje, dias = 90) {
+  const centavos = v => Math.round(v * 100) / 100, futuro = {};
+  let saldo = 0;
+  movimentos.forEach(m => { if (m.dia <= hoje) saldo += m.valor; else futuro[m.dia] = (futuro[m.dia] || 0) + m.valor; });
+  saldo = centavos(saldo);
+  let pior = saldo, diaPior = hoje, diaCritico = saldo < 0 ? hoje : null, dia = hoje;
+  const [a, m, d] = hoje.split('-').map(Number);
+  for (let i = 1; i <= dias; i++) {
+    dia = new Date(Date.UTC(a, m - 1, d + i)).toISOString().slice(0, 10);
+    saldo = centavos(saldo + (futuro[dia] || 0));
+    if (saldo < pior) { pior = saldo; diaPior = dia; }
+    if (saldo < 0 && !diaCritico) diaCritico = dia;
+  }
+  return { diaCritico, necessidade: pior < 0 ? -pior : 0, diaPior, horizonte: dia };
+}
+
 // ------------------------------------------------------------
 // Fluxo de Caixa — endpoint único e completo:
 // resumo financeiro, fluxo por período (dia/semana/mês/ano), projeção,
@@ -2146,26 +2195,12 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
   const totalPendReceber = n((await query(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='pendente'`))[0].v);
   const saldoPrevisto = saldoAtual + totalPendReceber - totalPendPagar;
 
-  // ---- Alerta de saldo negativo: usa o ledger completo (sem filtro de situação/
-  // centro de custo, para o alerta sempre refletir o risco real), de hoje até o horizonte ----
-  const dailyOutAll = {}, dailyInAll = {};
-  payRows.forEach(r => { const d = effDatePay(r); dailyOutAll[d] = (dailyOutAll[d] || 0) + n(r.amount); });
-  recRows.forEach(r => { const d = effDateRec(r); dailyInAll[d] = (dailyInAll[d] || 0) + n(r.amount); });
-  const inicioLedgerAll = [primeiraData, today].sort()[0];
-  let cumAll = 0; const cumUpToAll = {};
-  for (let d = new Date(inicioLedgerAll + 'T00:00:00'); iso(d) <= horizonteAlerta; d.setDate(d.getDate() + 1)) {
-    const dstr = iso(d);
-    cumAll += (dailyInAll[dstr] || 0) - (dailyOutAll[dstr] || 0);
-    cumUpToAll[dstr] = cumAll;
-  }
-  let diaCritico = null, minRun = cumUpToAll[today] ?? 0, diaPior = today;
-  for (let d = new Date(todayD); iso(d) <= horizonteAlerta; d.setDate(d.getDate() + 1)) {
-    const dstr = iso(d);
-    const v = cumUpToAll[dstr] ?? minRun;
-    if (v < minRun) { minRun = v; diaPior = dstr; }
-    if (v < 0 && !diaCritico) diaCritico = dstr;
-  }
-  const necessidade = minRun < 0 ? Math.abs(minRun) : 0;
+  // ---- Alerta de saldo negativo: todos os títulos, sem filtro de situação/centro
+  // de custo, para o alerta sempre refletir o risco real (ver alertaDeCaixa) ----
+  const alerta = alertaDeCaixa([
+    ...payRows.map(r => ({ dia: effDatePay(r), valor: -n(r.amount) })),
+    ...recRows.map(r => ({ dia: effDateRec(r), valor: n(r.amount) }))
+  ], hojeISO());
 
   // ---- Contas a pagar / receber futuras (próximos títulos pendentes) ----
   const pagarFuturasQ = centroCusto
@@ -2225,7 +2260,7 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
     resumo: { saldoInicial, totalEntradas, totalSaidas, saldoAtual, saldoPrevisto },
     buckets,
     aporte: { necessario: aporteNecessario, piorSaldo: piorSaldoPeriodo ?? 0, diaPior: diaPiorPeriodo, saldoFinalPeriodo },
-    alerta: { diaCritico, necessidade, diaPior, horizonte: horizonteAlerta },
+    alerta,
     futuras: {
       pagar: pagarFuturasQ.map(r => ({ ...r, amount: n(r.amount) })),
       receber: receberFuturasQ.map(r => ({ ...r, amount: n(r.amount) }))
@@ -2368,7 +2403,14 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
     if (i > 0) running += n((entradasDia.find(r => r.due_date === d) || {}).total) - n((saidasDia.find(r => r.due_date === d) || {}).total);
     projecaoDiaria.push({ date: d, saldo: running });
   }
-  const saldoNegativoEm = projecaoDiaria.find(p => p.saldo < 0)?.date || null;
+  // O alerta olha 90 dias, com a mesma conta do Fluxo de Caixa; a projeção acima é só o gráfico de 30 dias.
+  const movimentosCaixa = await query(`
+    SELECT dia, SUM(valor) AS valor FROM (
+      SELECT (CASE WHEN status='pago' THEN payment_date ELSE due_date END)::date AS dia, -amount AS valor FROM erp_payables
+      UNION ALL
+      SELECT (CASE WHEN status='recebido' THEN receipt_date ELSE due_date END)::date, amount FROM erp_receivables) m
+    WHERE dia IS NOT NULL GROUP BY dia`);
+  const saldoNegativoEm = alertaDeCaixa(movimentosCaixa.map(m => ({ dia: String(m.dia), valor: n(m.valor) })), today).diaCritico;
 
   // ---- Contas a pagar: vencimentos próximos e maiores títulos em aberto ----
   const vencendoPagar = await query(`
@@ -2491,10 +2533,11 @@ app.post('/api/users/:id/reset-password', requireAuth, requireSuperAdmin, h(asyn
   if (!passwordStrongEnough(password)) {
     return res.status(400).json({ error: 'A senha gerada não atende ao mínimo de segurança.' });
   }
-  const rows = await query('SELECT id FROM erp_users WHERE id=$1', [id]);
+  const rows = await query('SELECT id, email FROM erp_users WHERE id=$1', [id]);
   if (!rows.length) return res.status(404).json({ error: 'Usuário não encontrado.' });
   await query('UPDATE erp_users SET password_hash=$1, must_change_password=true WHERE id=$2',
     [bcrypt.hashSync(password, 10), id]);
+  await loginDesbloquear(rows[0].email);
   res.json({ ok: true });
 }));
 
@@ -7337,6 +7380,16 @@ app.delete('/api/viaticos/tud/:id', requireAuth, requireEdit('viaticos'), h(asyn
 }));
 
 // ---- Solicitações ----
+// O traçado da rota (rota_geometry, milhares de pontos do mapa) só serve ao PDF da viagem, mas era quase todo o peso da lista. Ele é retirado
+// DENTRO do banco, para nem trafegar; o PDF busca o transporte completo em /:id/transporte. `s` continua sendo a linha inteira da tabela (s.*),
+// com todas as colunas: só transporte_detalhes vem aliviado. As checagens de tipo existem porque esse JSON é gravado como o navegador enviou.
+const SOLICITACOES_SEM_TRACADO = `erp_viaticos_solicitacoes s0
+    CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(s0.transporte_detalhes->'carro_proprio_rota') = 'object'
+      THEN s0.transporte_detalhes #- '{carro_proprio_rota,rota_geometry}' ELSE s0.transporte_detalhes END AS d OFFSET 0) t
+    CROSS JOIN LATERAL jsonb_populate_record(s0, jsonb_build_object('transporte_detalhes', CASE WHEN jsonb_typeof(t.d->'alugueis') = 'array'
+      THEN jsonb_set(t.d, '{alugueis}', (SELECT COALESCE(jsonb_agg(CASE WHEN jsonb_typeof(x.a) = 'object' THEN x.a - 'rota_geometry' ELSE x.a END ORDER BY x.ord), '[]'::jsonb)
+        FROM jsonb_array_elements(t.d->'alugueis') WITH ORDINALITY x(a, ord))) ELSE t.d END)) s`;
+
 app.get('/api/viaticos/solicitacoes', requireAuth, requireViewAny(['viaticos']), h(async (req, res) => {
   // Atualiza sozinho o status pelas datas: antes da viagem = Liberado, dentro
   // do período = Em viagem, depois do fim = Aguardando comprovação.
@@ -7396,13 +7449,23 @@ app.get('/api/viaticos/solicitacoes', requireAuth, requireViewAny(['viaticos']),
       COALESCE((SELECT SUM(k.valor_reembolso) FROM erp_viaticos_km k WHERE k.solicitacao_id=s.id AND k.status='enviado'), 0) AS km_a_aprovar,
       COALESCE((SELECT SUM(d.valor) FROM erp_viaticos_despesas d WHERE d.solicitacao_id=s.id), 0) AS valor_comprovado,
       (SELECT COUNT(*)::int FROM erp_attachments a JOIN erp_viaticos_despesas d ON d.id=a.entity_id AND a.entity_type='viatico' WHERE d.solicitacao_id=s.id) AS anexos_count
-    FROM erp_viaticos_solicitacoes s JOIN erp_colaboradores c ON c.id=s.colaborador_id
-    LEFT JOIN fam f ON f.id = s.id
-    ${escopo ? 'WHERE s.colaborador_id = ANY($1)' : ''}
-    ORDER BY s.data_inicio DESC, s.id DESC`, escopo ? [escopo] : []);
+    FROM ${SOLICITACOES_SEM_TRACADO}
+    JOIN erp_colaboradores c ON c.id=s0.colaborador_id
+    LEFT JOIN fam f ON f.id = s0.id
+    ${escopo ? 'WHERE s0.colaborador_id = ANY($1)' : ''}
+    ORDER BY s0.data_inicio DESC, s0.id DESC`, escopo ? [escopo] : []);
   res.json(anexarPrazoComprovacao(rows, hojeISO()).map(r => ({ ...r, valor_solicitado: n(r.valor_solicitado), valor_liberado: n(r.valor_liberado),
     valor_devolvido: n(r.valor_devolvido), valor_pendencia: n(r.valor_pendencia), valor_comprovado: n(r.valor_comprovado),
     km_reembolso: n(r.km_reembolso), km_rodado: n(r.km_rodado), km_a_aprovar: n(r.km_a_aprovar) })));
+}));
+
+// Transporte completo de UMA solicitação, com o traçado do mapa que a lista não traz: é o que o PDF da viagem precisa para desenhar a rota.
+app.get('/api/viaticos/solicitacoes/:id/transporte', requireAuth, requireViewAny(['viaticos']), h(async (req, res) => {
+  const s = (await query('SELECT colaborador_id, transporte_detalhes FROM erp_viaticos_solicitacoes WHERE id=$1', [req.params.id]))[0];
+  if (!s) return res.status(404).json({ error: 'Solicitação não encontrada.' });
+  const escopo = await viaticosEscopo(req.user);
+  if (escopo && !escopo.includes(s.colaborador_id)) return res.status(403).json({ error: 'Acesso restrito às suas próprias solicitações.' });
+  res.json({ transporte_detalhes: s.transporte_detalhes || {} });
 }));
 
 const MOTIVO_OPTIONS = ['Comercial', 'Monitoramento', 'Prévia', 'Reinspeção', 'Sinistro'];
@@ -7495,9 +7558,14 @@ async function encerrarPendencias(b, colaboradorId, naSolicitacaoId) {
   }
 }
 
+// O valor liberado é o dinheiro transferido no Flash: só administrador registra ou muda, como a tela já diz no painel Transferência. Quem edita
+// Viáticos segue mudando o status e os demais dados (na edição, o valor vem junto no formulário e passa quando não mudou).
+const MSG_SO_ADMIN_LIBERA = 'Somente um administrador registra ou altera o valor liberado no Flash.';
+
 app.post('/api/viaticos/solicitacoes', requireAuth, requireEdit('viaticos'), h(async (req, res) => {
   const b = req.body, err = validateSolicitacao(b);
   if (err) return res.status(400).json({ error: err });
+  if (req.user.role !== 'admin' && Number(b.valor_liberado) > 0) return res.status(403).json({ error: MSG_SO_ADMIN_LIBERA });
   { const ot = String(sanitize(b.ordem_trabalho) || '').trim(); if (ot && !OT_SO_NUMEROS.test(ot) && !OT_COM_SUFIXO.test(ot)) return res.status(400).json({ error: OT_MSG }); }
   if (Number(b.valor_liberado) > 0 && await respondeSeColaboradorBloqueado(b.colaborador_id, res, 'registrar o repasse', null)) return;
   const ins = await query(`INSERT INTO erp_viaticos_solicitacoes
@@ -7520,6 +7588,7 @@ app.put('/api/viaticos/solicitacoes/:id', requireAuth, requireEdit('viaticos'), 
     }
   }
   { const at = (await query('SELECT colaborador_id, valor_liberado FROM erp_viaticos_solicitacoes WHERE id=$1', [req.params.id]))[0];
+    if (at && req.user.role !== 'admin' && Math.abs(Number(b.valor_liberado) - n(at.valor_liberado)) > 0.005) return res.status(403).json({ error: MSG_SO_ADMIN_LIBERA });
     if (at && Number(b.valor_liberado) > n(at.valor_liberado) + 0.005 && await respondeSeColaboradorBloqueado(at.colaborador_id, res, 'registrar o repasse', await raizFamilia(req.params.id))) return; }
   // Decidir sobre a pendência é liberar (ou abrir mão de) valor: só administrador, e só antes da transferência.
   const querDecidir = Array.isArray(b.pendencia_ids) && b.pendencia_ids.length;
@@ -7547,8 +7616,14 @@ app.post('/api/viaticos/solicitacoes/:id/status', requireAuth, requireEdit('viat
   if (!['em_approvals', 'transferencia_agendada', 'liberado', 'em_viagem', 'aguardando_comprovacao'].includes(status)) return res.status(400).json({ error: 'Status inválido para esta transição.' });
   // Agendar a transferência é o momento em que o dinheiro passa a existir (é
   // feito na plataforma do Flash), então a tela pode enviar junto o valor
-  // efetivamente transferido. Só é aceito nesta transição.
-  if (req.body.valor_liberado !== undefined && req.body.valor_liberado !== null && req.body.valor_liberado !== '') {
+  // efetivamente transferido. Só é aceito nesta transição, e só de administrador:
+  // sem um valor já registrado, agendar também é registrar a transferência.
+  const informouValor = req.body.valor_liberado !== undefined && req.body.valor_liberado !== null && req.body.valor_liberado !== '';
+  if (req.user.role !== 'admin' && status === 'transferencia_agendada') {
+    const at = (await query('SELECT valor_liberado FROM erp_viaticos_solicitacoes WHERE id=$1', [req.params.id]))[0];
+    if (informouValor || !(at && n(at.valor_liberado) > 0)) return res.status(403).json({ error: MSG_SO_ADMIN_LIBERA });
+  }
+  if (informouValor) {
     if (status !== 'transferencia_agendada') return res.status(400).json({ error: 'O valor liberado só pode ser informado ao agendar a transferência.' });
     const lib = Number(req.body.valor_liberado);
     if (!isFinite(lib) || lib < 0) return res.status(400).json({ error: 'Valor liberado inválido.' });

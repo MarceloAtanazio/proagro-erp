@@ -17,7 +17,7 @@
   const pct = v => (v == null ? '—' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1).replace('.', ',') + '%');
   const saudacao = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
   const primeiroNome = () => { const n = (typeof USER !== 'undefined' && USER && USER.name) ? String(USER.name).trim() : ''; return n ? n.split(/\s+/)[0] : ''; };
-  const diasAte = iso => Math.round((new Date(String(iso).slice(0, 10) + 'T12:00:00') - new Date(new Date().toDateString())) / 86400000);
+  const diasAte = iso => Math.round((new Date(String(iso).slice(0, 10) + 'T12:00:00') - new Date(todayISO() + 'T12:00:00')) / 86400000);   // meio-dia com meio-dia: o que vence hoje dá 0
   const compacto = v => { const a = Math.abs(v); if (a >= 1e6) return (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi'; if (a >= 1e3) return (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil'; return v.toLocaleString('pt-BR'); };
   const ir = hash => { location.hash = hash; };
 

@@ -224,7 +224,7 @@ html[data-ui="novo"] .x-close:hover { background: var(--danger-050); color: var(
 
 /* Avisos, alertas, aviso rápido */
 html[data-ui="novo"] .alert-item { border-radius: 12px; }
-html[data-ui="novo"] .toast { border-radius: 999px; padding: 12px 22px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--shadow-alto); }
+html[data-ui="novo"] .toast { border-radius: 22px; padding: 12px 22px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: var(--shadow-alto); }
 html[data-ui="novo"] .empty { padding: 56px 20px; }
 
 /* Barras de rolagem discretas */
