@@ -45,7 +45,9 @@
     const mov = r.totalEntradas + r.totalSaidas, shareEnt = mov ? r.totalEntradas / mov * 100 : 0;
     const cobertura = r.totalSaidas > 0 ? r.totalEntradas / r.totalSaidas * 100 : (r.totalEntradas > 0 ? 100 : 0);
     const dif = Math.round((r.saldoPrevisto - r.saldoAtual) * 100) / 100;
-    const variacao = Math.round((r.saldoAtual - r.saldoInicial) * 100) / 100;
+    // com hoje dentro do período, a variação vai até o saldo atual; período que já fechou ou ainda não começou usa o saldo do último dia dele
+    const emCurso = d.hoje >= d.de && d.hoje <= d.ate, variacao = Math.round(((emCurso ? r.saldoAtual : d.aporte.saldoFinalPeriodo) - r.saldoInicial) * 100) / 100;
+    const saiHoje = r.pagarVencido + r.pagarHoje;
     const varPct = r.saldoInicial ? variacao / Math.abs(r.saldoInicial) * 100 : null;
     const critico = !!d.alerta.diaCritico;
 
@@ -76,9 +78,10 @@
       </div>
       <div class="nd-fx-bento">
         <article class="nd-card nd-fx-hero" role="button" tabindex="0" data-fx="saldo" title="Clique para ver a evolução do saldo">
-          <div class="nd-kpi-top"><span class="nd-kpi-label">Saldo atual</span><span class="nd-chip ${dif >= 0 ? 'ok' : 'warn'}" title="Saldo previsto considerando todo o pendente a pagar e a receber">previsto ${brl(r.saldoPrevisto)}</span></div>
+          <div class="nd-kpi-top"><span class="nd-kpi-label">Saldo atual</span><span class="nd-chip ${dif >= 0 ? 'ok' : 'warn'}" title="Saldo atual mais tudo o que está lançado, de qualquer data">previsto ${brl(r.saldoPrevisto)}</span></div>
           <div class="nd-saldo-valor ${r.saldoAtual < 0 ? 'neg' : ''}" data-conta="${r.saldoAtual}">R$ 0,00</div>
-          <div class="nd-saldo-meta"><span>Desde o início do período <strong class="${variacao >= 0 ? 'pos' : 'neg'}">${sinal(variacao)}${brl(Math.abs(variacao))}${varPct == null ? '' : ' · ' + pct1(varPct)}</strong></span></div>
+          <div class="nd-saldo-meta"><span>${emCurso ? 'Desde o início do período' : 'No período'} <strong class="${variacao >= 0 ? 'pos' : 'neg'}">${sinal(variacao)}${brl(Math.abs(variacao))}${varPct == null ? '' : ' · ' + pct1(varPct)}</strong></span>${
+            saiHoje > 0 ? `<span title="Já descontado no saldo previsto e no fim do dia de hoje">Falta pagar hoje <strong class="neg">${brl(saiHoje)}${r.pagarVencido > 0 ? ` · ${brl(r.pagarVencido)} vencido` : ''}</strong></span>` : ''}</div>
           <div class="nd-saldo-spark"><canvas id="nd-fx-sp-saldo"></canvas></div>
           <div class="nd-saldo-rodape"><span><i style="background:var(--verde-500)"></i>Entradas <strong>${brl(r.totalEntradas)}</strong></span><span><i style="background:var(--danger)"></i>Saídas <strong>${brl(r.totalSaidas)}</strong></span></div>
         </article>
@@ -88,7 +91,7 @@
           ${kpi('red', 'Saídas', r.totalSaidas, { t: pct1(100 - shareEnt) + ' do movimento', cls: 'late' }, '<div class="nd-spark"><canvas id="nd-fx-sp-sai"></canvas></div>', 'role="button" tabindex="0" data-serie="1"', 'Clique para ligar ou desligar as saídas no gráfico')}
           ${kpi('blue', 'Resultado do período', resultado, { t: resultado >= 0 ? 'superávit' : 'déficit', cls: resultado >= 0 ? 'ok' : 'late' },
             `<div class="nd-fx-fluxo" title="Entradas × saídas"><span style="width:${shareEnt.toFixed(1)}%"></span></div><div class="nd-prop-leg">entradas × saídas</div>`, '', 'Entradas menos saídas no período')}
-          ${kpi(r.saldoPrevisto >= 0 ? '' : 'warn', 'Saldo previsto', r.saldoPrevisto, { t: (dif >= 0 ? '↑ ' : '↓ ') + compacto(Math.abs(dif)) + ' vs. hoje', cls: dif >= 0 ? 'ok' : 'warn' }, '', '', 'Considera todo o pendente a pagar e a receber')}
+          ${kpi(r.saldoPrevisto >= 0 ? '' : 'warn', 'Saldo previsto', r.saldoPrevisto, { t: (dif >= 0 ? '↑ ' : '↓ ') + compacto(Math.abs(dif)) + ' vs. hoje', cls: dif >= 0 ? 'ok' : 'warn' }, '', '', `Saldo atual mais tudo o que está lançado, de qualquer data${r.receberVencido > 0 ? `; fora ${brl(r.receberVencido)} de recebimento vencido` : ''}`)}
           <article class="nd-kpi nd-fx-cob" title="Quanto das saídas do período as entradas cobrem">
             <div class="nd-kpi-top"><span class="nd-kpi-label">Cobertura</span><span class="nd-chip ${cobertura >= 100 ? 'ok' : cobertura >= 70 ? 'warn' : 'late'}">${cobertura >= 100 ? 'folga' : 'aperto'}</span></div>
             <div class="nd-gauge-box"><svg class="nd-gauge" viewBox="0 0 120 120" aria-hidden="true"><circle class="g-fundo" cx="60" cy="60" r="${raio}"/><circle class="g-valor" cx="60" cy="60" r="${raio}" stroke="${corG}" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${circ.toFixed(2)}" data-alvo="${(circ * (1 - Math.min(cobertura, 100) / 100)).toFixed(2)}"/></svg>
@@ -97,6 +100,7 @@
         </div>
       </div>`;
     toolbar.parentNode.insertBefore(sec, toolbar.nextSibling);
+    const aviso = $('#fx-filtro'); if (aviso) { aviso.classList.remove('card'); toolbar.after(aviso); }   // junto do filtro
     if (ProagroNovo.contar) ProagroNovo.contar(sec);
     setTimeout(() => sec.querySelectorAll('.g-valor').forEach(g => { g.style.strokeDashoffset = g.dataset.alvo; }), 80);
 

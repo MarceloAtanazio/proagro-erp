@@ -86,7 +86,10 @@
     const acum = {}; chaves.forEach(k => { let t = 0; acum[k] = liquido.v[k].map(v => (t += v)); });
     const acumulado = { id: 'acum', nome: 'Resultado acumulado no ano', tipo: 'memo', v: acum };
     const pessoal = gCustos[0], campo = gCustos[1];
-    return { receita, tributos, rLiq, gCustos, mContrib, gAdmin, ebitda, financ, invest, liquido, acumulado, pessoal, campo,
+    // totais de TODAS as linhas, inclusive as financeiras: indicadores, gráficos e orçamento somam daqui, para receita e despesa financeira não se compensarem
+    const recTotal = { v: somaV(linhasDe('R', () => true)) }, despTotal = { v: somaV(linhasDe('D', () => true)) };
+    const despFin = grupo('despfin', 'Despesas financeiras', despPorGrupo('financeiro'));
+    return { receita, tributos, rLiq, gCustos, mContrib, gAdmin, ebitda, financ, invest, liquido, acumulado, pessoal, campo, recTotal, despTotal, despFin,
       sequencia: [receita, tributos, rLiq, ...gCustos, mContrib, ...gAdmin, ebitda, financ, invest, liquido, acumulado] };
   }
 
@@ -158,18 +161,17 @@
     const T = (x, k) => tot(x, k || 'cur', ate);
     const rec = T(m.receita), recP = T(m.receita, 'prev'), recO = T(m.receita, 'orc');
     const rl = T(m.rLiq), liq = T(m.liquido), liqP = T(m.liquido, 'prev'), eb = T(m.ebitda);
-    // custos e despesas totais = tudo que reduz o resultado (grupos de custo/despesa/tributos/investimentos + parte negativa do financeiro)
-    const desp = k => -(T(m.tributos, k) + m.gCustos.concat(m.gAdmin).reduce((t, g) => t + T(g, k), 0) + Math.min(0, T(m.financ, k)) + T(m.invest, k));
-    const despesa = desp('cur'), despesaP = desp('prev'), despesaO = desp('orc');
-    const pessoal = -T(m.pessoal);
-    const meses = Math.max(1, ate), burn = despesa / meses;
-    const p = d.posicao, runway = burn > 0 ? p.saldoCaixa / burn : null;
+    const desp = k => 0 - T(m.despTotal, k), despesa = desp('cur'), despesaP = desp('prev'), despesaO = desp('orc');
+    const pessoal = -T(m.pessoal), meses = Math.max(1, ate);
+    // queima média: no ano corrente, os 12 últimos meses fechados (o mês em curso está pela metade); nos outros anos, os meses do ano. Só contam meses com despesa.
+    const comDespesa = (d.mesAtual ? m.despTotal.v.prev.concat(m.despTotal.v.cur).slice(d.mesAtual - 1, d.mesAtual + 11) : m.despTotal.v.cur).filter(v => v < -0.5);
+    const burn = comDespesa.length ? 0 - comDespesa.reduce((a, b) => a + b, 0) / comDespesa.length : 0;
     // receita × orçado compara a receita TOTAL (todas as categorias) com o orçamento de receitas inteiro: o orçamento pode estar lançado numa categoria diferente da realizada
-    const somaRec = lista => (lista || []).filter(r => r.month <= ate).reduce((t, r) => t + (Number(r.total) || 0), 0), recTot = somaRec(d.atual.rec), recOTot = somaRec(d.orcado.rec);
+    const recTot = T(m.recTotal), recOTot = T(m.recTotal, 'orc');
     const exec = despesaO > 0 ? (despesa / despesaO) * 100 : null, execRec = recOTot > 0 ? (recTot / recOTot) * 100 : null;
-    return { rec, recP, recO, recTot, recOTot, rl, liq, liqP, eb, despesa, despesaP, despesaO, pessoal, burn, runway, exec, execRec, meses,
+    return { rec, recP, recO, recTot, recOTot, rl, liq, liqP, eb, despesa, despesaP, despesaO, pessoal, burn, exec, execRec, meses,
       margLiq: rl > 0 ? (liq / rl) * 100 : null, margEb: rl > 0 ? (eb / rl) * 100 : null, pesoPessoal: rl > 0 ? (pessoal / rl) * 100 : null,
-      mensal: { rec: m.receita.v.cur.slice(0, ate), desp: m.receita.v.cur.slice(0, ate).map((_, i) => -(m.tributos.v.cur[i] + m.gCustos.concat(m.gAdmin).reduce((t, g) => t + g.v.cur[i], 0) + Math.min(0, m.financ.v.cur[i]) + m.invest.v.cur[i])), liq: m.liquido.v.cur.slice(0, ate) } };
+      mensal: { rec: m.receita.v.cur.slice(0, ate), desp: m.despTotal.v.cur.slice(0, ate).map(v => 0 - v), liq: m.liquido.v.cur.slice(0, ate) } };
   }
 
   function chipDelta(v, inverso) {
@@ -182,7 +184,7 @@
   function kpis(K, d) {
     const k = (cls_, rot, valor, det, extra) => `<article class="nd-kpi nd-rel-k ${cls_ || ''}"><div class="nd-kpi-top"><span class="nd-kpi-label">${rot}</span></div><div class="nd-kpi-valor">${valor}</div><div class="nd-rel-det">${det || ''}</div>${extra || ''}</article>`;
     const cor = v => (v >= 0 ? '' : 'red');
-    const runwayTxt = K.runway == null ? '—' : K.runway >= 60 ? '60+ meses' : K.runway.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' meses';
+    const f = d.posicao.folego, folegoTxt = !f.ate ? `cobre tudo o que está lançado, até <b>${brDate(f.ultimo)}</b>` : f.dias > 0 ? `só com o que está lançado, fica negativo em <b>${brDate(f.ate)}</b> (daqui a ${f.dias} dia(s))` : '<b>já está negativo</b>';
     return `<div class="nd-rel-kpis">
       ${k('', 'Receita bruta', brlFull(K.rec), chipDelta(varPct(K.rec, K.recP)) || `${K.meses} mês(es)`, '<div class="nd-rel-spbox"><canvas id="nd-rel-sp-rec"></canvas></div>')}
       ${k('', 'Custos e despesas', brlFull(K.despesa), chipDelta(varPct(K.despesa, K.despesaP), true) || `${K.meses} mês(es)`, '<div class="nd-rel-spbox"><canvas id="nd-rel-sp-desp"></canvas></div>')}
@@ -191,7 +193,7 @@
       ${k('', 'Peso do pessoal', pct(K.pesoPessoal), `${brlFull(K.pessoal)} sobre a receita líquida`, medidor(K.pesoPessoal))}
       ${k(K.exec != null && K.exec > 100 ? 'red' : '', 'Execução do orçamento', K.exec == null ? '—' : pct(K.exec, 0), K.exec == null ? 'sem orçamento de despesas' : `${brlFull(K.despesa)} de ${brlFull(K.despesaO)} orçados`, K.exec == null ? '' : medidor(K.exec, true))}
       ${k(K.execRec != null && K.execRec < 85 ? 'warn' : '', 'Receita × orçado', K.execRec == null ? '—' : pct(K.execRec, 0), K.execRec == null ? 'sem orçamento de receitas' : `${brlFull(K.recTot)} de ${brlFull(K.recOTot)} orçados`, K.execRec == null ? '' : medidor(K.execRec, true))}
-      ${k(d.posicao.saldoCaixa < 0 ? 'red' : 'blue', 'Saldo de caixa', brlFull(d.posicao.saldoCaixa), `fôlego de <b>${runwayTxt}</b> · queima média ${brlFull(K.burn)}/mês`)}
+      ${k(d.posicao.saldoCaixa < 0 ? 'red' : 'blue', 'Saldo de caixa', brlFull(d.posicao.saldoCaixa), `${folegoTxt} · queima média ${brlFull(K.burn)}/mês`)}
     </div>`;
   }
 
@@ -270,7 +272,7 @@
   }
 
   function posicaoEInsights(m, K, d) {
-    const p = d.posicao, liq30 = p.receber30 - p.pagar30;
+    const p = d.posicao, sai30 = p.pagarVencido + p.pagar30, liq30 = p.receber30 - sai30, f = p.folego;   // conta vencida também sai nos próximos 30 dias
     const topCli = d.clientes[0], totCli = d.clientes.reduce((t, c) => t + c.total, 0), conc = topCli && K.rec > 0 ? (topCli.total / Math.max(K.rec, totCli)) * 100 : null;
     const mini = (rot, valor, det, tom) => `<div class="nd-rel-mini ${tom || ''}"><span>${rot}</span><b>${valor}</b><small>${det}</small></div>`;
     const ins = [];
@@ -287,25 +289,26 @@
     if (conc != null && conc >= 70) ins.push(['warn', 'Receita concentrada', `${E(topCli.nome)} responde por ${pct(conc)} da receita.`]);
     if (p.pagarVencido > 0) ins.push(['late', 'Contas a pagar vencidas', `${brlFull(p.pagarVencido)} em atraso.`]);
     if (p.receberVencido > 0) ins.push(['warn', 'Contas a receber vencidas', `${brlFull(p.receberVencido)} em atraso de recebimento.`]);
-    if (K.runway != null && K.runway < 6 && K.runway >= 0) ins.push(['late', 'Fôlego de caixa curto', `Caixa cobre ${K.runway.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses da queima média.`]);
+    if (f.ate && f.dias < 180) ins.unshift(['late', 'Fôlego de caixa curto', f.dias > 0 ? `O caixa fica negativo em ${brDate(f.ate)}, daqui a ${f.dias} dia(s), só com o que já está lançado.` : 'O caixa já está negativo.']);
     if (K.liqP && K.liq > K.liqP && K.liq > 0) ins.push(['ok', 'Resultado acima do ano anterior', `${sPct(varPct(K.liq, K.liqP))} sobre o mesmo período de ${d.ano - 1}.`]);
     if (!ins.length) ins.push(['ok', 'Sem pontos de atenção', 'Nada fora do esperado no período.']);
+    const GRAVIDADE = { late: 0, warn: 1, ok: 2 }; ins.sort((a, b) => GRAVIDADE[a[0]] - GRAVIDADE[b[0]]);   // o mais grave primeiro
     return `<div class="nd-rel-duo">
       <article class="nd-card"><div class="nd-card-cab"><h3>Posição financeira</h3><span class="nd-chip">hoje</span></div>
         <div class="nd-rel-minis">
           ${mini('A receber em aberto', brlFull(p.receberAberto), p.receberVencido > 0 ? `<span class="neg">${brlFull(p.receberVencido)} vencido</span>` : 'nada vencido', p.receberVencido > 0 ? 'warn' : '')}
-          ${mini('A pagar em aberto', brlFull(p.pagarAberto), p.pagarVencido > 0 ? `<span class="neg">${brlFull(p.pagarVencido)} vencido</span>` : 'nada vencido', p.pagarVencido > 0 ? 'late' : '')}
-          ${mini('Próximos 30 dias', `<span class="${liq30 >= 0 ? 'pos' : 'neg'}">${brlFull(liq30)}</span>`, `receber ${compacto(p.receber30)} · pagar ${compacto(p.pagar30)}`)}
+          ${mini('A pagar em aberto', brlFull(p.pagarAberto), (p.pagarVencido > 0 ? `<span class="neg">${brlFull(p.pagarVencido)} vencido</span>` : 'nada vencido') + (p.repasseAberto > 0 ? `<br>com ${compacto(p.repasseAberto)} de repasse à Flash` : ''), p.pagarVencido > 0 ? 'late' : '')}
+          ${mini('Próximos 30 dias', `<span class="${liq30 >= 0 ? 'pos' : 'neg'}">${brlFull(liq30)}</span>`, `receber ${compacto(p.receber30)} · pagar ${compacto(sai30)}`)}
           ${mini('Concentração de receita', conc == null ? '—' : pct(conc), conc == null ? 'sem receita no período' : E(topCli.nome).slice(0, 38), conc != null && conc >= 70 ? 'warn' : '')}
         </div></article>
       <article class="nd-card"><div class="nd-card-cab"><h3>Pontos de atenção</h3><span class="nd-chip ${ins.some(i => i[0] === 'late') ? 'late' : ins.some(i => i[0] === 'warn') ? 'warn' : 'ok'}">${ins.length}</span></div>
-        <ul class="nd-rel-ins">${ins.slice(0, 6).map(i => `<li class="${i[0]}"><i></i><div><b>${i[1]}</b><span>${i[2]}</span></div></li>`).join('')}</ul></article>
+        <ul class="nd-rel-ins">${ins.map(i => `<li class="${i[0]}"><i></i><div><b>${i[1]}</b><span>${i[2]}</span></div></li>`).join('')}</ul></article>
     </div>`;
   }
 
   // ---------- custos por grupo × orçado ----------
   function gruposCard(m, d, ate) {
-    const todos = m.gCustos.concat(m.gAdmin, [m.tributos, m.invest]).filter(g => g.filhos.length);
+    const todos = m.gCustos.concat(m.gAdmin, [m.tributos, m.despFin, m.invest]).filter(g => g.filhos.length);
     const dados = todos.map(g => ({ nome: g.nome, real: -tot(g, 'cur', ate), orc: -tot(g, 'orc', ate), prev: -tot(g, 'prev', ate) })).filter(g => g.real > 0.5 || g.orc > 0.5).sort((a, b) => b.real - a.real);
     const total = dados.reduce((t, g) => t + g.real, 0), maior = Math.max(1, ...dados.map(g => Math.max(g.real, g.orc)));
     const rl = tot(m.rLiq, 'cur', ate);
@@ -353,13 +356,10 @@
   const eixoY = extra => Object.assign({ border: { display: false }, ticks: { maxTicksLimit: 5, font: FONTE, padding: 8, callback: v => (v < 0 ? '−' : '') + compacto(v) } }, extra || {});
 
   function graficos(m, K, d, ate) {
-    const rotMes = MES.slice(0, 12), rec = m.receita.v.cur;
-    const desp = rec.map((_, i) => -(m.tributos.v.cur[i] + m.gCustos.concat(m.gAdmin).reduce((t, g) => t + g.v.cur[i], 0) + Math.min(0, m.financ.v.cur[i]) + m.invest.v.cur[i]));
-    const recBruta = rec.map((v, i) => v + Math.max(0, m.financ.v.cur[i]));
-    const acum = m.acumulado.v.cur;
+    const rotMes = MES.slice(0, 12), desp = m.despTotal.v.cur.map(v => 0 - v), rec = m.recTotal.v.cur, acum = m.acumulado.v.cur;
     novoGrafico($('#nd-rel-ch-mes'), { data: { labels: rotMes, datasets: [
       { type: 'line', label: 'Resultado acumulado', data: acum.map((v, i) => (i < ate ? v : null)), borderColor: CORES.dourado, backgroundColor: CORES.dourado, borderWidth: 3, pointRadius: 4, pointHoverRadius: 6, tension: .3, yAxisID: 'y2', order: 0, rotulo: { fmt: curto, so: i => i === ate - 1, cor: CORES.dourado } },
-      { type: 'bar', label: 'Receitas', data: recBruta.map((v, i) => (i < ate ? v : null)), backgroundColor: CORES.verde2, borderRadius: 6, borderSkipped: false, maxBarThickness: 30, order: 2, rotulo: { fmt: curto } },
+      { type: 'bar', label: 'Receitas', data: rec.map((v, i) => (i < ate ? v : null)), backgroundColor: CORES.verde2, borderRadius: 6, borderSkipped: false, maxBarThickness: 30, order: 2, rotulo: { fmt: curto } },
       { type: 'bar', label: 'Custos e despesas', data: desp.map((v, i) => (i < ate ? v : null)), backgroundColor: CORES.azul, borderRadius: 6, borderSkipped: false, maxBarThickness: 30, order: 1, rotulo: { fmt: curto } }] },
       options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 26 } }, interaction: { mode: 'index', intersect: false },
         plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 9, padding: 18, font: FONTE } }, tooltip: Object.assign({}, DICA, { callbacks: { label: c => ' ' + c.dataset.label + ': ' + brlFull(c.parsed.y) } }) },

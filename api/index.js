@@ -240,9 +240,9 @@ const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
 // 'en-CA' formata como YYYY-MM-DD.
 const TZ_BR = 'America/Sao_Paulo';
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ_BR });
-// Data em ISO a N dias de hoje (N pode ser negativo), sem passar por UTC.
-const isoMaisDias = dias => {
-  const [y, m, d] = hojeISO().split('-').map(Number);
+// Data em ISO a N dias de hoje, ou da data `de` (N pode ser negativo), sem passar por UTC.
+const isoMaisDias = (dias, de = hojeISO()) => {
+  const [y, m, d] = de.split('-').map(Number);
   const base = new Date(Date.UTC(y, m - 1, d) + dias * 86400000);
   return base.toISOString().slice(0, 10);
 };
@@ -1595,6 +1595,24 @@ app.get('/api/bank', requireAuth, requireViewAny(['conciliacao']), h(async (req,
   res.json(await query('SELECT * FROM erp_bank_transactions ORDER BY txn_date DESC, id DESC'));
 }));
 
+// Extrato x ERP: os dois saldos só são comparáveis no mesmo dia, o do último lançamento importado. A diferença sai de duas causas: título baixado até esse
+// dia sem linha do extrato ligada a ele (`semExtrato`) e linha do extrato ainda não conciliada (`aConciliar`).
+app.get('/api/bank/resumo', requireAuth, requireViewAny(['conciliacao']), h(async (req, res) => {
+  const ext = (await query(`SELECT MAX(txn_date) AS ate, COALESCE(SUM(amount),0) AS total, COUNT(*) FILTER (WHERE NOT reconciled)::int AS n,
+    COALESCE(SUM(amount) FILTER (WHERE NOT reconciled),0) AS pendente FROM erp_bank_transactions WHERE auto_generated=false OR reconciled`))[0];
+  if (!ext.ate) return res.json({ ate: null });
+  const cx = await caixaAtual(), erp = ext.ate < cx.hoje ? cx.saldoEm(ext.ate) : cx.saldo;
+  const semExtrato = await query(`
+    SELECT payment_date AS dia, description AS descricao, -amount AS valor FROM erp_payables p WHERE status='pago' AND payment_date <= $1
+       AND NOT EXISTS (SELECT 1 FROM erp_bank_transactions b WHERE b.reconciled AND b.matched_type='payable' AND b.matched_id=p.id)
+    UNION ALL
+    SELECT receipt_date, description, amount FROM erp_receivables r WHERE status='recebido' AND receipt_date <= $1
+       AND NOT EXISTS (SELECT 1 FROM erp_bank_transactions b WHERE b.reconciled AND b.matched_type='receivable' AND b.matched_id=r.id)
+    ORDER BY 1, 2`, [ext.ate]);
+  res.json({ ate: ext.ate, dias: Math.round((Date.parse(cx.hoje) - Date.parse(ext.ate)) / 86400000), extrato: centavos(n(ext.total)), erp,
+    diferenca: centavos(erp - n(ext.total)), aConciliar: { n: ext.n, v: centavos(n(ext.pendente)) }, semExtrato: semExtrato.map(r => ({ ...r, valor: n(r.valor) })) });
+}));
+
 app.post('/api/bank', requireAuth, requireEdit('conciliacao'), h(async (req, res) => {
   const b = req.body;
   if (!isDate(b.txn_date)) return res.status(400).json({ error: 'Data inválida.' });
@@ -1926,23 +1944,28 @@ function somarPorMesCategoria(linhas) {
   });
 }
 
+// Realizado por mês e categoria entre duas datas (pago e recebido, no dia em que aconteceu): a conta ÚNICA de receita e despesa do Dashboard, de
+// Orçado x Realizado e dos Relatórios. A despesa segue a regra acima: sem o repasse à Flash e com o gasto comprovado nas viagens.
+async function realizadoPorMes(de, ate) {
+  const somar = linhas => [...linhas.reduce((m, r) => { const k = r.ym + '|' + r.category; return m.set(k, (m.get(k) || 0) + n(r.total)); }, new Map())]
+    .map(([k, total]) => ({ ym: k.slice(0, 7), month: Number(k.slice(5, 7)), category: k.slice(8), total: centavos(total) }));
+  const pagas = await query(`SELECT to_char(payment_date,'YYYY-MM') AS ym, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total FROM erp_payables
+    WHERE status='pago' AND payment_date BETWEEN $1 AND $2 AND category IS DISTINCT FROM $3 GROUP BY 1, 2`, [de, ate, CAT_REPASSE_VIATICOS]);
+  const viagens = await query(`SELECT to_char(data,'YYYY-MM') AS ym, $3::text AS category, SUM(valor) AS total FROM erp_viaticos_despesas
+    WHERE data BETWEEN $1 AND $2 GROUP BY 1`, [de, ate, CAT_VIATICOS]);
+  const recebidas = await query(`SELECT to_char(receipt_date,'YYYY-MM') AS ym, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total FROM erp_receivables
+    WHERE status='recebido' AND receipt_date BETWEEN $1 AND $2 GROUP BY 1, 2`, [de, ate]);
+  return { rec: somar(recebidas), desp: somar(pagas.concat(viagens)) };
+}
+
 // Realizado por mês/categoria/tipo em um ano (para Orçado x Realizado e DRE)
 app.get('/api/reports/actuals/:year', requireAuth, requireViewAny(['orcadoreal','relatorios']), h(async (req, res) => {
   const y = Number(req.params.year);
   // O repasse à carteira Flash sai do realizado. E sai da resposta inteira, não
   // só da soma: sem orçamento próprio, ele apareceria na tela como uma
   // categoria "Sem orçamento" de seis dígitos.
-  const despesas = await query(`
-    SELECT EXTRACT(MONTH FROM payment_date)::int AS month, category, SUM(amount) AS total
-    FROM erp_payables WHERE status='pago' AND EXTRACT(YEAR FROM payment_date) = $1
-      AND category IS DISTINCT FROM $2
-    GROUP BY month, category`, [y, CAT_REPASSE_VIATICOS]);
-  const viaticos = await query(SQL_VIATICOS_POR_MES, [y]);
+  const real = await realizadoPorMes(`${y}-01-01`, `${y}-12-31`);
   const viaticosCat = await query(SQL_VIATICOS_POR_CATEGORIA, [y]);
-  const receitas = await query(`
-    SELECT EXTRACT(MONTH FROM receipt_date)::int AS month, category, SUM(amount) AS total
-    FROM erp_receivables WHERE status='recebido' AND EXTRACT(YEAR FROM receipt_date) = $1
-    GROUP BY month, category`, [y]);
 
   // Contexto para a tela explicar o número em vez de só mostrá-lo: as duas
   // fontes do custo, e o repasse que ficou de fora.
@@ -1958,12 +1981,11 @@ app.get('/api/reports/actuals/:year', requireAuth, requireViewAny(['orcadoreal',
       WHERE s.status = 'aguardando_comprovacao'`))[0];
 
   res.json({
-    despesas: somarPorMesCategoria(despesas
-      .concat(viaticos.map(r => ({ month: r.month, category: CAT_VIATICOS, total: r.total })))),
-    receitas: receitas.map(r => ({ ...r, total: n(r.total) })),
+    despesas: real.desp,
+    receitas: real.rec,
     viaticos: {
       categoria: CAT_VIATICOS,
-      comprovado: viaticos.reduce((s, r) => s + n(r.total), 0),
+      comprovado: centavos(viaticosCat.reduce((s, r) => s + n(r.total), 0)),
       por_categoria: viaticosCat.map(r => ({ month: r.month, categoria: r.categoria || 'outro', total: n(r.total) })),
       reembolsado,
       repassado,
@@ -1977,18 +1999,12 @@ app.get('/api/reports/actuals/:year', requireAuth, requireViewAny(['orcadoreal',
 // regime 'caixa': pago/recebido, na data do pagamento/recebimento. 'competencia': pelo vencimento, incluindo o que ainda está pendente (previsto).
 // O repasse à carteira Flash fica de fora (não é despesa) e Viáticos entra pelo comprovado, como em /api/reports/actuals.
 async function dreBase(y, regime) {
-  const caixa = regime !== 'competencia';
-  const despesas = await query(caixa
-    ? `SELECT EXTRACT(MONTH FROM payment_date)::int AS month, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total
-         FROM erp_payables WHERE status='pago' AND EXTRACT(YEAR FROM payment_date) = $1 AND category IS DISTINCT FROM $2 GROUP BY 1, 2`
-    : `SELECT EXTRACT(MONTH FROM due_date)::int AS month, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total
-         FROM erp_payables WHERE status IN ('pago','pendente') AND EXTRACT(YEAR FROM due_date) = $1 AND category IS DISTINCT FROM $2 GROUP BY 1, 2`, [y, CAT_REPASSE_VIATICOS]);
+  if (regime !== 'competencia') return realizadoPorMes(`${y}-01-01`, `${y}-12-31`);
+  const despesas = await query(`SELECT EXTRACT(MONTH FROM due_date)::int AS month, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total
+    FROM erp_payables WHERE status IN ('pago','pendente') AND EXTRACT(YEAR FROM due_date) = $1 AND category IS DISTINCT FROM $2 GROUP BY 1, 2`, [y, CAT_REPASSE_VIATICOS]);
   const viaticos = await query(SQL_VIATICOS_POR_MES, [y]);
-  const receitas = await query(caixa
-    ? `SELECT EXTRACT(MONTH FROM receipt_date)::int AS month, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total
-         FROM erp_receivables WHERE status='recebido' AND EXTRACT(YEAR FROM receipt_date) = $1 GROUP BY 1, 2`
-    : `SELECT EXTRACT(MONTH FROM due_date)::int AS month, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total
-         FROM erp_receivables WHERE status IN ('recebido','pendente') AND EXTRACT(YEAR FROM due_date) = $1 GROUP BY 1, 2`, [y]);
+  const receitas = await query(`SELECT EXTRACT(MONTH FROM due_date)::int AS month, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total
+    FROM erp_receivables WHERE status IN ('recebido','pendente') AND EXTRACT(YEAR FROM due_date) = $1 GROUP BY 1, 2`, [y]);
   return {
     rec: somarPorMesCategoria(receitas),
     desp: somarPorMesCategoria(despesas.concat(viaticos.map(r => ({ month: r.month, category: CAT_VIATICOS, total: r.total }))))
@@ -1998,23 +2014,16 @@ app.get('/api/reports/dre/:year', requireAuth, requireViewAny(['relatorios']), h
   const y = Number(req.params.year);
   if (!Number.isInteger(y) || y < 2000 || y > 2100) return res.status(400).json({ error: 'Ano inválido.' });
   const regime = req.query.regime === 'competencia' ? 'competencia' : 'caixa', caixa = regime === 'caixa';
-  const hoje = hojeISO(), in30 = isoMaisDias(30), one = async (sql, p) => n((await query(sql, p))[0].v);
+  const hoje = hojeISO();
   const [atual, anterior] = [await dreBase(y, regime), await dreBase(y - 1, regime)];
   const orc = await query(`SELECT month, type, COALESCE(category,'Sem categoria') AS category, SUM(amount) AS total FROM erp_budgets
       WHERE year=$1 AND COALESCE(category,'') <> $2 GROUP BY 1, 2, 3`, [y, CAT_REPASSE_VIATICOS]);
   const orcado = { rec: somarPorMesCategoria(orc.filter(r => r.type === 'receita')), desp: somarPorMesCategoria(orc.filter(r => r.type === 'despesa')) };
-  const recebidoHist = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='recebido'`);
-  const pagoHist = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pago'`);
-  const ajustes = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_bank_transactions
-    WHERE auto_generated=false AND COALESCE(matched_type,'') NOT IN ('payable','receivable')`);
+  const cx = await caixaAtual();
   const posicao = {
-    saldoCaixa: recebidoHist - pagoHist + ajustes,
-    receberAberto: await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='pendente'`),
-    receberVencido: await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='pendente' AND due_date < $1`, [hoje]),
-    receber30: await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [hoje, in30]),
-    pagarAberto: await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pendente' AND category IS DISTINCT FROM $1`, [CAT_REPASSE_VIATICOS]),
-    pagarVencido: await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pendente' AND due_date < $1 AND category IS DISTINCT FROM $2`, [hoje, CAT_REPASSE_VIATICOS]),
-    pagar30: await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pendente' AND due_date BETWEEN $1 AND $2 AND category IS DISTINCT FROM $3`, [hoje, in30, CAT_REPASSE_VIATICOS])
+    saldoCaixa: cx.saldo, folego: cx.folego,
+    receberAberto: cx.receber.aberto.v, receberVencido: cx.receber.vencido.v, receber30: cx.receber.d30.v,
+    pagarAberto: cx.pagar.aberto.v, pagarVencido: cx.pagar.vencido.v, pagar30: cx.pagar.d30.v, repasseAberto: cx.pagar.repasse.v
   };
   const clientes = await query(caixa
     ? `SELECT COALESCE(NULLIF(TRIM(client_name),''),'Sem cliente') AS nome, SUM(amount) AS total FROM erp_receivables
@@ -2053,26 +2062,68 @@ app.get('/api/reports/cashflow/:year', requireAuth, requireViewAny(['dashboard',
   });
 }));
 
-// Projeção diária do saldo de caixa até o fim do mês corrente — alimenta o
-// alerta de "até quando temos saldo" e "quanto falta para fechar o mês" em Fluxo de Caixa.
-// Alerta de caixa: primeiro dia com saldo negativo e pior dia, de hoje até `dias` à frente. É a mesma conta para o Dashboard e o Fluxo de Caixa, para
-// as duas telas darem a mesma data. `movimentos` são TODOS os títulos ({ dia, valor }, saída negativa): os realizados na data do pagamento ou
-// recebimento, os pendentes no vencimento (os vencidos em aberto já pesam no saldo de hoje). Não depende dos filtros da tela.
-function alertaDeCaixa(movimentos, hoje, dias = 90) {
-  const centavos = v => Math.round(v * 100) / 100, futuro = {};
-  let saldo = 0;
-  movimentos.forEach(m => { if (m.dia <= hoje) saldo += m.valor; else futuro[m.dia] = (futuro[m.dia] || 0) + m.valor; });
-  saldo = centavos(saldo);
-  let pior = saldo, diaPior = hoje, diaCritico = saldo < 0 ? hoje : null, dia = hoje;
-  const [a, m, d] = hoje.split('-').map(Number);
-  for (let i = 1; i <= dias; i++) {
-    dia = new Date(Date.UTC(a, m - 1, d + i)).toISOString().slice(0, 10);
-    saldo = centavos(saldo + (futuro[dia] || 0));
-    if (saldo < pior) { pior = saldo; diaPior = dia; }
-    if (saldo < 0 && !diaCritico) diaCritico = dia;
-  }
-  return { diaCritico, necessidade: pior < 0 ? -pior : 0, diaPior, horizonte: dia };
+// ------------------------------------------------------------
+// Posição de caixa: a conta ÚNICA de saldo, contas em aberto, projeção, alerta e fôlego. Dashboard, Fluxo de Caixa, Relatórios e Conciliação leem
+// daqui; nenhuma tela refaz essa conta. Regras:
+//   · saldo = recebido − pago + linhas do extrato conciliadas SEM título (tarifa, rendimento). Linha importada e ainda não conciliada fica de fora:
+//     pode ser um pagamento já baixado em Contas a Pagar, e contaria duas vezes;
+//   · conta a pagar vencida em aberto sai do caixa hoje; recebimento vencido só entra quando o dinheiro chegar;
+//   · o Repasse de Viáticos entra: não é despesa, mas é dinheiro que sai da conta.
+// ------------------------------------------------------------
+const centavos = v => Math.round(v * 100) / 100;
+const SQL_MOVIMENTOS_CAIXA = `
+  SELECT 'pagar' AS lado, status='pendente' AS aberto, CASE WHEN status='pago' THEN COALESCE(payment_date, due_date) ELSE due_date END AS dia,
+         COALESCE(category,'Sem categoria') AS categoria, COALESCE(cost_center,'') AS centro, SUM(amount) AS total, COUNT(*)::int AS n
+    FROM erp_payables WHERE status IN ('pago','pendente') GROUP BY 2, 3, 4, 5
+  UNION ALL
+  SELECT 'receber', status='pendente', CASE WHEN status='recebido' THEN COALESCE(receipt_date, due_date) ELSE due_date END, COALESCE(category,'Sem categoria'), '', SUM(amount), COUNT(*)::int
+    FROM erp_receivables WHERE status IN ('recebido','pendente') GROUP BY 2, 3, 4
+  UNION ALL
+  SELECT 'extrato', false, txn_date, 'Extrato sem título', '', SUM(amount), COUNT(*)::int
+    FROM erp_bank_transactions WHERE reconciled AND auto_generated=false AND COALESCE(matched_type,'') NOT IN ('payable','receivable') GROUP BY 3, amount < 0`;
+
+function posicaoDeCaixa(linhas, hoje) {
+  const movimentos = linhas.map(l => {
+    const valor = l.lado === 'pagar' ? -n(l.total) : n(l.total), vencido = l.aberto && l.dia < hoje;
+    return { dia: vencido ? (l.lado === 'pagar' ? hoje : null) : l.dia, valor, categoria: l.categoria, centro: l.centro,
+      situacao: vencido ? 'vencido' : l.aberto ? 'pendente' : valor < 0 ? 'pago' : 'recebido' };
+  }).filter(m => m.dia);
+  const feito = {}, previsto = {};
+  movimentos.forEach(m => {
+    const mapa = m.dia <= hoje && (m.situacao === 'pago' || m.situacao === 'recebido') ? feito : previsto;
+    mapa[m.dia] = (mapa[m.dia] || 0) + m.valor;
+  });
+  const ate = (mapa, dia) => Object.keys(mapa).reduce((t, d) => (d <= dia ? t + mapa[d] : t), 0);
+  const saldo = centavos(ate(feito, hoje));
+  // Saldo no fim do dia: até ontem, o que aconteceu; de hoje em diante, o saldo real mais o que está lançado (hoje já sem os vencidos e os do dia).
+  const saldoEm = dia => centavos(dia < hoje ? ate(feito, dia) : saldo + ate(previsto, dia));
+
+  const lado = nome => {
+    const abertos = linhas.filter(l => l.aberto && l.lado === nome);
+    const soma = cond => abertos.filter(cond).reduce((t, l) => ({ v: centavos(t.v + n(l.total)), n: t.n + l.n }), { v: 0, n: 0 });
+    const proximos = dias => soma(l => l.dia >= hoje && l.dia <= isoMaisDias(dias, hoje));
+    return { aberto: soma(() => true), vencido: soma(l => l.dia < hoje), hoje: proximos(0), d7: proximos(7), d15: proximos(15), d30: proximos(30),
+      repasse: soma(l => l.categoria === CAT_REPASSE_VIATICOS) };
+  };
+
+  // Primeiro dia com saldo negativo e pior dia, de hoje até `dias` à frente. Não depende dos filtros da tela.
+  const alerta = (dias = 90) => {
+    let pior = Infinity, diaPior = hoje, diaCritico = null, dia = hoje;
+    for (let i = 0; i <= dias; i++) {
+      dia = isoMaisDias(i, hoje);
+      const v = saldoEm(dia);
+      if (v < pior) { pior = v; diaPior = dia; }
+      if (v < 0 && !diaCritico) diaCritico = dia;
+    }
+    return { diaCritico, necessidade: pior < 0 ? -pior : 0, diaPior, horizonte: dia };
+  };
+
+  // Fôlego: primeiro dia em que o caixa não cobre o que já está lançado (nulo = cobre tudo, até `ultimo`).
+  const datas = [hoje, ...Object.keys(previsto).filter(d => d > hoje).sort()], fim = datas.find(d => saldoEm(d) < 0) || null;
+  const folego = { ate: fim, dias: fim && Math.round((Date.parse(fim) - Date.parse(hoje)) / 86400000), ultimo: datas[datas.length - 1] };
+  return { hoje, saldo, saldoEm, movimentos, pagar: lado('pagar'), receber: lado('receber'), alerta, folego };
 }
+const caixaAtual = async () => posicaoDeCaixa(await query(SQL_MOVIMENTOS_CAIXA), hojeISO());
 
 // ------------------------------------------------------------
 // Fluxo de Caixa — endpoint único e completo:
@@ -2081,80 +2132,20 @@ function alertaDeCaixa(movimentos, hoje, dias = 90) {
 // ------------------------------------------------------------
 app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'fluxo']), h(async (req, res) => {
   const iso = d => d.toISOString().slice(0, 10);
-  const todayD = new Date(); todayD.setHours(0, 0, 0, 0);
-  const today = iso(todayD);
+  const hoje = hojeISO(); // fuso do Brasil (ver hojeISO)
 
-  const de = isDate(req.query.de) ? req.query.de : iso(new Date(todayD.getFullYear(), todayD.getMonth(), 1));
-  const ate = isDate(req.query.ate) ? req.query.ate : iso(new Date(todayD.getFullYear(), todayD.getMonth() + 1, 0));
+  const de = isDate(req.query.de) ? req.query.de : hoje.slice(0, 8) + '01';
+  const ate = isDate(req.query.ate) ? req.query.ate : iso(new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)), 0)));
   const granularidade = ['dia', 'semana', 'mes', 'ano'].includes(req.query.granularidade) ? req.query.granularidade : 'dia';
   const centroCusto = sanitize(req.query.centro_custo) || '';
   const situacao = ['pago', 'recebido', 'pendente', 'vencido'].includes(req.query.situacao) ? req.query.situacao : '';
 
-  // O saldo é o resultado acumulado de TODOS os lançamentos de Contas a Pagar e
-  // Contas a Receber já feitos no sistema — desde o primeiro registro — e não
-  // apenas do período selecionado. O filtro de período controla só o que é
-  // EXIBIDO na tabela; o saldo de cada linha continua sendo o valor real
-  // acumulado desde o início. Data efetiva de cada título: a de pagamento/
-  // recebimento se já realizado, ou a de vencimento se ainda pendente
-  // (isso projeta naturalmente pro futuro e também cobre vencidos ainda em aberto).
-  const payRows = await query(`SELECT amount, due_date, payment_date, status, cost_center, category FROM erp_payables`);
-  const recRows = await query(`SELECT amount, due_date, receipt_date, status, category FROM erp_receivables`);
-
-  const dateKey = d => (d instanceof Date) ? iso(d) : String(d).slice(0, 10);
-  const effDatePay = r => dateKey(r.status === 'pago' ? r.payment_date : r.due_date);
-  const effDateRec = r => dateKey(r.status === 'recebido' ? r.receipt_date : r.due_date);
-
-  // ---- Filtros de situação / centro de custo (afetam o que entra no ledger exibido) ----
-  const filtraPay = r => {
-    if (centroCusto && (r.cost_center || '') !== centroCusto) return false;
-    if (!situacao) return true;
-    if (situacao === 'pago') return r.status === 'pago';
-    if (situacao === 'recebido') return false;
-    if (situacao === 'pendente') return r.status === 'pendente' && r.due_date >= today;
-    if (situacao === 'vencido') return r.status === 'pendente' && r.due_date < today;
-    return true;
-  };
-  const filtraRec = r => {
-    if (!situacao) return true;
-    if (situacao === 'recebido') return r.status === 'recebido';
-    if (situacao === 'pago') return false;
-    if (situacao === 'pendente') return r.status === 'pendente' && r.due_date >= today;
-    if (situacao === 'vencido') return r.status === 'pendente' && r.due_date < today;
-    return true;
-  };
-
-  const payFiltered = payRows.filter(filtraPay);
-  const recFiltered = recRows.filter(filtraRec);
-
-  // ---- Ledger diário único, desde o primeiro lançamento existente ----
+  // Todo saldo desta tela (inicial, atual, de cada linha, previsto) vem da posição de caixa e é o da empresa inteira. Os filtros de situação e de
+  // centro de custo só escolhem o que aparece em entradas, saídas e categorias; recebimento não tem centro de custo e aparece sempre.
+  const cx = await caixaAtual();
+  const movimentos = cx.movimentos.filter(m => (!situacao || m.situacao === situacao) && (!centroCusto || m.valor > 0 || m.centro === centroCusto));
   const dailyOut = {}, dailyIn = {};
-  payFiltered.forEach(r => { const d = effDatePay(r); dailyOut[d] = (dailyOut[d] || 0) + n(r.amount); });
-  recFiltered.forEach(r => { const d = effDateRec(r); dailyIn[d] = (dailyIn[d] || 0) + n(r.amount); });
-
-  const todasAsDatas = [...Object.keys(dailyIn), ...Object.keys(dailyOut)].sort();
-  const primeiraData = todasAsDatas.length ? todasAsDatas[0] : today;
-  // Horizonte do ledger: do primeiro lançamento até o maior entre `ate` e hoje+90 dias
-  // (garante que o alerta enxergue pelo menos 90 dias à frente, mesmo se o filtro for menor).
-  const horizonteAlerta = iso(new Date(todayD.getTime() + 90 * 86400000));
-  const fimLedger = [ate, horizonteAlerta].sort().pop();
-  const inicioLedger = [primeiraData, de].sort()[0];
-
-  let cum = 0;
-  const cumUpTo = {};
-  for (let d = new Date(inicioLedger + 'T00:00:00'); iso(d) <= fimLedger; d.setDate(d.getDate() + 1)) {
-    const dstr = iso(d);
-    cum += (dailyIn[dstr] || 0) - (dailyOut[dstr] || 0);
-    cumUpTo[dstr] = cum;
-  }
-  const saldoNaData = dstr => {
-    if (dstr in cumUpTo) return cumUpTo[dstr];
-    // fora do intervalo calculado (antes do primeiro lançamento): saldo é zero.
-    return dstr < inicioLedger ? 0 : cum;
-  };
-  const diaAnterior = dstr => iso(new Date(new Date(dstr + 'T00:00:00').getTime() - 86400000));
-
-  const saldoInicial = saldoNaData(diaAnterior(de));
-  const saldoAtual = saldoNaData(today);
+  movimentos.forEach(m => { const mapa = m.valor < 0 ? dailyOut : dailyIn; mapa[m.dia] = (mapa[m.dia] || 0) + Math.abs(m.valor); });
 
   // ---- Agrupa em buckets conforme a granularidade escolhida, dentro de [de, ate] ----
   const bucketKey = dstr => {
@@ -2186,24 +2177,12 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
     b.ultimoDia = dstr; // como percorremos em ordem, o último atribuído é o último dia do bucket
   });
   const buckets = [...bucketsMap.values()].sort((a, b) => a.key.localeCompare(b.key)).map(b => ({
-    key: b.key, label: b.label, entradas: b.entradas, saidas: b.saidas,
-    saldo: saldoNaData(b.ultimoDia)
+    key: b.key, label: b.label, entradas: centavos(b.entradas), saidas: centavos(b.saidas),
+    saldo: cx.saldoEm(b.ultimoDia)
   }));
 
-  const totalEntradas = buckets.reduce((s, b) => s + b.entradas, 0);
-  const totalSaidas = buckets.reduce((s, b) => s + b.saidas, 0);
-
-  // ---- Saldo previsto: saldo atual + TODOS os pendentes (qualquer data, sem filtro) ----
-  const totalPendPagar = n((await query(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pendente'`))[0].v);
-  const totalPendReceber = n((await query(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='pendente'`))[0].v);
-  const saldoPrevisto = saldoAtual + totalPendReceber - totalPendPagar;
-
-  // ---- Alerta de saldo negativo: todos os títulos, sem filtro de situação/centro
-  // de custo, para o alerta sempre refletir o risco real (ver alertaDeCaixa) ----
-  const alerta = alertaDeCaixa([
-    ...payRows.map(r => ({ dia: effDatePay(r), valor: -n(r.amount) })),
-    ...recRows.map(r => ({ dia: effDateRec(r), valor: n(r.amount) }))
-  ], hojeISO());
+  const totalEntradas = centavos(buckets.reduce((s, b) => s + b.entradas, 0));
+  const totalSaidas = centavos(buckets.reduce((s, b) => s + b.saidas, 0));
 
   // ---- Contas a pagar / receber futuras (próximos títulos pendentes) ----
   const pagarFuturasQ = centroCusto
@@ -2219,29 +2198,26 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
   // completa do que vence no período escolhido, sem LIMIT — `futuras` acima é
   // outra coisa (os 20 próximos pendentes de qualquer data, para os cards da
   // tela) e mostrava 20 de 97 títulos no relatório. Só `status='pendente'`:
-  // pago e baixado ficam de fora. O recorte por data de vencimento é o mesmo
-  // que o ledger usa para um título pendente, então a soma daqui é exatamente
-  // a saída projetada do período que sustenta o valor do aporte.
+  // pago e baixado ficam de fora. A data usada é a mesma da posição de caixa
+  // (conta vencida em aberto conta como hoje; recebimento vencido não conta),
+  // então a soma daqui é exatamente a saída projetada do período que sustenta
+  // o valor do aporte.
   const pagarPeriodoQ = centroCusto
     ? await query(`SELECT p.description, p.amount, p.due_date, p.cost_center, p.category, s.name AS party
          FROM erp_payables p LEFT JOIN erp_suppliers s ON s.id=p.supplier_id
-        WHERE p.status='pendente' AND p.due_date BETWEEN $1 AND $2 AND p.cost_center=$3
-        ORDER BY p.due_date, s.name NULLS LAST, p.description`, [de, ate, centroCusto])
+        WHERE p.status='pendente' AND GREATEST(p.due_date, $3::date) BETWEEN $1 AND $2 AND p.cost_center=$4
+        ORDER BY p.due_date, s.name NULLS LAST, p.description`, [de, ate, hoje, centroCusto])
     : await query(`SELECT p.description, p.amount, p.due_date, p.cost_center, p.category, s.name AS party
          FROM erp_payables p LEFT JOIN erp_suppliers s ON s.id=p.supplier_id
-        WHERE p.status='pendente' AND p.due_date BETWEEN $1 AND $2
-        ORDER BY p.due_date, s.name NULLS LAST, p.description`, [de, ate]);
+        WHERE p.status='pendente' AND GREATEST(p.due_date, $3::date) BETWEEN $1 AND $2
+        ORDER BY p.due_date, s.name NULLS LAST, p.description`, [de, ate, hoje]);
   const receberPeriodoQ = await query(`SELECT description, amount, due_date, client_name FROM erp_receivables
-    WHERE status='pendente' AND due_date BETWEEN $1 AND $2 ORDER BY due_date, client_name NULLS LAST, description`, [de, ate]);
+    WHERE status='pendente' AND due_date >= $3 AND due_date BETWEEN $1 AND $2 ORDER BY due_date, client_name NULLS LAST, description`, [de, ate, hoje]);
 
-  // ---- Distribuição por categoria dentro do período filtrado (mesmos registros do ledger exibido) ----
-  const dentroPeriodo = ds => ds >= de && ds <= ate;
-  const despCatMap = {};
-  payFiltered.forEach(r => { const ds = effDatePay(r); if (dentroPeriodo(ds)) despCatMap[r.category] = (despCatMap[r.category] || 0) + n(r.amount); });
-  const recCatMap = {};
-  recFiltered.forEach(r => { const ds = effDateRec(r); if (dentroPeriodo(ds)) recCatMap[r.category] = (recCatMap[r.category] || 0) + n(r.amount); });
-  const despCatRows = Object.entries(despCatMap).map(([category, total]) => ({ category, total })).sort((a, b) => b.total - a.total);
-  const recCatRows = Object.entries(recCatMap).map(([category, total]) => ({ category, total })).sort((a, b) => b.total - a.total);
+  // ---- Distribuição por categoria dentro do período filtrado (mesmos registros de entradas e saídas) ----
+  const porCategoria = lista => Object.entries(lista.reduce((o, m) => { o[m.categoria] = (o[m.categoria] || 0) + Math.abs(m.valor); return o; }, {}))
+    .map(([category, total]) => ({ category, total: centavos(total) })).sort((a, b) => b.total - a.total);
+  const doPeriodo = movimentos.filter(m => m.dia >= de && m.dia <= ate);
 
   // ---- Aporte necessário DENTRO do período filtrado ----
   // Diferente do `alerta` (que olha 90 dias fixos à frente, para nunca
@@ -2252,18 +2228,21 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
   // granularidade é semanal/mensal e o fundo do poço cai no meio do bucket.
   let piorSaldoPeriodo = null, diaPiorPeriodo = null;
   diasNoPeriodo.forEach(dstr => {
-    const v = saldoNaData(dstr);
+    const v = cx.saldoEm(dstr);
     if (piorSaldoPeriodo === null || v < piorSaldoPeriodo) { piorSaldoPeriodo = v; diaPiorPeriodo = dstr; }
   });
-  const saldoFinalPeriodo = diasNoPeriodo.length ? saldoNaData(diasNoPeriodo[diasNoPeriodo.length - 1]) : saldoInicial;
+  const saldoInicial = cx.saldoEm(isoMaisDias(-1, de));
+  const saldoFinalPeriodo = diasNoPeriodo.length ? cx.saldoEm(ate) : saldoInicial;
   const aporteNecessario = (piorSaldoPeriodo !== null && piorSaldoPeriodo < 0) ? Math.abs(piorSaldoPeriodo) : 0;
 
   res.json({
-    de, ate, granularidade, centroCusto, situacao,
-    resumo: { saldoInicial, totalEntradas, totalSaidas, saldoAtual, saldoPrevisto },
+    hoje, de, ate, granularidade, centroCusto, situacao,
+    // previsto = saldo de hoje mais tudo o que está lançado, de qualquer data; vencidos = o que explica a diferença entre o saldo e a projeção
+    resumo: { saldoInicial, totalEntradas, totalSaidas, saldoAtual: cx.saldo, saldoPrevisto: cx.saldoEm('9999-12-31'),
+      pagarVencido: cx.pagar.vencido.v, pagarHoje: cx.pagar.hoje.v, receberVencido: cx.receber.vencido.v },
     buckets,
     aporte: { necessario: aporteNecessario, piorSaldo: piorSaldoPeriodo ?? 0, diaPior: diaPiorPeriodo, saldoFinalPeriodo },
-    alerta,
+    alerta: cx.alerta(),
     futuras: {
       pagar: pagarFuturasQ.map(r => ({ ...r, amount: n(r.amount) })),
       receber: receberFuturasQ.map(r => ({ ...r, amount: n(r.amount) }))
@@ -2277,8 +2256,8 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
       totalReceber: Number(receberPeriodoQ.reduce((s, r) => s + n(r.amount), 0).toFixed(2))
     },
     categorias: {
-      despesas: despCatRows.map(r => ({ category: r.category, total: n(r.total) })),
-      receitas: recCatRows.map(r => ({ category: r.category, total: n(r.total) }))
+      despesas: porCategoria(doPeriodo.filter(m => m.valor < 0)),
+      receitas: porCategoria(doPeriodo.filter(m => m.valor > 0))
     }
   });
 }));
@@ -2287,7 +2266,7 @@ app.get('/api/reports/fluxo-caixa', requireAuth, requireViewAny(['dashboard', 'f
 app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(async (req, res) => {
   const iso = d => d.toISOString().slice(0, 10);
   const today = hojeISO(); // fuso do Brasil (ver hojeISO)
-  const in7 = isoMaisDias(7), in15 = isoMaisDias(15), in30 = isoMaisDias(30);
+  const in30 = isoMaisDias(30);
   const mesAtual = today.slice(0, 7);
   const anoAtual = Number(today.slice(0, 4)), mesNum = Number(today.slice(5, 7));
   const monthStart = mesAtual + '-01';
@@ -2295,7 +2274,6 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
   // "Hoje" à meia-noite (em UTC) derivado da data brasileira — base para as
   // contas de calendário abaixo, sem risco de virar o dia por causa do fuso.
   const todayD = new Date(Date.UTC(anoAtual, mesNum - 1, Number(today.slice(8, 10))));
-  const addDays = (d, k) => new Date(d.getTime() + k * 86400000);
   // Janela móvel dos últimos 12 meses (inclui o mês corrente).
   const start12 = new Date(Date.UTC(anoAtual, mesNum - 12, 1));
   const start12ISO = iso(start12);
@@ -2303,20 +2281,10 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
   const one = async (sql, params) => (await query(sql, params))[0];
   const wrap = r => ({ v: n(r.v), n: r.c });
 
-  // ---- Posição de contas a pagar (aberto, por horizonte) ----
-  const pagarPend = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_payables WHERE status='pendente'`);
-  const pagarHoje = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_payables WHERE status='pendente' AND due_date = $1`, [today]);
-  const pagar7 = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_payables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [today, in7]);
-  const pagar15 = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_payables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [today, in15]);
-  const pagar30 = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_payables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [today, in30]);
-  const pagarVencido = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_payables WHERE status='pendente' AND due_date < $1`, [today]);
-
-  // ---- Posição de contas a receber (aberto, por horizonte — alimenta o Fluxo de Caixa) ----
-  const receberHoje = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_receivables WHERE status='pendente' AND due_date = $1`, [today]);
-  const receber7 = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_receivables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [today, in7]);
-  const receber15 = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_receivables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [today, in15]);
-  const receber30 = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_receivables WHERE status='pendente' AND due_date BETWEEN $1 AND $2`, [today, in30]);
-  const receberVencido = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_receivables WHERE status='pendente' AND due_date < $1`, [today]);
+  // Saldo, contas em aberto e projeção; receita e despesa por mês e categoria: as mesmas contas de Fluxo de Caixa, Relatórios e Orçado x Realizado.
+  const cx = await caixaAtual();
+  const real = await realizadoPorMes(start12ISO, monthEnd);
+  const somaTotal = linhas => centavos(linhas.reduce((s, r) => s + r.total, 0));
 
   // ---- Contas a receber com vencimento no mês atual (indicador principal) ----
   const receberMesAtual = await one(`SELECT COALESCE(SUM(amount),0) AS v, COUNT(*)::int AS c FROM erp_receivables WHERE due_date BETWEEN $1 AND $2`, [monthStart, monthEnd]);
@@ -2324,24 +2292,11 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
 
   // ---- Caixa / bancos ----
   const naoConciliados = await one(`SELECT COUNT(*)::int AS c, COALESCE(SUM(amount),0) AS v FROM erp_bank_transactions WHERE reconciled=false`);
-  // Saldo real = todo o histórico de recebimentos/pagamentos já realizados +
-  // ajustes bancários INDEPENDENTES: só as linhas do extrato que não estão ligadas a um título
-  // a pagar/receber. As conciliadas já entram pelo próprio título; somá-las de novo duplicava o
-  // dinheiro (o extrato importado tem auto_generated=false e quase tudo está conciliado).
-  const totalRecebidoHistD = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_receivables WHERE status='recebido'`);
-  const totalPagoHistD = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pago'`);
-  const ajustesBancoManuaisD = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_bank_transactions
-    WHERE auto_generated=false AND COALESCE(matched_type,'') NOT IN ('payable','receivable')`);
-  const saldoBanco = { v: n(totalRecebidoHistD.v) - n(totalPagoHistD.v) + n(ajustesBancoManuaisD.v) };
 
-  // ---- Despesas do mês (indicador principal) ----
+  // ---- Pago no mês: tudo o que saiu da conta por Contas a Pagar, inclusive o repasse à Flash (a despesa do mês é outra coisa: ver `real`) ----
   const pagoMes = await one(`SELECT COALESCE(SUM(amount),0) AS v FROM erp_payables WHERE status='pago' AND to_char(payment_date,'YYYY-MM')=$1`, [mesAtual]);
 
   // ---- Evolução últimos 12 meses (receitas x despesas, regime de caixa) ----
-  const recMensal = await query(`SELECT to_char(date_trunc('month', receipt_date),'YYYY-MM') AS ym, SUM(amount) AS total
-    FROM erp_receivables WHERE status='recebido' AND receipt_date >= $1 GROUP BY 1`, [start12ISO]);
-  const despMensal = await query(`SELECT to_char(date_trunc('month', payment_date),'YYYY-MM') AS ym, SUM(amount) AS total
-    FROM erp_payables WHERE status='pago' AND payment_date >= $1 GROUP BY 1`, [start12ISO]);
   const last12 = [];
   for (let i = 11; i >= 0; i--) {
     // getUTC*: todayD é meia-noite UTC da data brasileira — usar os getters
@@ -2351,15 +2306,14 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
     const label = MES_ABREV[d.getUTCMonth()] + '/' + String(d.getUTCFullYear()).slice(2);
     last12.push({
       ym, label,
-      receitas: n((recMensal.find(r => r.ym === ym) || {}).total),
-      despesas: n((despMensal.find(r => r.ym === ym) || {}).total)
+      receitas: somaTotal(real.rec.filter(r => r.ym === ym)),
+      despesas: somaTotal(real.desp.filter(r => r.ym === ym))
     });
   }
 
   // ---- Despesas por categoria (últimos 12 meses — gráfico de Receitas x Despesas) ----
-  const despCatRows = await query(`SELECT category, SUM(amount) AS total FROM erp_payables
-    WHERE status='pago' AND payment_date >= $1 GROUP BY category ORDER BY total DESC`, [start12ISO]);
-  const despesasPorCategoria = despCatRows.map(r => ({ category: r.category, total: n(r.total) }));
+  const despesasPorCategoria = [...new Set(real.desp.map(r => r.category))].map(category => ({ category, total: somaTotal(real.desp.filter(r => r.category === category)) }))
+    .sort((a, b) => b.total - a.total);
 
   // ---- Análise por categoria: orçado x realizado do mês atual ----
   // Desde que o orçamento passou a aceitar centro de custo, uma categoria
@@ -2370,14 +2324,7 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
   const orcadoCatRows = somarPorMesCategoria(
     (await query(`SELECT category, amount AS total FROM erp_budgets WHERE year=$1 AND month=$2 AND type='despesa'`, [anoAtual, mesNum]))
       .map(r => ({ ...r, month: mesNum })));
-  const realCatRows = somarPorMesCategoria(
-    (await query(`SELECT category, SUM(amount) AS total FROM erp_payables
-       WHERE status='pago' AND to_char(payment_date,'YYYY-MM')=$1 AND category IS DISTINCT FROM $2
-       GROUP BY category`, [mesAtual, CAT_REPASSE_VIATICOS]))
-      .concat(await query(`SELECT $2::text AS category, SUM(d.valor) AS total
-         FROM erp_viaticos_despesas d WHERE to_char(d.data,'YYYY-MM')=$1
-        HAVING SUM(d.valor) IS NOT NULL`, [mesAtual, CAT_VIATICOS]))
-      .map(r => ({ ...r, month: mesNum })));
+  const realCatRows = real.desp.filter(r => r.ym === mesAtual);
   const catSet = new Set([...orcadoCatRows.map(r => r.category), ...realCatRows.map(r => r.category)]);
   const categoriaMes = [...catSet].map(cat => {
     const orcado = n((orcadoCatRows.find(r => r.category === cat) || {}).total);
@@ -2395,25 +2342,9 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
   const centrosCustoTotal = centrosCusto.reduce((s, c) => s + c.total, 0);
 
   // ---- Projeção diária de caixa (30 dias) ----
-  const saidasDia = await query(`SELECT due_date, SUM(amount) AS total FROM erp_payables
-    WHERE status='pendente' AND due_date BETWEEN $1 AND $2 GROUP BY due_date`, [today, in30]);
-  const entradasDia = await query(`SELECT due_date, SUM(amount) AS total FROM erp_receivables
-    WHERE status='pendente' AND due_date BETWEEN $1 AND $2 GROUP BY due_date`, [today, in30]);
-  const projecaoDiaria = [];
-  let running = n(saldoBanco.v);
-  for (let i = 0; i <= 30; i++) {
-    const d = iso(addDays(todayD, i));
-    if (i > 0) running += n((entradasDia.find(r => r.due_date === d) || {}).total) - n((saidasDia.find(r => r.due_date === d) || {}).total);
-    projecaoDiaria.push({ date: d, saldo: running });
-  }
-  // O alerta olha 90 dias, com a mesma conta do Fluxo de Caixa; a projeção acima é só o gráfico de 30 dias.
-  const movimentosCaixa = await query(`
-    SELECT dia, SUM(valor) AS valor FROM (
-      SELECT (CASE WHEN status='pago' THEN payment_date ELSE due_date END)::date AS dia, -amount AS valor FROM erp_payables
-      UNION ALL
-      SELECT (CASE WHEN status='recebido' THEN receipt_date ELSE due_date END)::date, amount FROM erp_receivables) m
-    WHERE dia IS NOT NULL GROUP BY dia`);
-  const saldoNegativoEm = alertaDeCaixa(movimentosCaixa.map(m => ({ dia: String(m.dia), valor: n(m.valor) })), today).diaCritico;
+  const projecaoDiaria = Array.from({ length: 31 }, (_, i) => isoMaisDias(i, today)).map(date => ({ date, saldo: cx.saldoEm(date) }));
+  // Em 7, 15 e 30 dias: o que ainda sai (com os vencidos) e entra, e o saldo que resulta.
+  const horizontes = [7, 15, 30].map(dias => ({ dias, saidas: centavos(cx.pagar.vencido.v + cx.pagar['d' + dias].v), entradas: cx.receber['d' + dias].v, saldo: cx.saldoEm(isoMaisDias(dias, today)) }));
 
   // ---- Contas a pagar: vencimentos próximos e maiores títulos em aberto ----
   const vencendoPagar = await query(`
@@ -2446,21 +2377,22 @@ app.get('/api/reports/dashboard', requireAuth, requireViewAny(['dashboard']), h(
   res.json({
     // KPIs principais
     pagoMes: n(pagoMes.v),
-    pagarVencido: wrap(pagarVencido),
-    pagarAVencer: { v: n(pagarPend.v) - n(pagarVencido.v), n: pagarPend.c - pagarVencido.c },
+    despesaMes: somaTotal(realCatRows),
+    pagarVencido: cx.pagar.vencido,
+    pagarAVencer: { v: centavos(cx.pagar.aberto.v - cx.pagar.vencido.v), n: cx.pagar.aberto.n - cx.pagar.vencido.n },
     receberMesAtual: wrap(receberMesAtual), receberMesRecebido: wrap(receberMesRecebido),
 
-    // Fluxo de caixa (mantém como já estava)
-    saldoAtual: n(saldoBanco.v),
-    pagarHoje: wrap(pagarHoje), pagar7: wrap(pagar7), pagar15: wrap(pagar15), pagar30: wrap(pagar30),
-    receberHoje: wrap(receberHoje), receber7: wrap(receber7), receber15: wrap(receber15), receber30: wrap(receber30), receberVencido: wrap(receberVencido),
-    projecaoDiaria, saldoNegativoEm,
+    // Posição de caixa e projeção
+    saldoAtual: cx.saldo, saldoFimMes: { dia: monthEnd, saldo: cx.saldoEm(monthEnd) },
+    pagarHoje: cx.pagar.hoje, pagar7: cx.pagar.d7, pagar15: cx.pagar.d15, pagar30: cx.pagar.d30,
+    receberHoje: cx.receber.hoje, receber7: cx.receber.d7, receber15: cx.receber.d15, receber30: cx.receber.d30, receberVencido: cx.receber.vencido,
+    projecaoDiaria, horizontes, saldoNegativoEm: cx.alerta().diaCritico,
 
-    // Receitas x despesas (mantém como já estava)
+    // Receitas x despesas
     last12, despesasPorCategoria,
 
     // Contas a pagar (detalhado)
-    pagarPend: wrap(pagarPend),
+    pagarPend: cx.pagar.aberto,
     vencendoPagar: vencendoPagar.map(v => ({ ...v, amount: n(v.amount) })),
     maioresPagarAbertos: maioresPagarAbertos.map(v => ({ ...v, amount: n(v.amount) })),
     agingPagar,

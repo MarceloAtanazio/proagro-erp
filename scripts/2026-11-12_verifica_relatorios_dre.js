@@ -15,6 +15,10 @@ require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: {
   if (s.includes('FROM erp_users WHERE id')) return [U[p[0]]].filter(Boolean);
   if (/^(INSERT INTO erp_audit_log|UPDATE erp_users)/.test(s)) return [];
   if (s.includes('FROM erp_rh_movimentacoes')) return [];
+  if (s.startsWith("SELECT 'pagar' AS lado")) return [{ lado: 'pagar', aberto: false, dia: '2026-01-10', total: 100, n: 1 }, { lado: 'receber', aberto: false, dia: '2026-01-10', total: 100, n: 1 }, { lado: 'extrato', aberto: false, dia: '2026-01-11', total: 10, n: 1 }];
+  if (s.includes("to_char(data,'YYYY-MM')")) return [{ ym: '2026-03', category: 'Viáticos', total: 1000 }];
+  if (s.includes("to_char(payment_date,'YYYY-MM')")) return [{ ym: '2026-03', category: 'Folha de Pagamento', total: '5000.50' }, { ym: '2026-03', category: 'Viáticos', total: '200' }];
+  if (s.includes("to_char(receipt_date,'YYYY-MM')")) return [{ ym: '2026-03', category: 'Serviços Intercompany', total: '9000' }];
   if (s.includes('FROM erp_viaticos_despesas d')) return [{ month: 3, total: 1000 }];
   if (s.includes('FROM erp_payables WHERE') && s.includes('GROUP BY 1, 2')) return [{ month: 3, category: 'Folha de Pagamento', total: '5000.50' }, { month: 3, category: 'Viáticos', total: '200' }];
   if (s.includes('FROM erp_receivables WHERE') && s.includes('GROUP BY 1, 2') && s.includes('EXTRACT(MONTH')) return [{ month: 3, category: 'Serviços Intercompany', total: '9000' }];

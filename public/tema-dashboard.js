@@ -2,8 +2,8 @@
    DASHBOARD — VISUAL NOVO (experimento). Só é usado quando o visual
    "Novo" está ligado (ProagroTema.ui === 'novo'); no clássico, o
    renderDashboard original de app.js continua intacto. Recebe os MESMOS
-   dados (d = /api/reports/dashboard, cf = /api/reports/cashflow/ano) e
-   usa as mesmas funções de app.js (brl, brDate, esc, makeChart…).
+   dados (d = /api/reports/dashboard) e usa as mesmas funções de app.js
+   (brl, brDate, esc, makeChart…).
    Elementos: saudação com resumo do dia e atalhos; grade "bento" com o
    saldo de caixa e minigráficos nos indicadores; alertas como feed;
    gráficos em abas com período e CLICÁVEIS (levam à lista); vencimentos
@@ -46,18 +46,14 @@
     });
   }
 
-  function dashboard(d, cf) {
+  function dashboard(d) {
     const c = document.getElementById('content');
     const C = cor();
     const anoAtual = new Date().getFullYear(), mesIdx = new Date().getMonth();
     const cur = d.last12[11], prev = d.last12[10];
     const deltaRec = prev.receitas ? ((cur.receitas - prev.receitas) / prev.receitas) * 100 : null;
     const deltaDesp = prev.despesas ? ((cur.despesas - prev.despesas) / prev.despesas) * 100 : null;
-    const arr12 = () => Array(12).fill(0);
-    const entR = arr12(), entP = arr12(), saiR = arr12(), saiP = arr12();
-    cf.entradas.realizado.forEach(r => entR[r.month - 1] = r.total); cf.entradas.projetado.forEach(r => entP[r.month - 1] = r.total);
-    cf.saidas.realizado.forEach(r => saiR[r.month - 1] = r.total); cf.saidas.projetado.forEach(r => saiP[r.month - 1] = r.total);
-    let acumMes = 0; for (let i = 0; i <= mesIdx; i++) acumMes += (entR[i] + entP[i]) - (saiR[i] + saiP[i]);
+    const fimMes = d.saldoFimMes, h30 = d.horizontes[2];
     const proj = d.projecaoDiaria || [], projFim = proj.length ? proj[proj.length - 1].saldo : d.saldoAtual;
     const projMin = proj.length ? Math.min(...proj.map(p => p.saldo)) : d.saldoAtual;
 
@@ -67,7 +63,7 @@
     if (d.receberVencido.n > 0) alerts.push({ sev: 'red', hash: 'receber', t: `${d.receberVencido.n} conta(s) a receber vencida(s)`, v: brl(d.receberVencido.v) });
     if (d.saldoNegativoEm) alerts.push({ sev: 'red', hash: 'fluxo', t: `Caixa negativo a partir de ${brDate(d.saldoNegativoEm)}`, v: 'sem novas entradas' });
     if (d.naoConciliados > 0) alerts.push({ sev: 'warn', hash: 'conciliacao', t: `${d.naoConciliados} lançamento(s) a conciliar`, v: brl(d.naoConciliadosValor) });
-    if (d.orcadoDespesaMes > 0) { const p = ((d.pagoMes - d.orcadoDespesaMes) / d.orcadoDespesaMes) * 100; if (Math.abs(p) >= 5) alerts.push({ sev: p > 0 ? 'warn' : 'info', hash: 'orcadoreal', t: `Despesas ${p > 0 ? 'acima' : 'abaixo'} do orçado`, v: pct(p) }); }
+    if (d.orcadoDespesaMes > 0) { const p = ((d.despesaMes - d.orcadoDespesaMes) / d.orcadoDespesaMes) * 100; if (Math.abs(p) >= 5) alerts.push({ sev: p > 0 ? 'warn' : 'info', hash: 'orcadoreal', t: `Despesas ${p > 0 ? 'acima' : 'abaixo'} do orçado`, v: pct(p) }); }
     const totalCatMes = d.categoriaMes.reduce((s, x) => s + x.realizado, 0);
     if (totalCatMes > 0 && d.categoriaMes[0]) { const sh = (d.categoriaMes[0].realizado / totalCatMes) * 100; if (sh >= 35) alerts.push({ sev: 'info', hash: 'relatorios', t: `"${d.categoriaMes[0].category}" concentra as despesas`, v: sh.toFixed(0) + '% do mês' }); }
     if (d.maiorClienteInadimplente) alerts.push({ sev: 'warn', hash: 'receber', t: `Maior inadimplência: ${d.maiorClienteInadimplente.cliente}`, v: brl(d.maiorClienteInadimplente.total) });
@@ -105,18 +101,18 @@
         <div class="nd-kpi-top"><span class="nd-kpi-label">Saldo de caixa</span><span class="nd-chip ${projFim >= d.saldoAtual ? 'ok' : 'warn'}">30 d → ${compacto(projFim)}</span></div>
         <div class="nd-saldo-valor" data-conta="${d.saldoAtual}">R$ 0,00</div>
         <div class="nd-saldo-meta">
-          <span title="Resultado realizado do ano somado ao previsto (a pagar e a receber) do mês atual">Resultado do ano (com previsto) <strong class="${acumMes >= 0 ? 'pos' : 'neg'}">${brl(acumMes)}</strong></span>
+          <span title="Saldo de hoje mais o que está lançado até o fim do mês">Previsto para ${brDate(fimMes.dia).slice(0, 5)} <strong class="${fimMes.saldo >= 0 ? 'pos' : 'neg'}">${brl(fimMes.saldo)}</strong></span>
           <span>Mínimo projetado <strong class="${projMin >= 0 ? '' : 'neg'}">${brl(projMin)}</strong></span>
         </div>
         <div class="nd-saldo-spark"><canvas id="nd-sp-saldo"></canvas></div>
         <div class="nd-saldo-rodape">
-          <span><i style="background:${C.verdeMed}"></i>Entradas 30 d <strong>${brl(d.receber30.v)}</strong></span>
-          <span><i style="background:${C.vermelho}"></i>Saídas 30 d <strong>${brl(d.pagar30.v)}</strong></span>
+          <span><i style="background:${C.verdeMed}"></i>Entradas 30 d <strong>${brl(h30.entradas)}</strong></span>
+          <span title="Com as contas vencidas, que ainda vão sair"><i style="background:${C.vermelho}"></i>Saídas 30 d <strong>${brl(h30.saidas)}</strong></span>
         </div>
       </article>
 
       ${kpi('', 'Receitas do mês', cur.receitas, deltaRec == null ? null : { t: pct(deltaRec) + ' vs. anterior', cls: deltaRec >= 0 ? 'ok' : 'late' }, 'nd-sp-rec', 'receber')}
-      ${kpi('', 'Despesas do mês', cur.despesas, deltaDesp == null ? null : { t: pct(deltaDesp) + ' vs. anterior', cls: deltaDesp <= 0 ? 'ok' : 'late' }, 'nd-sp-desp', 'pagar')}
+      ${kpi('', 'Despesas do mês', cur.despesas, deltaDesp == null ? null : { t: pct(deltaDesp) + ' vs. anterior', cls: deltaDesp <= 0 ? 'ok' : 'late' }, 'nd-sp-desp', 'orcadoreal')}
       ${kpi('red', 'Pagamentos vencidos', d.pagarVencido.v, { t: d.pagarVencido.n + ' título(s)', cls: d.pagarVencido.n ? 'late' : 'ok' }, null, 'pagar')}
       ${kpi('blue', 'A receber no mês', d.receberMesAtual.v, { t: 'recebido ' + compacto(d.receberMesRecebido.v), cls: 'pend' }, null, 'receber')}
 
@@ -209,14 +205,14 @@
           { label: 'Receitas', data: serie.map(m => m.receitas), backgroundColor: C.verdeMed },
           { label: 'Despesas', data: serie.map(m => m.despesas), backgroundColor: C.vermelho }] },
           options: { plugins: { tooltip: { callbacks: { label: x => ' ' + x.dataset.label + ': ' + brl(x.parsed.y) } } }, scales: { y: eixoMil, x: { grid: { display: false } } },
-            onClick: (e, els) => { if (els.length) ir(els[0].datasetIndex === 0 ? 'receber' : 'pagar'); } } };
-        dica.textContent = 'Clique em uma barra para abrir a lista correspondente.';
+            onClick: (e, els) => { if (els.length) ir(els[0].datasetIndex === 0 ? 'receber' : 'orcadoreal'); } } };
+        dica.textContent = 'Receitas recebidas e despesas de cada mês, na mesma conta de Orçado × Realizado. Clique em uma barra para abrir a origem.';
       } else if (aba === 'cat') {
         const top = d.despesasPorCategoria.slice(0, 8);
-        cfg = { type: 'bar', data: { labels: top.map(x => x.category), datasets: [{ label: 'Total pago', data: top.map(x => x.total), backgroundColor: CAT }] },
+        cfg = { type: 'bar', data: { labels: top.map(x => x.category), datasets: [{ label: 'Despesa', data: top.map(x => x.total), backgroundColor: CAT }] },
           options: { indexAxis: 'y', plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => ' ' + brl(x.parsed.x) } } }, scales: { x: eixoMil, y: { grid: { display: false } } },
             onClick: (e, els) => { if (els.length) ir('relatorios'); } } };
-        dica.textContent = 'Despesas pagas por categoria nos últimos 12 meses. Clique para ir aos relatórios.';
+        dica.textContent = 'Despesas por categoria nos últimos 12 meses. Clique para ir aos relatórios.';
       } else if (aba === 'cc') {
         const top = d.centrosCusto.slice(0, 8);
         cfg = { type: 'doughnut', data: { labels: top.map(x => x.centro), datasets: [{ data: top.map(x => x.total), backgroundColor: CAT, borderColor: getComputedStyle(document.body).getPropertyValue('--card').trim() || '#fff' }] },

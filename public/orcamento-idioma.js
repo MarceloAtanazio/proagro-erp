@@ -155,6 +155,9 @@
     [/^Alerta: o saldo de caixa fica negativo a partir de (.+), chegando ao pior momento em (.+), quando faltariam (.+)\. Esse é o aporte mínimo necessário para o caixa não faltar até (.+)\.$/, 'Alerta: el saldo de efectivo queda negativo a partir del $1, llegando al peor momento el $2, cuando faltarían $3. Esa es la aportación mínima necesaria para que el efectivo no falte hasta el $4.'],
     [/^Sem risco de saldo negativo previsto até (.+), considerando os títulos já lançados\.$/, 'Sin riesgo de saldo negativo previsto hasta el $1, considerando los títulos ya registrados.'],
     [/^Sem risco de saldo negativo (?:até|ate) (.+)\.$/, 'Sin riesgo de saldo negativo hasta el $1.'],
+    [/^Entradas, saídas e categorias filtradas por (.+)\. Os saldos são os da empresa inteira\.$/, 'Entradas, salidas y categorías filtradas por $1. Los saldos son los de toda la empresa.'],
+    [/^(.+) \(só nas saídas\)$/, '$1 (solo en las salidas)'],
+    [/^Saldo \(empresa inteira\)$/, 'Saldo (toda la empresa)'],
     [/^Valor calculado a partir dos títulos de Contas a Pagar e Contas a Receber lançados no ERP na data de emissão, considerando a data de pagamento\/recebimento quando já realizado e a de vencimento quando pendente\. Alterações posteriores nos lançamentos mudam a necessidade apurada\.$/, 'Valor calculado a partir de los títulos de Cuentas por Pagar y Cuentas por Cobrar registrados en el ERP en la fecha de emisión, considerando la fecha de pago/cobro cuando ya se realizó y la de vencimiento cuando está pendiente. Cambios posteriores en los registros modifican la necesidad calculada.'],
     [/^Dias úteis em (.+): (\d+)\. Feriados nacionais em dia de semana: (.+)\.$/, 'Días hábiles en $1: $2. Feriados nacionales en día de semana: $3.'],
     [/^(\d+) dias úteis \(feriados: (.+)\)  ·  (\d+) pessoa\(s\)$/, '$1 días hábiles (feriados: $2)  ·  $3 persona(s)'],
@@ -196,7 +199,7 @@
     'filtros aplicados': 'filtros aplicados', 'sem filtros': 'sin filtros', 'total filtrado': 'total filtrado',
     'pontos para conferir antes de pagar': 'puntos para verificar antes de pagar', 'ponto de atenção': 'punto de atención',
     // Fluxo de caixa / Aporte / Conciliação
-    'saídas': 'salidas', 'saidas': 'salidas', 'saldo inicial do período': 'saldo inicial del periodo', 'saldo atual (real, hoje)': 'saldo actual (real, hoy)', 'saldo bancário atual (hoje)': 'saldo bancario actual (hoy)',
+    'saídas': 'salidas', 'saidas': 'salidas', 'saldo inicial do período': 'saldo inicial del periodo', 'saldo atual (real, hoje)': 'saldo actual (real, hoy)', 'saldo de caixa atual (hoje)': 'saldo de efectivo actual (hoy)',
     'saldo ao fim do período': 'saldo al final del periodo', 'saldo previsto (c/ pendentes)': 'saldo previsto (con pendientes)', 'saldo previsto (todo o pendente)': 'saldo previsto (todo lo pendiente)',
     'saldo no pior momento': 'saldo en el peor momento', 'saldo atual': 'saldo actual', 'saldo acumulado': 'saldo acumulado',
     'resumo financeiro do período': 'resumen financiero del periodo', 'resumo financeiro': 'resumen financiero', 'números do período': 'números del periodo',

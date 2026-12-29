@@ -160,7 +160,18 @@ function toast(msg) {
 $('#toast').onclick = () => $('#toast').classList.remove('show');
 
 function destroyCharts() { charts.forEach(c => c.destroy()); charts = []; }
-function makeChart(canvas, cfg) { if (window.ProagroTema) ProagroTema.aplicarChart(); const c = new Chart(canvas, cfg); charts.push(c); return c; }
+function makeChart(canvas, cfg) {
+  if (window.ProagroTema) ProagroTema.aplicarChart();
+  const c = new Chart(canvas, cfg); charts.push(c);
+  // Gráfico criado antes de a fonte chegar mede o texto menor do que ele é, e o eixo perde o primeiro dígito ("140.000" vira "40.000"): mede de novo quando ela chega.
+  const fonte = '12px "DM Sans"';
+  if (document.fonts && !document.fonts.check(fonte)) document.fonts.load(fonte).then(() => {
+    if (!c.ctx || !charts.includes(c)) return;
+    Object.values(c.scales).forEach(s => { s._longestTextCache = {}; });
+    c.update('none');
+  }, () => {});
+  return c;
+}
 
 // ------------------ Modal ------------------
 function openModal(title, bodyHTML, buttons, opts) {
@@ -513,27 +524,15 @@ function injectReadonlyBanner() {
 // DASHBOARD
 // ============================================================
 async function renderDashboard() {
-  const anoAtual = new Date().getFullYear();
-  const [d, cf] = await Promise.all([api('/api/reports/dashboard'), api('/api/reports/cashflow/' + anoAtual)]);
+  const d = await api('/api/reports/dashboard');
   // Visual novo (experimento): o Dashboard redesenhado vive em tema-dashboard.js e recebe os mesmos dados; no clássico, segue o de sempre.
-  if (window.ProagroNovo && window.ProagroTema && ProagroTema.ui === 'novo') return ProagroNovo.dashboard(d, cf);
+  if (window.ProagroNovo && window.ProagroTema && ProagroTema.ui === 'novo') return ProagroNovo.dashboard(d);
   const c = $('#content');
   const fmtPct = v => v == null ? '—' : v.toFixed(1).replace('.', ',') + '%';
   const cur = d.last12[11], prev = d.last12[10];
   const deltaRec = prev.receitas ? ((cur.receitas - prev.receitas) / prev.receitas) * 100 : null;
   const deltaDesp = prev.despesas ? ((cur.despesas - prev.despesas) / prev.despesas) * 100 : null;
   const CAT_COLORS = ['#00783F','#3DAE43','#1F4E78','#6FBF87','#4A78A8','#A9CDB8','#C9922A','#8898A0','#0B3B24','#D3DFD8','#7A9E8B','#B23A2F'];
-
-  // ---- Saldo acumulado do mês atual (mesmo cálculo exibido em Fluxo de Caixa) ----
-  const arr12 = () => Array(12).fill(0);
-  const entR = arr12(), entP = arr12(), saiR = arr12(), saiP = arr12();
-  cf.entradas.realizado.forEach(r => entR[r.month - 1] = r.total);
-  cf.entradas.projetado.forEach(r => entP[r.month - 1] = r.total);
-  cf.saidas.realizado.forEach(r => saiR[r.month - 1] = r.total);
-  cf.saidas.projetado.forEach(r => saiP[r.month - 1] = r.total);
-  const mesIdxAtual = new Date().getMonth();
-  let acumMes = 0;
-  for (let i = 0; i <= mesIdxAtual; i++) acumMes += (entR[i] + entP[i]) - (saiR[i] + saiP[i]);
 
   // ---- Alertas (insights de gestão) ----
   const alerts = [];
@@ -542,9 +541,9 @@ async function renderDashboard() {
   if (d.saldoNegativoEm) alerts.push({ sev: 'red', text: `Projeção indica saldo de caixa negativo a partir de ${brDate(d.saldoNegativoEm)} caso não haja novas entradas.` });
   if (d.naoConciliados > 0) alerts.push({ sev: 'warn', text: `${d.naoConciliados} lançamento(s) bancário(s) aguardando conciliação, totalizando ${brl(d.naoConciliadosValor)}.` });
   if (d.orcadoDespesaMes > 0) {
-    const varOrc = d.pagoMes - d.orcadoDespesaMes, pctOrc = (varOrc / d.orcadoDespesaMes) * 100;
+    const varOrc = d.despesaMes - d.orcadoDespesaMes, pctOrc = (varOrc / d.orcadoDespesaMes) * 100;
     if (Math.abs(pctOrc) >= 5) alerts.push({ sev: pctOrc > 0 ? 'warn' : 'info',
-      text: `Despesas do mês estão ${pctOrc > 0 ? 'acima' : 'abaixo'} do orçado em ${fmtPct(Math.abs(pctOrc))} (orçado ${brl(d.orcadoDespesaMes)}, realizado ${brl(d.pagoMes)}).` });
+      text: `Despesas do mês estão ${pctOrc > 0 ? 'acima' : 'abaixo'} do orçado em ${fmtPct(Math.abs(pctOrc))} (orçado ${brl(d.orcadoDespesaMes)}, realizado ${brl(d.despesaMes)}).` });
   }
   const totalCatMes = d.categoriaMes.reduce((s, x) => s + x.realizado, 0);
   if (totalCatMes > 0) {
@@ -560,11 +559,11 @@ async function renderDashboard() {
   c.innerHTML = `
     <div class="dash-section-title">Indicadores principais</div>
     <div class="grid kpis">
-      <div class="card kpi ${acumMes >= 0 ? '' : 'warn'}"><div class="label">Saldo acumulado do mês (Fluxo de Caixa)</div>
-        <div class="value ${acumMes >= 0 ? 'pos' : 'neg'}">${brl(acumMes)}</div>
-        <div class="detail">Realizado + projetado, acumulado de janeiro até ${MESES[mesIdxAtual]}/${anoAtual}</div></div>
+      <div class="card kpi ${d.saldoAtual >= 0 ? '' : 'warn'}"><div class="label">Saldo de caixa</div>
+        <div class="value ${d.saldoAtual >= 0 ? 'pos' : 'neg'}">${brl(d.saldoAtual)}</div>
+        <div class="detail">Previsto para ${brDate(d.saldoFimMes.dia)}: ${brl(d.saldoFimMes.saldo)}</div></div>
       <div class="card kpi red"><div class="label">Despesas do mês</div>
-        <div class="value">${brl(d.pagoMes)}</div>
+        <div class="value">${brl(d.despesaMes)}</div>
         <div class="detail">${d.orcadoDespesaMes > 0 ? 'Orçado: ' + brl(d.orcadoDespesaMes) : 'Regime de caixa — mês corrente'}</div></div>
       <div class="card kpi ${d.pagarVencido.n > 0 ? 'red' : ''}"><div class="label">Pagamentos vencidos (total)</div>
         <div class="value ${d.pagarVencido.n > 0 ? 'neg' : ''}">${brl(d.pagarVencido.v)}</div>
@@ -589,14 +588,10 @@ async function renderDashboard() {
         <h3>Previsão por horizonte</h3>
         <table><thead><tr><th>Horizonte</th><th class="num">Saídas previstas</th><th class="num">Entradas previstas</th><th class="num">Saldo projetado</th></tr></thead>
           <tbody>
-            <tr><td>Próximos 7 dias</td><td class="num neg">${brl(d.pagar7.v)}</td><td class="num pos">${brl(d.receber7.v)}</td>
-              <td class="num ${d.saldoAtual + d.receber7.v - d.pagar7.v >= 0 ? '' : 'neg'}">${brl(d.saldoAtual + d.receber7.v - d.pagar7.v)}</td></tr>
-            <tr><td>Próximos 15 dias</td><td class="num neg">${brl(d.pagar15.v)}</td><td class="num pos">${brl(d.receber15.v)}</td>
-              <td class="num ${d.saldoAtual + d.receber15.v - d.pagar15.v >= 0 ? '' : 'neg'}">${brl(d.saldoAtual + d.receber15.v - d.pagar15.v)}</td></tr>
-            <tr><td>Próximos 30 dias</td><td class="num neg">${brl(d.pagar30.v)}</td><td class="num pos">${brl(d.receber30.v)}</td>
-              <td class="num ${d.saldoAtual + d.receber30.v - d.pagar30.v >= 0 ? '' : 'neg'}">${brl(d.saldoAtual + d.receber30.v - d.pagar30.v)}</td></tr>
+            ${d.horizontes.map(x => `<tr><td>Próximos ${x.dias} dias</td><td class="num neg">${brl(x.saidas)}</td><td class="num pos">${brl(x.entradas)}</td>
+              <td class="num ${x.saldo >= 0 ? '' : 'neg'}">${brl(x.saldo)}</td></tr>`).join('')}
           </tbody></table>
-        <p class="hint">Considera apenas títulos já lançados com status pendente, a partir do saldo atual de caixa.</p>
+        <p class="hint">Saldo de caixa de hoje mais os títulos já lançados e pendentes. Conta vencida entra nas saídas; recebimento vencido só conta quando o dinheiro chegar.</p>
       </div>
       <div class="card"><h3>Evolução projetada do caixa (30 dias)</h3>
         <div class="chart-box"><canvas id="ch-proj"></canvas></div></div>
@@ -722,7 +717,7 @@ async function renderDashboard() {
   makeChart($('#ch-catdesp'), {
     type: 'bar',
     data: { labels: catTop.map(x => x.category), datasets: [
-      { label: 'Total pago', data: catTop.map(x => x.total), backgroundColor: CAT_COLORS, borderRadius: 4 }
+      { label: 'Despesa', data: catTop.map(x => x.total), backgroundColor: CAT_COLORS, borderRadius: 4 }
     ]},
     options: {
       responsive: true, maintainAspectRatio: false, indexAxis: 'y',
@@ -1780,6 +1775,12 @@ function formReceber(r) {
 // ============================================================
 // FLUXO DE CAIXA
 // ============================================================
+// Os filtros de situação e centro de custo só recortam entradas, saídas e categorias; todo saldo é o da empresa inteira. A tela e os arquivos dizem isso.
+function fluxoFiltroTxt(d) {
+  const f = [d.centroCusto && `centro de custo ${d.centroCusto}`, d.situacao && `situação ${d.situacao}`].filter(Boolean).join(' · ');
+  return f ? `Entradas, saídas e categorias filtradas por ${f}. Os saldos são os da empresa inteira.` : '';
+}
+
 async function renderFluxo() {
   const FKEY = 'filters-fluxo';
   const saved = loadFilters(FKEY);
@@ -1799,6 +1800,7 @@ async function renderFluxo() {
   if (situacao) params.set('situacao', situacao);
   const d = await api('/api/reports/fluxo-caixa?' + params.toString());
   window.ProagroFluxo = { d };   // visual novo (tema-fluxo.js) lê os dados daqui
+  const filtroTxt = fluxoFiltroTxt(d), saiHoje = d.resumo.pagarVencido + d.resumo.pagarHoje;
   const c = $('#content');
 
   c.innerHTML = `
@@ -1834,6 +1836,7 @@ async function renderFluxo() {
       chegando ao pior momento em <strong>${brDate(d.alerta.diaPior)}</strong>, quando faltariam <strong>${brl(d.alerta.necessidade)}</strong> —
       esse é o valor mínimo de aporte necessário para o caixa não faltar nos próximos 90 dias (até ${brDate(d.alerta.horizonte)}).</div></div>`
       : `<div class="card" style="margin-bottom:16px"><div class="alert-item ok">✅ <strong>Sem risco de saldo negativo</strong> até ${brDate(d.alerta.horizonte)}, considerando o saldo real e os títulos já lançados.</div></div>`}
+    ${filtroTxt ? `<div class="card" style="margin-bottom:16px" id="fx-filtro"><div class="alert-item info">${esc(filtroTxt)}</div></div>` : ''}
 
     <div class="dash-section-title">Resumo financeiro</div>
     <div class="grid kpis" style="margin-bottom:16px">
@@ -1848,10 +1851,10 @@ async function renderFluxo() {
         <div class="detail">No período filtrado</div></div>
       <div class="card kpi"><div class="label">Saldo atual</div>
         <div class="value ${d.resumo.saldoAtual >= 0 ? '' : 'neg'}">${brl(d.resumo.saldoAtual)}</div>
-        <div class="detail">Saldo bancário real, hoje</div></div>
+        <div class="detail">Recebido menos pago até hoje${saiHoje > 0 ? ` · falta pagar hoje ${brl(saiHoje)}${d.resumo.pagarVencido > 0 ? ` (${brl(d.resumo.pagarVencido)} vencido)` : ''}` : ''}</div></div>
       <div class="card kpi ${d.resumo.saldoPrevisto >= 0 ? '' : 'warn'}"><div class="label">Saldo previsto</div>
         <div class="value ${d.resumo.saldoPrevisto >= 0 ? 'pos' : 'neg'}">${brl(d.resumo.saldoPrevisto)}</div>
-        <div class="detail">Considerando todo o pendente a pagar e a receber</div></div>
+        <div class="detail">Saldo atual mais tudo o que está lançado, de qualquer data${d.resumo.receberVencido > 0 ? ` · fora ${brl(d.resumo.receberVencido)} de recebimento vencido` : ''}</div></div>
     </div>
 
     <div class="dash-section-title">Fluxo por período</div>
@@ -1911,8 +1914,9 @@ async function renderFluxo() {
     return api('/api/reports/fluxo-caixa?' + p.toString());
   };
 
+  const colSaldo = filtroTxt ? 'Saldo (empresa inteira)' : 'Saldo';
   const exportCSVCompleto = () => exportCSV('fluxo_de_caixa_completo',
-    ['Data', 'Entradas', 'Saidas', 'Saldo'],
+    ['Data', 'Entradas', 'Saidas', colSaldo],
     d.buckets.map(b => [b.label, String(b.entradas).replace('.', ','), String(b.saidas).replace('.', ','), String(b.saldo).replace('.', ',')]));
 
   const exportCSVResumo = async () => {
@@ -1924,7 +1928,7 @@ async function renderFluxo() {
       const rows = [
         [`Periodo: ${brDate(dm.de)} a ${brDate(dm.ate)}`],
         [alertaTxt],
-        [],
+        [filtroTxt],
         ['Saldo inicial', String(dm.resumo.saldoInicial).replace('.', ',')],
         ['Total de entradas', String(dm.resumo.totalEntradas).replace('.', ',')],
         ['Total de saidas', String(dm.resumo.totalSaidas).replace('.', ',')],
@@ -1945,7 +1949,7 @@ async function renderFluxo() {
 
   const exportXLSXCompleto = () => comIdiomaRel(() => {
     if (!window.XLSX) return toast('Biblioteca de Excel ainda carregando. Tente novamente em instantes.');
-    const wsData = [['Data', 'Entradas', 'Saídas', 'Saldo'], ...d.buckets.map(b => [b.label, b.entradas, b.saidas, b.saldo])];
+    const wsData = [['Data', 'Entradas', 'Saídas', colSaldo], ...d.buckets.map(b => [b.label, b.entradas, b.saidas, b.saldo])];
     const ws = XLSX.utils.aoa_to_sheet(wsData);
     for (let i = 1; i <= d.buckets.length; i++) {
       ['B', 'C', 'D'].forEach(col => { const cell = ws[col + (i + 1)]; if (cell) cell.z = XLSX_MONEY_FMT; });
@@ -1967,7 +1971,7 @@ async function renderFluxo() {
         ['Relatório de Fluxo de Caixa — Resumo Mensal'],
         [`Período: ${brDate(dm.de)} a ${brDate(dm.ate)}`],
         [alertaTxt],
-        [],
+        [filtroTxt],
         ['Saldo inicial', dm.resumo.saldoInicial], ['Total de entradas', dm.resumo.totalEntradas],
         ['Total de saídas', dm.resumo.totalSaidas], ['Saldo atual', dm.resumo.saldoAtual], ['Saldo previsto', dm.resumo.saldoPrevisto],
         [],
@@ -2060,13 +2064,15 @@ async function renderFluxo() {
 // ============================================================
 const APORTE_MONEY_FMT = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
 
+const aporteCentro = d => (d.centroCusto ? `${d.centroCusto} (só nas saídas)` : 'Todos');
+
 function abrirSolicitacaoAporte(d) {
   const necessario = d.aporte ? d.aporte.necessario : 0;
   const horizonte90 = d.alerta ? d.alerta.necessidade : 0;
   const cobreMenosQueRisco = horizonte90 > necessario + 0.005;
 
   openModal('Solicitação de aporte à matriz', `
-    <p class="hint" style="margin-top:0">Baseada nos filtros aplicados na tela: período de <strong>${brDate(d.de)}</strong> a <strong>${brDate(d.ate)}</strong>${d.centroCusto ? ` · centro de custo <strong>${esc(d.centroCusto)}</strong>` : ''}.</p>
+    <p class="hint" style="margin-top:0">Baseada nos filtros aplicados na tela: período de <strong>${brDate(d.de)}</strong> a <strong>${brDate(d.ate)}</strong>. Os saldos e o valor do aporte são os da empresa inteira${d.centroCusto ? `; o centro de custo <strong>${esc(d.centroCusto)}</strong> só recorta as saídas e os títulos listados` : ''}.</p>
     <table class="via-resumo-tbl">
       <tr><td>Pior momento de caixa no período</td><td>${d.aporte && d.aporte.diaPior ? brDate(d.aporte.diaPior) : '—'}</td></tr>
       <tr><td>Saldo no pior momento</td><td class="${(d.aporte && d.aporte.piorSaldo) < 0 ? 'neg' : ''}">${brl(d.aporte ? d.aporte.piorSaldo : 0)}</td></tr>
@@ -2174,7 +2180,7 @@ async function aportePDF(d, dados, completo) {
       startY: y, margin: { left: MARGIN, right: MARGIN }, theme: 'grid',
       body: [
         ['Período analisado', `${brDate(d.de)} a ${brDate(d.ate)}`],
-        ['Centro de custo', d.centroCusto || 'Todos'],
+        ['Centro de custo', aporteCentro(d)],
         ['Pior momento de caixa no período', d.aporte && d.aporte.diaPior ? brDate(d.aporte.diaPior) : '—'],
         ['Saldo no pior momento', brl(d.aporte ? d.aporte.piorSaldo : 0)],
         ['Aporte necessário (calculado)', brl(d.aporte ? d.aporte.necessario : 0)],
@@ -2195,7 +2201,7 @@ async function aportePDF(d, dados, completo) {
         ['Saldo inicial do período', brl(d.resumo.saldoInicial)],
         ['Total de entradas', brl(d.resumo.totalEntradas)],
         ['Total de saídas', brl(d.resumo.totalSaidas)],
-        ['Saldo bancário atual (hoje)', brl(d.resumo.saldoAtual)],
+        ['Saldo de caixa atual (hoje)', brl(d.resumo.saldoAtual)],
         ['Saldo ao fim do período', brl(d.aporte ? d.aporte.saldoFinalPeriodo : 0)],
         ['Saldo previsto (todo o pendente)', brl(d.resumo.saldoPrevisto)]
       ],
@@ -2478,7 +2484,7 @@ async function aporteExcel(d, dados, completo) {
     aporteXlCabecalhoColunas(ws, L, ['Indicador', 'Valor'], ['left', 'right']); L++;
     L = aporteXlCorpo(ws, L, [
       ['Período analisado', `${brDate(d.de)} a ${brDate(d.ate)}`],
-      ['Centro de custo', d.centroCusto || 'Todos'],
+      ['Centro de custo', aporteCentro(d)],
       ['Pior momento de caixa no período', d.aporte && d.aporte.diaPior ? brDate(d.aporte.diaPior) : '—'],
       ['Saldo no pior momento', d.aporte ? d.aporte.piorSaldo : 0],
       ['Aporte necessário (calculado)', d.aporte ? d.aporte.necessario : 0],
@@ -2493,7 +2499,7 @@ async function aporteExcel(d, dados, completo) {
       ['Saldo inicial do período', d.resumo.saldoInicial],
       ['Total de entradas', d.resumo.totalEntradas],
       ['Total de saídas', d.resumo.totalSaidas],
-      ['Saldo bancário atual (hoje)', d.resumo.saldoAtual],
+      ['Saldo de caixa atual (hoje)', d.resumo.saldoAtual],
       ['Saldo ao fim do período', d.aporte ? d.aporte.saldoFinalPeriodo : 0],
       ['Saldo previsto (todo o pendente)', d.resumo.saldoPrevisto]
     ], [1], ['left', 'right']);
@@ -2597,7 +2603,7 @@ function aporteExcelSimples(d, dados, completo) {
       [],
       ['Valor solicitado', dados.valor],
       ['Período analisado', `${brDate(d.de)} a ${brDate(d.ate)}`],
-      ['Centro de custo', d.centroCusto || 'Todos'],
+      ['Centro de custo', aporteCentro(d)],
       ['Pior momento de caixa no período', d.aporte && d.aporte.diaPior ? brDate(d.aporte.diaPior) : '—'],
       ['Saldo no pior momento', d.aporte ? d.aporte.piorSaldo : 0],
       ['Aporte necessário (calculado)', d.aporte ? d.aporte.necessario : 0],
@@ -2608,7 +2614,7 @@ function aporteExcelSimples(d, dados, completo) {
       ['Saldo inicial do período', d.resumo.saldoInicial],
       ['Total de entradas', d.resumo.totalEntradas],
       ['Total de saídas', d.resumo.totalSaidas],
-      ['Saldo bancário atual (hoje)', d.resumo.saldoAtual],
+      ['Saldo de caixa atual (hoje)', d.resumo.saldoAtual],
       ['Saldo ao fim do período', d.aporte ? d.aporte.saldoFinalPeriodo : 0],
       ['Saldo previsto (todo o pendente)', d.resumo.saldoPrevisto]
     ];
@@ -2703,6 +2709,8 @@ async function exportFluxoPDF(d) {
     doc.roundedRect(MARGIN, 29, pageW - MARGIN * 2, 16, 2, 2, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...VERDE);
     doc.text(`Saldo inicial: ${brl(d.resumo.saldoInicial)}   ·   Entradas: ${brl(d.resumo.totalEntradas)}   ·   Saídas: ${brl(d.resumo.totalSaidas)}   ·   Saldo atual: ${brl(d.resumo.saldoAtual)}   ·   Saldo previsto: ${brl(d.resumo.saldoPrevisto)}`, MARGIN + 5, 38);
+    const filtroTxt = fluxoFiltroTxt(d);
+    if (filtroTxt) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA); doc.text(filtroTxt, MARGIN + 5, 42.5); }
 
     doc.autoTable({
       startY: 50,
@@ -2784,6 +2792,8 @@ async function exportFluxoPDFResumo(dm) {
     // Resumo financeiro
     doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(30, 38, 32);
     doc.text('Resumo financeiro', MARGIN, y); y += 6;
+    const filtroTxt = fluxoFiltroTxt(dm);
+    if (filtroTxt) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...CINZA); doc.text(filtroTxt, MARGIN, y - 1); y += 4; }
     const kpis = [
       ['Saldo inicial do período', dm.resumo.saldoInicial],
       ['Total de entradas', dm.resumo.totalEntradas],
@@ -5368,13 +5378,29 @@ function supTermoPDF(t) {
 // ============================================================
 // CONCILIAÇÃO BANCÁRIA
 // ============================================================
+// Extrato x ERP no dia do último lançamento importado: diz até onde o banco confirma o ERP e de onde vem a diferença, se houver.
+function conciliacaoConfere(x) {
+  if (!x.ate) return { sev: 'info', html: 'Nenhum extrato importado ainda.' };
+  const cent = v => Math.round(v * 100) / 100, semLinha = cent(x.semExtrato.reduce((s, t) => s + t.valor, 0)), resto = cent(x.diferenca - semLinha + x.aConciliar.v);
+  const causas = [];
+  if (x.semExtrato.length) causas.push(`${x.semExtrato.length} título(s) baixado(s) sem linha no extrato (${brl(semLinha)})`);
+  if (x.aConciliar.n) causas.push(`${x.aConciliar.n} lançamento(s) do extrato a conciliar (${brl(x.aConciliar.v)})`);
+  if (resto) causas.push(`valor ou data diferente entre o título e o extrato (${brl(resto)})`);
+  return { sev: resto ? 'red' : x.dias > 35 ? 'warn' : 'ok',
+    html: `<strong>Extrato importado até ${brDate(x.ate)}</strong>${x.dias > 0 ? ` (há ${x.dias} dia(s))` : ''}. Nesse dia, <strong>${brl(x.extrato)}</strong> no extrato e <strong>${brl(x.erp)}</strong> no ERP: ${
+      x.diferenca ? `diferença de <strong>${brl(x.diferenca)}</strong>, de ${causas.join(' e ')}` : 'os dois batem'}.${
+      x.dias > 0 ? ' O que foi baixado depois ainda não foi conferido com o banco.' : ''}${x.semExtrato.length ? ' <button type="button" class="btn sm" id="conc-sem-linha">Ver títulos sem linha</button>' : ''}` };
+}
+
 async function renderConciliacao() {
-  const [rows, payRows] = await Promise.all([api('/api/bank'), api('/api/payables')]);
+  const [rows, payRows, confere] = await Promise.all([api('/api/bank'), api('/api/payables'), api('/api/bank/resumo').catch(() => null)]);
   const c = $('#content');
   const FKEY = 'filters-conciliacao';
   const saved = loadFilters(FKEY);
 
+  const conf = confere && conciliacaoConfere(confere);
   c.innerHTML = `
+    ${conf ? `<div class="card" style="margin-bottom:16px" id="conc-confere"><div class="alert-item ${conf.sev}">${conf.html}</div></div>` : ''}
     <div class="grid kpis" style="margin-bottom:16px" id="conc-kpis"></div>
     <div class="toolbar">
       <select id="f-status">
@@ -5396,6 +5422,10 @@ async function renderConciliacao() {
     <p class="hint">Importação: arquivo CSV com colunas <strong>data;descrição;valor</strong> (datas DD/MM/AAAA ou AAAA-MM-DD; valores negativos = débitos).</p>`;
 
   $('#f-status').value = saved.fs ?? 'false';
+  if ($('#conc-sem-linha')) $('#conc-sem-linha').onclick = () => openModal(`Baixados até ${brDate(confere.ate)} sem linha no extrato`, `
+    <div class="table-wrap"><table><thead><tr><th>Data</th><th>Descrição</th><th class="num">Valor</th></tr></thead>
+      <tbody>${confere.semExtrato.map(t => `<tr><td>${brDate(t.dia)}</td><td>${esc(t.descricao)}</td><td class="num ${t.valor < 0 ? 'neg' : 'pos'}">${brl(t.valor)}</td></tr>`).join('')}</tbody></table></div>`,
+    [{ label: 'Fechar', cls: 'primary', onClick: closeModal }], { wide: true });
 
   let lastFiltered = rows;
   const draw = () => {
