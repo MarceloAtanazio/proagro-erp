@@ -90,6 +90,8 @@ html[data-ui="novo"] .content > .toolbar:not(.toolbar-spaced) {
   padding: 12px 14px; gap: 10px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow);
   background: color-mix(in srgb, var(--card) 82%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
+@media (min-width: 981px) { html[data-ui="novo"] .content > .toolbar:not(.toolbar-spaced) { padding: 10px 12px; gap: 8px; } }   /* mesma altura da barra com abas */
+@media (min-width: 981px) and (max-height: 1000px) { html[data-ui="novo"] .content > .toolbar:not(.toolbar-spaced) { margin-bottom: 10px; } }
 html[data-ui="novo"] .toolbar input[type="search"], html[data-ui="novo"] .toolbar select { border-radius: 999px; }
 
 /* ---------- avisos, notas e alertas ---------- */
@@ -123,4 +125,4 @@ html[data-ui="novo"] .nd-hero-acoes .btn { border-radius: 999px; padding: 10px 1
 html[data-ui="novo"] .nd-hero-acoes .btn.primary:not(:last-child) { background: var(--card); color: var(--verde-700); border: 1px solid color-mix(in srgb, var(--verde-500) 45%, var(--line)); box-shadow: none; }
 
 /* ---------- abas do RH numa linha só em tela de notebook ---------- */
-@media (min-width: 981px) and (max-width: 1500px) { html[data-ui="novo"] .rh-aba { padding: 9px 12px; font-size: 13px; } }
+@media (min-width: 981px) and (max-width: 1700px) { html[data-ui="novo"] .rh-aba { padding: 9px 12px; font-size: 13px; } }

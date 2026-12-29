@@ -527,7 +527,8 @@ button.badge-toggle:disabled { cursor: default; opacity: .6; }
 .via-doc-detalhe[hidden] { display:none; }
 @media (max-width: 720px) {
   .via-doc-toggle { flex-wrap:wrap; }
-  .via-doc-chips { flex-basis:100%; }
+  .via-doc-titulo { flex:1; }
+  .via-doc-chips { flex-basis:100%; order:1; }
 }
 
 /* ---- Ordem do roteiro: lista de paradas ---- */

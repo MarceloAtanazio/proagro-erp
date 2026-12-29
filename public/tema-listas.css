@@ -233,16 +233,34 @@ html[data-ui="novo"] td.actions .btn-ic.exc:not(:hover) { color: var(--ink-2); b
 html[data-ui="novo"] .toolbar.nd-sem-filtro > #btn-clear { display: none; }
 @media (min-width: 981px) {
   html[data-ui="novo"] .content > .toolbar { padding: 10px 12px; gap: 8px; }
-  html[data-ui="novo"] .content > .toolbar input[type="search"] { min-width: 210px; }
+  html[data-ui="novo"] .content > .toolbar input[type="search"] { flex: 1 1 150px; min-width: 150px; max-width: 320px; }   /* cede espaço antes de empurrar um filtro para a linha de baixo */
   html[data-ui="novo"] .content > .toolbar select { min-width: 0; max-width: 230px; }
   html[data-ui="novo"] .content > .toolbar .date-range { padding: 7px 14px; }
   html[data-ui="novo"] .content > .toolbar .date-range input { padding: 2px 0; min-width: 0; }
-  html[data-ui="novo"] .nd-tabs button { padding: 8px 13px; gap: 7px; }
+  html[data-ui="novo"] .nd-tabs button { padding: 8px 11px; gap: 6px; }
 }
 @media (min-width: 981px) and (max-width: 1500px) {
   html[data-ui="novo"] .content > .toolbar input[type="search"] { min-width: 170px; flex: 1 1 170px; }
   html[data-ui="novo"] .content > .toolbar select { max-width: 185px; }
   html[data-ui="novo"] .content > .toolbar .date-range { gap: 4px; padding: 7px 12px; }
+}
+
+/* ---------- tela baixa: menos respiro no topo, para a lista começar mais alto ---------- */
+@media (min-width: 981px) and (max-height: 1000px) {
+  html[data-ui="novo"] .content { padding-top: 14px; }
+  html[data-ui="novo"] .nd-pagina-hero { margin-bottom: 14px; }
+  html[data-ui="novo"] .content > :is(.via-fila, .via-doc-bar) { margin-bottom: 8px; }
+  html[data-ui="novo"] .content > .nd-via-kpis { margin-bottom: 10px; }
+  html[data-ui="novo"] .content > .toolbar { margin-bottom: 10px; }
+}
+/* janela de notebook: o cabeçalho fica só com o título e os botões, como no celular */
+@media (min-width: 981px) and (max-height: 820px) {
+  html[data-ui="novo"] .content { padding-top: 10px; }
+  html[data-ui="novo"] .nd-pagina-hero { align-items: center; margin-bottom: 10px; }
+  html[data-ui="novo"] .nd-pagina-hero-txt > :not(.nd-hero-titulo) { display: none; }
+  html[data-ui="novo"] .nd-pagina-hero .nd-hero-titulo { margin: 0; font-size: 28px; }
+  html[data-ui="novo"] .nd-via-kpis .nd-via-k { padding-top: 11px; padding-bottom: 9px; }
+  html[data-ui="novo"] .nd-via-kpis .nd-via-hero { padding-top: 12px; padding-bottom: 11px; }
 }
 
 /* ---------- menu lateral: todos os itens à vista também em tela baixa ---------- */

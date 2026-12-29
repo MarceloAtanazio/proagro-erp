@@ -172,7 +172,7 @@ i.comp, .nd-pn-barras i.comp { background: var(--verde-500); }
   html[data-ui="novo"] .toolbar > .nd-via-abas { margin: 0; gap: 0; }
   html[data-ui="novo"] .toolbar > .nd-via-abas .nd-via-abas-dica { display: none; }
 }
-@media (min-width: 981px) and (max-width: 1500px) {
+@media (min-width: 981px) and (max-width: 1700px) {   /* cobre 1920 px com a escala do Windows em 125% (1536 px) */
   html[data-ui="novo"] .nd-via-kpis { grid-template-columns: minmax(215px, 1.45fr) 6fr; gap: 10px; }
   html[data-ui="novo"] .nd-via-grade { gap: 10px; }
   html[data-ui="novo"] .nd-via-ic { display: none; }
@@ -184,6 +184,8 @@ i.comp, .nd-pn-barras i.comp { background: var(--verde-500); }
   html[data-ui="novo"] .nd-via-hero { padding: 14px 16px; }
   html[data-ui="novo"] .nd-via-hero .nd-saldo-valor { font-size: 26px; }
   html[data-ui="novo"] .nd-via-hero .nd-chip.ok { display: none; }
+}
+@media (min-width: 981px) and (max-width: 1850px) {
   /* a lista cabe na janela: tier junto do cargo, nome e destinos com largura contida */
   html[data-ui="novo"] .tbl-via { font-size: 13px; }
   html[data-ui="novo"] .tbl-via :is(th, td):nth-child(2):not([colspan]) { display: none; }
@@ -212,7 +214,7 @@ html[data-ui="novo"] .tbl-via .via-ot { font-size: inherit; }
 html[data-ui="novo"] .tbl-via .via-ot::before { content: '· '; }
 html[data-ui="novo"] .tbl-via .via-prazo-sub { display: inline; white-space: nowrap; }
 html[data-ui="novo"] .tbl-via .via-prazo-sub::before { content: ' · '; }
-@media (min-width: 981px) and (max-width: 1500px) {   /* coluna estreita: quebra antes de "bloqueado", não no meio da frase */
+@media (min-width: 981px) and (max-width: 1850px) {   /* coluna estreita: quebra antes de "bloqueado", não no meio da frase */
   html[data-ui="novo"] .tbl-via .via-prazo-sub { display: block; }
   html[data-ui="novo"] .tbl-via .via-prazo-sub::before { content: none; }
 }

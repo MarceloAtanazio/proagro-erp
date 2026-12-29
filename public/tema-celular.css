@@ -73,6 +73,13 @@
   html[data-ui="novo"] .nd-via-hero { padding: 16px; }
   html[data-ui="novo"] .nd-via-hero .nd-saldo-valor { margin-top: 6px; }
   html[data-ui="novo"] .nd-via-hero .nd-via-medidor { margin: 10px 0 8px; }
+  /* com o saldo da carteira (administrador), ele é o primeiro cartão da mesma faixa */
+  html[data-ui="novo"] .nd-via-kpis:has(.nd-via-hero) { display: flex; margin: 0 -16px 4px; padding: 2px 16px 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  html[data-ui="novo"] .nd-via-kpis:has(.nd-via-hero) .nd-via-grade { display: contents; }
+  html[data-ui="novo"] .nd-via-kpis > .nd-via-hero { flex: 0 0 250px; scroll-snap-align: start; scroll-margin-left: 16px; padding: 13px 16px 12px; border-radius: 16px; }
+  html[data-ui="novo"] .nd-via-kpis > .nd-via-hero .nd-chip.ok { display: none; }
+  html[data-ui="novo"] .via-doc-chips { gap: 4px; }
+  html[data-ui="novo"] .via-doc-chips .badge { padding: 3px 7px; font-size: 11px; gap: 4px; }
 
   /* ---------- listas em cartões: base (duas colunas no tablet) ---------- */
   html[data-ui="novo"] .content > .table-wrap:has(> :is(.tbl-via, .tbl-fin)) { overflow: visible; padding: 0; }
