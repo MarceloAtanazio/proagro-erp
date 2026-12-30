@@ -271,11 +271,14 @@ html[data-ui="novo"] .toolbar.nd-sem-filtro > #btn-clear { display: none; }
   html[data-ui="novo"] .app.visible .sidebar .nav a, html[data-ui="novo"] .app.visible .sidebar:hover .nav a, html[data-ui="novo"] .app.visible .sidebar:focus-within .nav a, html[data-ui="novo"] .app.visible.nd-pin .sidebar .nav a { padding-top: 7px; padding-bottom: 7px; margin: 1px 0; }
   html[data-ui="novo"] .app.visible .sidebar :is(.nav-section, .nav-subsection) { margin-top: 6px; margin-bottom: 6px; }
   html[data-ui="novo"] .app.visible .sidebar .userbox { padding-top: 8px; padding-bottom: 8px; }
+  html[data-ui="novo"] .app.visible .sidebar:hover .nav-section, html[data-ui="novo"] .app.visible .sidebar:focus-within .nav-section, html[data-ui="novo"] .app.visible.nd-pin .sidebar .nav-section { margin-top: 12px; }   /* menu aberto */
 }
 @media (min-width: 981px) and (max-height: 780px) {
   html[data-ui="novo"] .app.visible .sidebar .nav a, html[data-ui="novo"] .app.visible .sidebar:hover .nav a, html[data-ui="novo"] .app.visible .sidebar:focus-within .nav a, html[data-ui="novo"] .app.visible.nd-pin .sidebar .nav a { padding-top: 5px; padding-bottom: 5px; margin: 0; }
   html[data-ui="novo"] .app.visible .sidebar .nav a svg { width: 18px; height: 18px; margin: 0 1px; }
   html[data-ui="novo"] .app.visible .sidebar :is(.nav-section, .nav-subsection) { margin-top: 3px; margin-bottom: 3px; }
+  html[data-ui="novo"] .app.visible .sidebar:hover .nav a, html[data-ui="novo"] .app.visible .sidebar:focus-within .nav a, html[data-ui="novo"] .app.visible.nd-pin .sidebar .nav a { padding-top: 4.5px; padding-bottom: 4.5px; line-height: 18px; }   /* menu aberto */
+  html[data-ui="novo"] .app.visible .sidebar:hover .nav-section, html[data-ui="novo"] .app.visible .sidebar:focus-within .nav-section, html[data-ui="novo"] .app.visible.nd-pin .sidebar .nav-section { margin-top: 7px; margin-bottom: 1px; }
 }
 @media (min-width: 981px) and (max-height: 690px) {
   html[data-ui="novo"] .app.visible .sidebar .brand { min-height: 56px; padding-top: 8px; padding-bottom: 4px; }

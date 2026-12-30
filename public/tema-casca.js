@@ -54,7 +54,7 @@
   const normal = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const clicar = id => { const b = document.getElementById(id); if (b) b.click(); };
   function fontes() {
-    const paginas = [...document.querySelectorAll('.nav a[data-hash]')].map(a => ({ tipo: 'Página', nome: a.textContent.trim(), icone: (a.querySelector('svg') || {}).outerHTML || '', acao: () => { location.hash = a.dataset.hash; } }));
+    const paginas = [...document.querySelectorAll('.nav a[data-hash]')].map(a => ({ tipo: 'Página', nome: (a.querySelector('span') || a).textContent.trim(), icone: (a.querySelector('svg') || {}).outerHTML || '', acao: () => { location.hash = a.dataset.hash; } }));
     const acoes = [
       { tipo: 'Ação', nome: 'Solicitar viagem (Viáticos)', icone: '✈', acao: () => { location.hash = 'viaticos'; setTimeout(() => clicar('btn-solicitar-viagem'), 700); } },
       { tipo: 'Ação', nome: 'Nova conta a pagar', icone: '＋', acao: () => { location.hash = 'pagar'; setTimeout(() => clicar('btn-new'), 700); } },

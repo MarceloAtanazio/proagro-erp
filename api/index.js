@@ -3854,25 +3854,31 @@ function rhSomaAnoISO(iso, nAnos) {
   return new Date(Date.UTC(a + nAnos, m - 1, d)).toISOString().slice(0, 10);
 }
 
+// Os períodos de um vínculo, da admissão até hoje (ou até o desligamento), sem gravar nada.
+function rhPeriodosAquisitivos(vinculo, hoje = hojeISO()) {
+  // O período em aquisição (ainda não completou o ano) entra também — é o que
+  // deixa a tela mostrar "em aquisição", em vez de a pessoa só aparecer no
+  // sistema no dia seguinte ao aniversário de casa.
+  const limite = vinculo.desligamento ? String(vinculo.desligamento).slice(0, 10) : hoje, out = [];
+  let inicio = String(vinculo.admissao).slice(0, 10);
+  for (let guarda = 0; guarda < 60 && inicio <= limite; guarda++) {   // 60 anos: trava contra laço infinito
+    const fim = rhSomaDiasISO(rhSomaAnoISO(inicio, 1), -1);
+    out.push({ periodo_inicio: inicio, periodo_fim: fim, limite_gozo: rhSomaAnoISO(fim, 1) });
+    inicio = rhSomaAnoISO(inicio, 1);
+  }
+  return out;
+}
+
 async function rhSincronizarFerias(vinculo) {
   const existentes = await query(
     'SELECT periodo_inicio FROM erp_rh_ferias_periodos WHERE vinculo_id=$1', [vinculo.id]);
   const jaTem = new Set(existentes.map(p => String(p.periodo_inicio).slice(0, 10)));
-  // O período em aquisição (ainda não completou o ano) entra também — é o que
-  // deixa a tela mostrar "em aquisição", em vez de a pessoa só aparecer no
-  // sistema no dia seguinte ao aniversário de casa.
-  const limite = vinculo.desligamento ? String(vinculo.desligamento).slice(0, 10) : hojeISO();
-  let inicio = String(vinculo.admissao).slice(0, 10);
-  for (let guarda = 0; guarda < 60 && inicio <= limite; guarda++) {   // 60 anos: trava contra laço infinito
-    if (!jaTem.has(inicio)) {
-      const fim = rhSomaDiasISO(rhSomaAnoISO(inicio, 1), -1);
-      const limiteGozo = rhSomaAnoISO(fim, 1);
-      await query(
-        `INSERT INTO erp_rh_ferias_periodos (vinculo_id, colaborador_id, periodo_inicio, periodo_fim, limite_gozo)
+  for (const p of rhPeriodosAquisitivos(vinculo)) {
+    if (jaTem.has(p.periodo_inicio)) continue;
+    await query(
+      `INSERT INTO erp_rh_ferias_periodos (vinculo_id, colaborador_id, periodo_inicio, periodo_fim, limite_gozo)
          VALUES ($1,$2,$3,$4,$5) ON CONFLICT (vinculo_id, periodo_inicio) DO NOTHING`,
-        [vinculo.id, vinculo.colaborador_id, inicio, fim, limiteGozo]);
-    }
-    inicio = rhSomaAnoISO(inicio, 1);
+      [vinculo.id, vinculo.colaborador_id, p.periodo_inicio, p.periodo_fim, p.limite_gozo]);
   }
 }
 
@@ -7345,22 +7351,7 @@ app.get('/api/viaticos/solicitacoes', requireAuth, requireViewAny(['viaticos']),
   // OT mudava de status só pelas próprias datas, e a OT de origem entrava em comprovação com a complementar ainda em viagem. Complementar em
   // aprovação ou cancelada não estica o prazo da família.
   const today = hojeISO();
-  await query(`${FAMILIA_CTE},
-    fim AS (SELECT f.raiz_id, MAX(m.data_fim) AS fim_fam FROM fam f JOIN erp_viaticos_solicitacoes m ON m.id = f.id
-             WHERE m.status NOT IN ('cancelada','em_approvals') GROUP BY f.raiz_id),
-    alvo AS (
-      SELECT s.id,
-             CASE
-               WHEN s.status = 'transferencia_agendada' AND $1 < s.data_inicio THEN 'transferencia_agendada'
-               WHEN $1 < s.data_inicio THEN 'liberado'
-               WHEN $1 > GREATEST(s.data_fim, COALESCE(fi.fim_fam, s.data_fim)) THEN 'aguardando_comprovacao'
-               ELSE 'em_viagem'
-             END AS novo,
-             (s.status = 'transferencia_agendada' AND $1 < s.data_inicio) AS manter_manual
-        FROM erp_viaticos_solicitacoes s
-        JOIN fam f ON f.id = s.id
-        LEFT JOIN fim fi ON fi.raiz_id = f.raiz_id
-       WHERE s.status IN ('liberado','em_viagem','aguardando_comprovacao','transferencia_agendada'))
+  await query(`${VIA_SITUACAO_CTE}
     UPDATE erp_viaticos_solicitacoes s
        SET status = a.novo,
            status_manual = CASE WHEN a.manter_manual THEN s.status_manual ELSE false END
@@ -7635,6 +7626,23 @@ const FAMILIA_CTE = `WITH RECURSIVE fam AS (
     SELECT id, id AS raiz_id FROM erp_viaticos_solicitacoes WHERE solicitacao_pai_id IS NULL
     UNION ALL
     SELECT s.id, f.raiz_id FROM erp_viaticos_solicitacoes s JOIN fam f ON s.solicitacao_pai_id = f.id)`;
+// Situação da viagem PELAS DATAS ($1 = hoje), em `alvo.novo`. A lista de Viáticos grava o resultado; a página Pendências só lê.
+const VIA_SITUACAO_CTE = `${FAMILIA_CTE},
+    fim AS (SELECT f.raiz_id, MAX(m.data_fim) AS fim_fam FROM fam f JOIN erp_viaticos_solicitacoes m ON m.id = f.id
+             WHERE m.status NOT IN ('cancelada','em_approvals') GROUP BY f.raiz_id),
+    alvo AS (
+      SELECT s.id,
+             CASE
+               WHEN s.status = 'transferencia_agendada' AND $1 < s.data_inicio THEN 'transferencia_agendada'
+               WHEN $1 < s.data_inicio THEN 'liberado'
+               WHEN $1 > GREATEST(s.data_fim, COALESCE(fi.fim_fam, s.data_fim)) THEN 'aguardando_comprovacao'
+               ELSE 'em_viagem'
+             END AS novo,
+             (s.status = 'transferencia_agendada' AND $1 < s.data_inicio) AS manter_manual
+        FROM erp_viaticos_solicitacoes s
+        JOIN fam f ON f.id = s.id
+        LEFT JOIN fim fi ON fi.raiz_id = f.raiz_id
+       WHERE s.status IN ('liberado','em_viagem','aguardando_comprovacao','transferencia_agendada'))`;
 async function raizFamilia(id) {
   const i = Number(id);
   if (!Number.isInteger(i)) return id;
@@ -9709,6 +9717,122 @@ app.post('/api/suprimentos/requisicoes/:id/excluir', requireAuth, SUP_EDIT, h(as
   for (const o of orcs) await query("DELETE FROM erp_attachments WHERE entity_type='rc_orcamento' AND entity_id=$1", [o.id]);
   await query('DELETE FROM erp_compra_requisicoes WHERE id=$1', [r.id]);
   res.json({ ok: true, resumo: `RC ${r.id} "${r.titulo}" de ${r.solicitante_nome}, status ${r.status}, ${orcs.length} orçamento(s)` });
+}));
+
+// ============================================================
+// PENDÊNCIAS — o que espera uma ação, num lugar só
+//
+// Só leitura. As listas de Viáticos, Férias e Contratos acertam dados ao abrir (situação da viagem, períodos, parcelas); aqui nada é gravado: a situação e os
+// períodos saem das mesmas regras, calculados na hora. O endereço fica fora de /api/viaticos e de /api/rh porque aquelas rotas aplicam movimentações.
+// Cada área só é consultada para quem pode vê-la, e por conta própria: se uma falhar, as outras aparecem e a tela diz qual faltou (`falhas`).
+// Prazos, textos e grupos estão em src/pendencias.js.
+// ============================================================
+const pendencias = require('../src/pendencias');
+
+async function pendViaticos(user, hoje) {
+  const escopo = await viaticosEscopo(user);   // nulo = vê todos (administra Viáticos); senão, só o que é da própria pessoa
+  const [viagens, pessoas, km] = await Promise.all([
+    query(`${VIA_SITUACAO_CTE}
+      SELECT s.id, s.data_inicio, s.data_fim, s.destino, s.destinos, s.valor_solicitado, s.previsao_por_categoria, c.name AS nome, fi.fim_fam,
+             COALESCE(a.novo, s.status) AS situacao, (f.raiz_id = s.id) AS origem, (s.comprovacao_liberada_em IS NOT NULL) AS liberada,
+             TO_CHAR(s.created_at::timestamptz AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS pedido_em,
+             (SELECT SUM(m.valor_liberado) FROM fam x JOIN erp_viaticos_solicitacoes m ON m.id = x.id WHERE x.raiz_id = f.raiz_id AND m.status <> 'cancelada') AS valor_liberado
+        FROM erp_viaticos_solicitacoes s
+        JOIN erp_colaboradores c ON c.id = s.colaborador_id
+        JOIN fam f ON f.id = s.id
+        LEFT JOIN fim fi ON fi.raiz_id = f.raiz_id
+        LEFT JOIN alvo a ON a.id = s.id
+       WHERE ${escopo ? "a.novo IN ('em_viagem', 'aguardando_comprovacao') AND s.colaborador_id = ANY($2)" : "(s.status = 'em_approvals' OR a.novo = 'aguardando_comprovacao')"}
+       ORDER BY s.data_inicio, s.id`, escopo ? [hoje, escopo] : [hoje]),
+    query(`SELECT c.name AS nome, c.cnh_validade, c.veiculo_crlv_validade AS crlv_validade, c.veiculo_seguro_validade AS seguro_validade, c.veiculo_possui_seguro AS possui_seguro,
+             c.dispensa_cnh_veiculo AS dispensado
+        FROM erp_colaboradores c WHERE c.ativo = true${escopo ? ' AND c.id = ANY($1)' : ''} ORDER BY c.name`, escopo ? [escopo] : []),
+    // Para quem administra, o que chegou para aprovar; para quem viaja, o que falta enviar (o rejeitado sai quando há outro mais novo, já enviado ou aprovado)
+    escopo ? query(`SELECT s.id, s.destino, s.destinos, x.voltou FROM erp_viaticos_solicitacoes s
+        JOIN (SELECT k.solicitacao_id, BOOL_OR(k.status = 'rejeitado') AS voltou FROM erp_viaticos_km k
+               WHERE k.status = 'rascunho' OR (k.status = 'rejeitado' AND NOT EXISTS
+                 (SELECT 1 FROM erp_viaticos_km n WHERE n.solicitacao_id = k.solicitacao_id AND n.id > k.id AND n.status IN ('enviado', 'aprovado')))
+               GROUP BY k.solicitacao_id) x ON x.solicitacao_id = s.id
+       WHERE s.colaborador_id = ANY($1) AND s.status <> 'cancelada' ORDER BY s.data_inicio, s.id`, [escopo])
+      : query("SELECT COUNT(*)::int AS n, COALESCE(SUM(valor_reembolso), 0) AS valor FROM erp_viaticos_km WHERE status = 'enviado'")
+  ]);
+  // A comprovação é uma por família de OTs, na OT de origem. Quem viaja também recebe a viagem em curso, para o lembrete dos últimos dias.
+  const comprovar = viagens.filter(v => v.origem && v.situacao !== 'em_approvals').map(v => {
+    const fim = diaISO(v.fim_fam || v.data_fim);
+    return { ...v, data_fim: fim, prazo: somaDiasUteis(fim, PRAZO_COMPROVACAO_DIAS_UTEIS) };
+  });
+  if (escopo) return { viajante: { comprovar, pessoas, km_enviar: km } };
+  const pagoEm = kmVencimentoReembolso(hoje);
+  return { viaticos: { comprovar, pessoas, aprovar: viagens.filter(v => v.situacao === 'em_approvals'), km_aprovar: { ...km[0], pago_em: pagoEm, pago_se_atrasar: kmVencimentoReembolso(pagoEm) } } };
+}
+
+async function pendFinanceiro(hoje) {
+  const temAnexo = kind => `(EXISTS (SELECT 1 FROM erp_attachments a WHERE a.entity_type = 'payable' AND a.entity_id = p.id AND a.kind = '${kind}')
+      OR EXISTS (SELECT 1 FROM erp_payable_aprovacoes l JOIN erp_attachments a ON a.id = l.attachment_id WHERE l.payable_id = p.id AND a.kind = '${kind}'))`;
+  const [abertos, semComprovante] = await Promise.all([
+    query(`SELECT p.amount AS valor, p.due_date AS vence, (p.enviado_tesouraria_em IS NOT NULL) AS enviado, ${temAnexo('aprovacao')} AS aprovado
+        FROM erp_payables p WHERE p.status = 'pendente' AND p.due_date <= $1 ORDER BY p.due_date, p.id`, [isoMaisDias(pendencias.JANELA_DIAS, hoje)]),
+    query(`SELECT COUNT(*)::int AS n, COALESCE(SUM(p.amount), 0) AS valor
+        FROM erp_payables p WHERE p.status = 'pago' AND p.payment_date >= $1 AND NOT ${temAnexo('comprovante')}`, [isoMaisDias(-pendencias.ACUMULO_DIAS, hoje)])
+  ]);
+  return { financeiro: { abertos, sem_comprovante: semComprovante[0] } };
+}
+
+async function pendPessoas(hoje) {
+  const [gente, admissoes, periodos, gozos] = await Promise.all([
+    // as mesmas pessoas da lista de Recursos Humanos: não arquivadas, sem os candidatos em admissão
+    query(`SELECT c.id, c.name AS nome, c.ativo, c.sexo, c.banco_numero, c.agencia, c.conta, c.nao_possui_cnh,
+             v.id AS vinculo_id, v.admissao, v.desligamento, v.experiencia_fim, v.prorrogacao_fim,
+             (SELECT COALESCE(json_agg(DISTINCT a.doc_tipo), '[]'::json) FROM erp_attachments a
+               WHERE a.entity_type = 'rh_doc' AND a.entity_id = c.id AND a.doc_tipo IS NOT NULL) AS tipos
+        FROM erp_colaboradores c ${RH_SQL_VINCULO_ATUAL}
+       WHERE c.arquivado_em IS NULL AND (c.ativo = true OR v.id IS NOT NULL) ORDER BY c.name`),
+    query(`SELECT a.id, a.etapa, a.admissao_prevista AS prevista, c.name AS nome
+        FROM erp_rh_admissoes a JOIN erp_colaboradores c ON c.id = a.colaborador_id
+       WHERE a.situacao = 'andamento' ORDER BY a.admissao_prevista NULLS LAST, a.created_at`),
+    query('SELECT * FROM erp_rh_ferias_periodos ORDER BY periodo_inicio'),
+    query('SELECT * FROM erp_rh_ferias_gozos ORDER BY inicio, id')
+  ]);
+  const vinculos = gente.filter(p => p.ativo && p.vinculo_id && !p.desligamento);
+  const ferias = vinculos.flatMap(p => {
+    const gravados = periodos.filter(x => x.vinculo_id === p.vinculo_id), tem = new Set(gravados.map(x => diaISO(x.periodo_inicio)));
+    const novos = rhPeriodosAquisitivos(p, hoje).filter(x => !tem.has(x.periodo_inicio)).map(x => ({ ...x, dias_direito: 30 }));   // 30 = o padrão da tabela
+    return gravados.concat(novos).map(x => ({ ...x, nome: p.nome, gozos: gozos.filter(g => x.id && g.periodo_id === x.id) }));
+  });
+  const dossies = gente.map(p => ({ id: p.id, nome: p.nome,
+    faltam: rhChecklist(p, (Array.isArray(p.tipos) ? p.tipos : []).map(t => ({ doc_tipo: t }))).filter(x => !x.ok && !x.brando).map(x => x.nome) })).filter(p => p.faltam.length);
+  return { pessoas: { vinculos, ferias, dossies, admissoes: admissoes.map(a => ({ ...a, etapa: (RH_ETAPAS.find(e => e.cod === a.etapa) || { nome: a.etapa }).nome })) } };
+}
+
+async function pendSuprimentos() {
+  const [compras, itens, semTermo] = await Promise.all([
+    query(`SELECT r.id, r.titulo, r.status AS situacao, r.urgencia,
+             (SELECT COUNT(*)::int FROM erp_compra_req_orcamentos o WHERE o.requisicao_id = r.id) AS orcamentos,
+             (SELECT o.valor_total FROM erp_compra_req_orcamentos o WHERE o.id = r.orcamento_escolhido_id) AS valor
+        FROM erp_compra_requisicoes r WHERE r.status IN ('em_cotacao', 'em_aprovacao', 'aprovada') ORDER BY r.data_solicitacao, r.id`),
+    query(`${SUP_ESTOQUE_SELECT} WHERE i.ativo = true ORDER BY i.nome`),
+    query(`SELECT COUNT(*)::int AS n, COUNT(DISTINCT m.colaborador_id)::int AS pessoas, MIN(m.data) AS mais_antigo
+        FROM erp_estoque_movimentos m JOIN erp_estoque_itens i ON i.id = m.item_id
+       WHERE m.origem = 'envio' AND m.status IS DISTINCT FROM 'devolvido' AND m.finalidade IS DISTINCT FROM 'brinde' AND (i.tipo = 'equipamento' OR i.exige_termo = true)
+         AND NOT EXISTS (SELECT 1 FROM erp_attachments a WHERE (a.entity_type = 'envio_termo' AND a.entity_id = m.id) OR (a.entity_type = 'termo_lote' AND a.entity_id = m.termo_id))`)
+  ]);
+  return { suprimentos: { compras, abaixo_do_minimo: itens.filter(itemAbaixoMinimo).map(i => i.nome), sem_termo: semTermo[0] } };
+}
+
+async function pendContratos(hoje) {
+  const contratos = await query("SELECT titulo, data_fim AS fim, renovacao_automatica AS renova FROM erp_contratos WHERE status = 'ativo' AND data_fim <= $1 ORDER BY data_fim, titulo",
+    [isoMaisDias(pendencias.AVISO_CONTRATO_DIAS, hoje)]);
+  return { contratos: { contratos } };
+}
+
+app.get('/api/pendencias', requireAuth, h(async (req, res) => {
+  const u = req.user, hoje = hojeISO(), dados = { hoje }, falhas = [];
+  const areas = [['viaticos', 'viaticos', () => pendViaticos(u, hoje)], ['financeiro', 'pagar', () => pendFinanceiro(hoje)], ['pessoas', 'rh', () => pendPessoas(hoje)],
+    ['suprimentos', 'suprimentos', pendSuprimentos], ['contratos', 'contratos', () => pendContratos(hoje)]];
+  // cada área é montada sozinha antes de entrar na lista: um registro fora do padrão derruba só a área dele
+  await Promise.all(areas.filter(([, pagina]) => canView(u, pagina)).map(([area, , busca]) => busca().then(d => { pendencias.montar({ hoje, ...d }); Object.assign(dados, d); })
+    .catch(e => { console.error('[pendencias] ' + area, e); falhas.push(area); })));
+  res.json({ ...pendencias.montar(dados), falhas });
 }));
 
 // ------------------------------------------------------------

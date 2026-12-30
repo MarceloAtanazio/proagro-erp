@@ -333,6 +333,7 @@ function openForcedPasswordChange() {
 
 // ------------------ Navegação ------------------
 const ICONS = {
+  pend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 13l2.5-8h11L20 13v6a1 1 0 01-1 1H5a1 1 0 01-1-1z"/><path d="M4 13h5l1.2 2.5h3.6L15 13h5"/></svg>',
   dash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
   out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7 7 7-7"/></svg>',
   in: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7-7-7 7"/></svg>',
@@ -359,6 +360,8 @@ const ICONS = {
 // clique extra, só deixou de haver rolagem.
 const PAGES = [
   { hash: 'dashboard', title: 'Dashboard', icon: 'dash' },
+  // Sem permissão própria: abre para quem vê alguma destas áreas, e cada pessoa recebe só o que já pode ver (pendencias.js)
+  { hash: 'pendencias', title: 'Pendências', icon: 'pend', de: ['viaticos', 'pagar', 'rh', 'suprimentos', 'contratos'] },
   { hash: 'pagar', title: 'Contas a Pagar', icon: 'out', section: 'Financeiro' },
   { hash: 'receber', title: 'Contas a Receber', icon: 'in' },
   { hash: 'fluxo', title: 'Fluxo de Caixa', icon: 'flow' },
@@ -400,13 +403,14 @@ const SECAO_DA_PAGINA = (() => {
 })();
 const secaoDaPagina = hash => SECAO_DA_PAGINA[hash] || null;
 
+const podeVerPagina = p => (p.super ? !!USER.is_super : p.de ? p.de.some(canViewPage) : canViewPage(p.hash));
+
 function buildNav() {
   const nav = $('#nav'); nav.innerHTML = '';
   let curSection = null, emittedSection = null, emittedSub = null;
   PAGES.forEach(p => {
     if (p.section) curSection = p.section;
-    const visible = p.super ? !!USER.is_super : canViewPage(p.hash);
-    if (!visible) return;
+    if (!podeVerPagina(p)) return;
     if (curSection && curSection !== emittedSection) {
       nav.appendChild(el('div', 'nav-section', curSection));
       emittedSection = curSection; emittedSub = null;
@@ -420,12 +424,12 @@ function buildNav() {
     a.title = p.title; // tooltip — essencial com o menu recolhido (só ícones)
     nav.appendChild(a);
   });
+  if (window.ProagroPendencias) ProagroPendencias.menu();   // contador ao lado de "Pendências"
 }
 
 function firstAllowedHash() {
   for (const p of PAGES) {
-    const ok = p.super ? !!USER.is_super : canViewPage(p.hash);
-    if (ok) return p.hash;
+    if (!p.de && podeVerPagina(p)) return p.hash;   // a primeira tela de cada pessoa continua a de sempre
   }
   return null;
 }
@@ -433,6 +437,13 @@ function firstAllowedHash() {
 window.addEventListener('hashchange', () => { if (USER) route(); });
 // Tema claro/escuro ou visual novo trocado: redesenha a tela para os gráficos pegarem as cores novas
 window.addEventListener('proagro:tema', () => { if (USER) route(); });
+
+// Vai para uma página e, quando ela terminar de aparecer, faz algo nela (abrir a viagem, a ficha…).
+let AO_DESENHAR = null;
+function irPara(hash, faz) {
+  AO_DESENHAR = faz ? { hash, faz } : null;
+  if (location.hash === '#' + hash) route(); else location.hash = hash;
+}
 
 function route() {
   destroyCharts();
@@ -449,7 +460,8 @@ function route() {
   }
 
   const page = PAGES.find(p => p.hash === hash);
-  const allowed = page && (page.super ? !!USER.is_super : canViewPage(page.hash));
+  const allowed = page && podeVerPagina(page);
+  const depois = AO_DESENHAR; AO_DESENHAR = null;
 
   if (!page || !allowed) {
     const fb = firstAllowedHash();
@@ -463,7 +475,7 @@ function route() {
   }
 
   CURRENT_PAGE = page.hash;
-  READONLY = page.super ? false : !canEditPage(page.hash);
+  READONLY = page.super || page.de ? false : !canEditPage(page.hash);
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.hash === page.hash));
   $('#page-title').textContent = page.title;
   // A migalha era fixa em "Financeiro" no HTML, então toda página dizia
@@ -473,7 +485,7 @@ function route() {
   const crumb = $('#page-crumb');
   if (crumb) crumb.textContent = secaoDaPagina(page.hash) || '';
   const renderers = {
-    dashboard: renderDashboard, pagar: renderPagar, receber: renderReceber, fluxo: renderFluxo,
+    dashboard: renderDashboard, pendencias: () => ProagroPendencias.pagina(), pagar: renderPagar, receber: renderReceber, fluxo: renderFluxo,
     fornecedores: renderFornecedores, conciliacao: renderConciliacao, orcamento: renderOrcamento,
     orcadoreal: renderOrcadoReal, relatorios: renderRelatorios, viaticos: renderViaticos,
     suprimentos: renderSuprimentos, contratos: renderContratos, rh: renderRH,
@@ -481,8 +493,11 @@ function route() {
   };
   $('#content').innerHTML = '<div class="empty">Carregando…</div>';
   renderers[page.hash]()
-    .then(() => { if (READONLY) { injectReadonlyBanner(); bloquearEscritaSomenteLeitura(page.hash); } if (window.ProagroNovo && ProagroNovo.pagina) ProagroNovo.pagina(page.hash); })
-    .catch(err => { $('#content').innerHTML = `<div class="empty">${esc(err.message)}</div>`; });
+    .then(() => { if (READONLY) { injectReadonlyBanner(); bloquearEscritaSomenteLeitura(page.hash); } if (window.ProagroNovo && ProagroNovo.pagina) ProagroNovo.pagina(page.hash);
+      if (depois && depois.hash === page.hash && CURRENT_PAGE === page.hash) Promise.resolve().then(depois.faz).catch(e => toast(e.message)); })
+    .catch(err => { $('#content').innerHTML = `<div class="empty">${esc(err.message)}</div>`; })
+    // tela que terminou tarde, com a pessoa já de volta em Pendências: devolve a lista
+    .finally(() => { if (page.hash !== 'pendencias' && CURRENT_PAGE === 'pendencias') ProagroPendencias.redesenhar(); });
 }
 
 // Botões que gravam dados nas páginas do Financeiro, por página. Viáticos, Suprimentos e Recursos Humanos já
@@ -800,7 +815,8 @@ async function renderPagar() {
         <option value="aenviar" ${saved.status === 'aenviar' ? 'selected' : ''}>A enviar à tesouraria</option>
         <option value="enviado" ${saved.status === 'enviado' ? 'selected' : ''}>Enviados à tesouraria</option>
         <option value="vencido" ${saved.status === 'vencido' ? 'selected' : ''}>Vencidos</option>
-        <option value="pago" ${saved.status === 'pago' ? 'selected' : ''}>Pagos</option></select>
+        <option value="pago" ${saved.status === 'pago' ? 'selected' : ''}>Pagos</option>
+        <option value="semcomp" ${saved.status === 'semcomp' ? 'selected' : ''}>Pagos sem comprovante (30 dias)</option></select>
       <select id="f-cat"><option value="">Todas as categorias</option>${CAT_DESPESA.map(x => `<option ${saved.cat === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <select id="f-cc"><option value="">Todos os centros de custo</option>${CENTROS.map(x => `<option ${saved.cc === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <div class="date-range">
@@ -830,6 +846,7 @@ async function renderPagar() {
       if (fs === 'enviado' && !(r.status === 'pendente' && r.enviado_tesouraria_em)) return false;
       if (fs === 'aenviar' && !(r.status === 'pendente' && !r.enviado_tesouraria_em)) return false;
       if (fs === 'pendsel' && !(r.status === 'pendente' && !r.enviado_tesouraria_em && !late)) return false;   // exatamente o selo "Pendente" da linha
+      if (fs === 'semcomp' && !(r.status === 'pago' && !r.comprovante_count && r.payment_date >= isoMaisDiasLocal(-30))) return false;
       if (fs === 'vencido' && !late) return false;
       if (fc && r.category !== fc) return false;
       if (fcc && (r.cost_center || '') !== fcc) return false;
@@ -1161,8 +1178,8 @@ function pagarFiltrosTexto(idioma, semStatus) {
   const es = idioma === 'es', p = [];
   const v = id => ($('#' + id) ? $('#' + id).value : '');
   if (v('q')) p.push((es ? 'Búsqueda: "' : 'Busca: "') + v('q') + '"');
-  if (v('f-status') && !semStatus) p.push((es ? 'Estatus: ' : 'Status: ') + (es ? { pendente: 'Por pagar', pendsel: 'Pendientes', aenviar: 'Por enviar a Tesorería', enviado: 'Enviados a Tesorería', vencido: 'Vencidos', pago: 'Pagados' }
-    : { pendente: 'Em aberto', pendsel: 'Pendentes', aenviar: 'A enviar à tesouraria', enviado: 'Enviados à tesouraria', vencido: 'Vencidos', pago: 'Pagos' })[v('f-status')]);
+  if (v('f-status') && !semStatus) p.push((es ? 'Estatus: ' : 'Status: ') + (es ? { pendente: 'Por pagar', pendsel: 'Pendientes', aenviar: 'Por enviar a Tesorería', enviado: 'Enviados a Tesorería', vencido: 'Vencidos', pago: 'Pagados', semcomp: 'Pagados sin comprobante (30 días)' }
+    : { pendente: 'Em aberto', pendsel: 'Pendentes', aenviar: 'A enviar à tesouraria', enviado: 'Enviados à tesouraria', vencido: 'Vencidos', pago: 'Pagos', semcomp: 'Pagos sem comprovante (30 dias)' })[v('f-status')]);
   if (v('f-cat')) p.push((es ? 'Categoría: ' : 'Categoria: ') + v('f-cat'));
   if (v('f-cc')) p.push((es ? 'Centro de costo: ' : 'Centro de custo: ') + v('f-cc'));
   if (v('f-de') || v('f-ate')) p.push(`${es ? 'Periodo' : 'Período'}: ${v('f-de') ? brDate(v('f-de')) : '—'} ${es ? 'a' : 'a'} ${v('f-ate') ? brDate(v('f-ate')) : '—'}`);

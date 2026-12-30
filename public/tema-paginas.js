@@ -15,6 +15,7 @@
   const conteudo = () => document.getElementById('content');
 
   const DESCRICAO = {
+    pendencias: 'O que espera uma ação, do mais urgente ao que pode esperar. Cada linha some sozinha quando é resolvida.',
     pagar: 'Títulos a pagar, baixas, aprovações e o pacote da tesouraria.',
     receber: 'Títulos a receber, recebimentos e conciliação com o extrato.',
     fluxo: 'Entradas e saídas do caixa, realizadas e projetadas.',
