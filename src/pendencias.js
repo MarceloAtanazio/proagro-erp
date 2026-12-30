@@ -296,7 +296,7 @@ function linhasDeSuprimentos(d, hoje) {
   if (baixo.length) poe({ id: 'sup-minimo', grupo: 'depois', titulo: plural(baixo.length, 'item abaixo do estoque mínimo', 'itens abaixo do estoque mínimo'), detalhe: `${nomes(baixo)}.`, botao: 'Ver estoque', abrir: { tela: 'estoque' } });
   const t = d.sem_termo;
   if (t && t.n) poe({ id: 'sup-termo', grupo: 'acumulo', titulo: plural(t.n, 'item com a equipe sem termo assinado', 'itens com a equipe sem termo assinado'),
-    detalhe: `Com ${plural(t.pessoas, 'pessoa', 'pessoas')}. ${t.n === 1 ? 'Foi enviado' : 'O mais antigo foi enviado'} há ${plural(dif(t.mais_antigo, hoje), 'dia', 'dias')}.`, botao: 'Ver envios', abrir: { tela: 'envios' } });
+    detalhe: `Com ${plural(t.pessoas, 'pessoa', 'pessoas')}. ${t.n === 1 ? 'Foi enviado' : 'O mais antigo foi enviado'} há ${plural(dif(t.mais_antigo, hoje), 'dia', 'dias')}.`, botao: 'Ver envios', abrir: { tela: 'envios', situacao: 'termo' } });
   return out;
 }
 

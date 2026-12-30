@@ -4797,31 +4797,47 @@ const supFone = v => {
 const supMascararFone = id => { const el = $('#' + id); if (el) el.oninput = () => { el.value = rhMascaraTelefone(el.value); }; };
 const supLinhaTxt = m => m.linha_telefonica ? `Linha ${esc(supFone(m.linha_telefonica))}${m.operadora ? ' · ' + esc(m.operadora) : ''}` : '';
 
+// Quem pede termo assinado e quem ainda não tem: a mesma regra no selo "Pendente", no filtro e na página Pendências.
+const supPedeTermo = m => m.finalidade !== 'brinde' && (m.item_tipo === 'equipamento' || !!m.item_exige_termo);
+const supTermoPendente = m => supPedeTermo(m) && m.status !== 'devolvido' && !m.termos;
+// Chamado pela janela de anexos: com o termo assinado anexado (ou excluído), a lista aberta se atualiza na hora.
+let supSincronizarTermo = async () => {};
+
 async function supRenderEnvios(panel) {
-  const [itens, colaboradores, movs] = await Promise.all([
+  const FKEY = 'filters-envios', saved = loadFilters(FKEY);
+  const buscarEnvios = () => api('/api/suprimentos/movimentos?origem=envio');
+  const [itens, colaboradores, envios] = await Promise.all([
     api('/api/suprimentos/itens'),
     api('/api/suprimentos/colaboradores'),
-    api('/api/suprimentos/movimentos?origem=envio')
+    buscarEnvios()
   ]);
+  let movs = envios;
   const edit = !READONLY;
   const ST = { enviado: ['warn', 'Enviado'], entregue: ['pend', 'Entregue'], devolvido: ['ok', 'Devolvido'] };
   panel.innerHTML = `
     <div class="toolbar">
-      <input type="search" id="en-q" placeholder="Buscar colaborador, item, nº de série, patrimônio, rastreio…">
-      <select id="en-fstatus"><option value="">Todas as situações</option><option value="enviado">Enviado</option><option value="entregue">Entregue</option><option value="devolvido">Devolvido</option><option value="brinde">Brinde</option></select>
-      <select id="en-fcolab" title="Filtrar pelo colaborador"><option value="">Todos os colaboradores</option>${colaboradores.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      <input type="search" id="en-q" placeholder="Buscar colaborador, item, nº de série, patrimônio, rastreio…" value="${esc(saved.q || '')}">
+      <select id="en-fstatus">${[['', 'Todas as situações'], ['enviado', 'Enviado'], ['entregue', 'Entregue'], ['devolvido', 'Devolvido'], ['brinde', 'Brinde'], ['termo', 'Termo pendente']]
+        .map(([v, t]) => `<option value="${v}" ${saved.status === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select id="en-fcolab" title="Filtrar pelo colaborador"><option value="">Todos os colaboradores</option>${colaboradores.map(c => `<option value="${c.id}" ${saved.colab === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <button class="btn" id="en-limpar">Limpar filtros</button>
       <div class="spacer"></div>${edit ? '<button class="btn btn-termo" id="en-termo-lote" disabled>📄 Gerar termo único</button><button class="btn primary" id="sup-new-envio">+ Registrar envio</button>' : ''}
     </div>
     <div class="table-wrap"><table id="en-tbl"></table></div>`;
   const draw = () => {
     const fs = $('#en-fstatus').value, fc = $('#en-fcolab').value, q = $('#en-q').value.toLowerCase().trim();
-    const rows = movs.filter(m => (!fs || (fs === 'brinde' ? m.finalidade === 'brinde' : m.status === fs && m.finalidade !== 'brinde')) && (!fc || String(m.colaborador_id) === fc) && (!q ||
+    const base = movs.filter(m => (!fc || String(m.colaborador_id) === fc) && (!q ||
       [m.item_nome, m.colaborador_name, m.unidade_serie, m.unidade_patrimonio, m.codigo_rastreio, m.forma_envio].join(' ').toLowerCase().includes(q)));
+    const rows = base.filter(m => !fs || (fs === 'termo' ? supTermoPendente(m) : fs === 'brinde' ? m.finalidade === 'brinde' : m.status === fs && m.finalidade !== 'brinde'));
+    const semTermo = base.filter(supTermoPendente).length;
+    $('#en-fstatus').querySelector('[value="termo"]').textContent = 'Termo pendente' + (semTermo ? ` (${semTermo})` : '');
+    $('#en-limpar').style.display = fs || fc || q ? '' : 'none';
+    saveFilters(FKEY, { q: $('#en-q').value, status: fs, colab: fc });
     $('#en-tbl').innerHTML = `
       <thead><tr>${edit ? '<th style="width:28px"><input type="checkbox" id="en-sel-todos" title="Marcar todos os equipamentos visíveis" aria-label="Marcar todos os equipamentos visíveis"></th>' : ''}<th>Data</th><th>Item</th><th class="num">Qtd</th><th>Colaborador</th><th>Envio</th><th>Situação</th><th>Termo</th><th class="actions">Ações</th></tr></thead>
       <tbody>${rows.map(m => {
         const brinde = m.finalidade === 'brinde';
-        const equip = m.item_tipo === 'equipamento', comTermo = !brinde && (equip || !!m.item_exige_termo), st = brinde ? ['ok', '🎁 Brinde'] : (ST[m.status] || ['off', m.status]);
+        const equip = m.item_tipo === 'equipamento', comTermo = supPedeTermo(m), st = brinde ? ['ok', '🎁 Brinde'] : (ST[m.status] || ['off', m.status]);
         const ident = [m.unidade_serie ? 'Série ' + esc(m.unidade_serie) : '', m.unidade_patrimonio ? 'Pat. ' + esc(m.unidade_patrimonio) : ''].filter(Boolean).join(' · ');
         const semUnidade = equip && !m.unidade_id;
         const envio = [m.forma_envio ? esc(m.forma_envio) : '', m.codigo_rastreio ? '<span class="mono">' + esc(m.codigo_rastreio) + '</span>' : ''].filter(Boolean).join('<br>');
@@ -4844,7 +4860,7 @@ async function supRenderEnvios(panel) {
             ${edit && equip && m.status !== 'devolvido' ? `<button class="btn-ic" data-devolver="${m.id}" title="Registrar a devolução do equipamento" aria-label="Registrar devolução">↺</button>` : (edit ? '<span class="sup-ic-vazio"></span>' : '')}
             ${edit ? `<button class="btn-ic" data-edit-env="${m.id}" title="Editar o envio" aria-label="Editar">✎</button><button class="btn-ic exc" data-del-env="${m.id}" title="Excluir o envio (o item volta ao estoque)" aria-label="Excluir">🗑</button>` : ''}</td>
         </tr>`;
-      }).join('') || `<tr><td colspan="${edit ? 9 : 8}"><div class="empty">Nenhum envio encontrado.</div></td></tr>`}</tbody>`;
+      }).join('') || `<tr><td colspan="${edit ? 9 : 8}"><div class="empty">${fs === 'termo' ? 'Nenhum termo pendente.' : 'Nenhum envio encontrado.'}</div></td></tr>`}</tbody>`;
     const T = $('#en-tbl'), achar = id => movs.find(m => m.id == id);
     const atualizaSel = () => { const bt = $('#en-termo-lote'); if (!bt) return; const n = SUP_TERMO_SEL.size; bt.disabled = n === 0; bt.textContent = n ? `📄 Gerar termo único (${n})` : '📄 Gerar termo único'; bt.classList.toggle('pronto', n > 0); bt.title = n ? 'Reúne os itens marcados em um só termo' : 'Marque, na primeira coluna, os itens do mesmo colaborador (equipamentos, EPI e uniformes)'; };
     T.querySelectorAll('[data-ensel]').forEach(cb => cb.onchange = () => { const id = Number(cb.dataset.ensel); if (cb.checked) SUP_TERMO_SEL.add(id); else SUP_TERMO_SEL.delete(id); atualizaSel(); });
@@ -4852,7 +4868,7 @@ async function supRenderEnvios(panel) {
     atualizaSel();
     const cabSel = $('#en-sel-todos');
     if (cabSel) {
-      const vis = rows.filter(x => (x.item_tipo === 'equipamento' || x.item_exige_termo) && x.finalidade !== 'brinde' && x.status !== 'devolvido' && !x.termo_id);
+      const vis = rows.filter(x => supPedeTermo(x) && x.status !== 'devolvido' && !x.termo_id);
       cabSel.disabled = !vis.length; cabSel.checked = vis.length > 0 && vis.every(x => SUP_TERMO_SEL.has(x.id));
       cabSel.onchange = () => { vis.forEach(x => { if (cabSel.checked) SUP_TERMO_SEL.add(x.id); else SUP_TERMO_SEL.delete(x.id); }); draw(); };
     }
@@ -4888,6 +4904,12 @@ async function supRenderEnvios(panel) {
   $('#en-fstatus').oninput = draw;
   $('#en-fcolab').oninput = () => { SUP_TERMO_SEL.clear(); draw(); };
   $('#en-q').oninput = draw;
+  $('#en-limpar').onclick = () => { ['en-q', 'en-fstatus', 'en-fcolab'].forEach(i => { $('#' + i).value = ''; }); SUP_TERMO_SEL.clear(); draw(); };
+  supSincronizarTermo = async (type, id, n) => {
+    const m = movs.find(x => (type === 'termo_lote' ? x.termo_id : x.id) === id);
+    if (!$('#en-tbl') || !m || m.termos === n) return;
+    movs = await buscarEnvios(); if ($('#en-tbl')) draw();
+  };
   if (edit) $('#sup-new-envio').onclick = () => supFormEnvio(itens, colaboradores);
   draw();
 }
@@ -4986,7 +5008,7 @@ function supFormDevolucao(id) {
 
 // Ficha completa de um envio: tudo que foi registrado, mais o termo (PDF e anexo).
 function supDetalheEnvio(m, colaboradores) {
-  const edit = !READONLY, equip = m.item_tipo === 'equipamento', comTermo = m.finalidade !== 'brinde' && (equip || !!m.item_exige_termo);
+  const edit = !READONLY, equip = m.item_tipo === 'equipamento', comTermo = supPedeTermo(m);
   const linha = (rot, val) => `<tr><td style="color:var(--muted);width:38%">${rot}</td><td><strong>${val}</strong></td></tr>`;
   const txt = v => (v == null || v === '') ? '—' : esc(v);
   const ST = { enviado: 'Enviado', entregue: 'Entregue', devolvido: 'Devolvido' };
@@ -19255,6 +19277,7 @@ function openAttachments(type, id, label) {
     try {
       const items = await api(`/api/attachments/${type}/${id}`);
       if (type === 'payable') pagarSyncAprov(id, items.filter(a => a.kind === 'aprovacao').length, items.length, items.filter(a => a.kind === 'comprovante').length);
+      else if (type === 'envio_termo' || type === 'termo_lote') supSincronizarTermo(type, id, items.length).catch(() => {});
       else updateAttBadge(type, id, items.length);
       const box = $('#att-list');
       if (!box) return;

@@ -66,7 +66,7 @@
     pedido: d => suprimentos('requisicoes', () => supRcAbrir(d.id)),
     pedidos: () => suprimentos('requisicoes'),
     estoque: () => suprimentos('estoque'),
-    envios: () => suprimentos('envios'),
+    envios: d => { saveFilters('filters-envios', { q: '', status: d.situacao || '', colab: '' }); suprimentos('envios'); },
     contratos: d => irPara('contratos', () => { const q = document.getElementById('ct-q'); if (q && d.busca) { q.value = d.busca; q.dispatchEvent(new Event('input', { bubbles: true })); } })
   };
   const ir = d => DESTINO[d.tela](d);
